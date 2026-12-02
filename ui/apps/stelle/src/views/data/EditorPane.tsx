@@ -5,11 +5,13 @@ import {
   cn,
   type EditorView,
   Kbd,
+  ListTree,
   markRange,
   Play,
   Plus,
   type SQLNamespace,
   Square,
+  TextAlignStart,
   Tooltip,
   X,
 } from "@stelle/ui";
@@ -20,6 +22,8 @@ import { shortcutKeys } from "../../shell/commands";
 
 export const RUN_SHORTCUT = { mod: true, code: "Enter" } as const;
 export const CANCEL_SHORTCUT = { mod: true, code: "Period" } as const;
+export const EXPLAIN_SHORTCUT = { mod: true, shift: true, code: "KeyE" } as const;
+export const FORMAT_SHORTCUT = { mod: true, shift: true, code: "KeyF" } as const;
 
 function RenameInput({ title, onDone }: { title: string; onDone: (title: string | null) => void }) {
   const [draft, setDraft] = useState(title);
@@ -48,11 +52,15 @@ export function EditorPane({
   schema,
   onRun,
   onCancel,
+  onExplain,
+  onFormat,
   onViewReady,
 }: {
   schema: SQLNamespace;
   onRun: (view: EditorView) => void;
   onCancel: () => void;
+  onExplain: (view: EditorView) => void;
+  onFormat: (view: EditorView) => void;
   onViewReady: (view: EditorView | null) => void;
 }) {
   const tabs = useWorkbench((s) => s.tabs);
@@ -68,6 +76,10 @@ export function EditorPane({
   onRunRef.current = onRun;
   const onCancelRef = useRef(onCancel);
   onCancelRef.current = onCancel;
+  const onExplainRef = useRef(onExplain);
+  onExplainRef.current = onExplain;
+  const onFormatRef = useRef(onFormat);
+  onFormatRef.current = onFormat;
 
   const keys = useMemo(
     () => [
@@ -82,6 +94,20 @@ export function EditorPane({
         key: "Mod-.",
         run: () => {
           onCancelRef.current();
+          return true;
+        },
+      },
+      {
+        key: "Mod-Shift-e",
+        run: (view: EditorView) => {
+          onExplainRef.current(view);
+          return true;
+        },
+      },
+      {
+        key: "Mod-Shift-f",
+        run: (view: EditorView) => {
+          onFormatRef.current(view);
           return true;
         },
       },
@@ -177,6 +203,30 @@ export function EditorPane({
           </Button>
         </Tooltip>
         <div className="ml-auto flex items-center gap-1.5 px-2">
+          <Tooltip
+            content={`Format the selection, or all the SQL (${shortcutKeys(FORMAT_SHORTCUT).join("+")})`}
+          >
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={!tab}
+              onClick={() => viewRef.current && onFormat(viewRef.current)}
+            >
+              <TextAlignStart /> Format
+            </Button>
+          </Tooltip>
+          <Tooltip
+            content={`Explain the statement under the cursor (${shortcutKeys(EXPLAIN_SHORTCUT).join("+")})`}
+          >
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={!tab}
+              onClick={() => viewRef.current && onExplain(viewRef.current)}
+            >
+              <ListTree /> Explain
+            </Button>
+          </Tooltip>
           {running ? (
             <Button size="sm" onClick={onCancel}>
               <Square /> Cancel

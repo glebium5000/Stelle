@@ -51,12 +51,21 @@ export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T>
   return (await response.json()) as T;
 }
 
-export async function sendJson<T>(method: "POST" | "PUT", path: string, body: unknown): Promise<T> {
+export async function sendJson<T>(
+  method: "POST" | "PUT",
+  path: string,
+  body?: unknown,
+): Promise<T> {
   const response = await send(path, {
     method,
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
+  return (await response.json()) as T;
+}
+
+export async function deleteJson<T>(path: string): Promise<T> {
+  const response = await send(path, { method: "DELETE" });
   return (await response.json()) as T;
 }
 

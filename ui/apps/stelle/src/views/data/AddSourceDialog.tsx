@@ -28,6 +28,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useMemo, useState } from "react";
 import { ApiError, callAction, getJson, sendJson } from "../../api/client";
 import type { AttachDatabaseOut, DataFile, DataFiles, ImportFileOut } from "../../api/types";
+import { useInspector } from "../../data/inspector";
 import { SOURCES_KEY } from "./useSchema";
 
 /** A source name DuckDB and sources.yaml accept, made from a file name. */
@@ -55,7 +56,7 @@ function ErrorLine({ error }: { error: ApiError | null }) {
   );
 }
 
-function FileForm({ onDone }: { onDone: (names: string[]) => void }) {
+function FileForm({ onDone }: { onDone: (names: string[], profiled?: string) => void }) {
   const files = useQuery({
     queryKey: ["workspace", "files"],
     queryFn: ({ signal }) => getJson<DataFiles>("/api/workspace/files", signal),
@@ -105,7 +106,11 @@ function FileForm({ onDone }: { onDone: (names: string[]) => void }) {
           sheet: picked.kind === "excel" && sheet ? sheet : undefined,
           skip_bad_rows: picked.kind === "csv" || picked.kind === "tsv" ? skipBad : undefined,
         });
-        onDone(out.sources.map((s) => s.name));
+        // The import starts a profile of each new source. Show the first one's.
+        onDone(
+          out.sources.map((s) => s.name),
+          out.sources.find((s) => s.profile_job_id)?.name,
+        );
       }
     } catch (e) {
       setError(e instanceof ApiError ? e : new ApiError("internal_error", String(e), 0));
@@ -405,8 +410,9 @@ export function AddSourceDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const queryClient = useQueryClient();
-  const done = (names: string[]) => {
+  const done = (names: string[], profiled?: string) => {
     void queryClient.invalidateQueries({ queryKey: SOURCES_KEY });
+    if (profiled) useInspector.getState().showProfile(profiled);
     toast.success(names.length === 1 ? `Added ${names[0]}` : `Added ${names.length} sources`, {
       description: names.length > 1 ? names.join(", ") : undefined,
     });

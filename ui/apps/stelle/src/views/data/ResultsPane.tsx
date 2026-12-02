@@ -1,5 +1,6 @@
 import {
   Button,
+  ChartColumn,
   Columns3,
   type ColumnVisibilityState,
   DataGrid,
@@ -16,7 +17,11 @@ import {
   type SortingState,
   Square,
 } from "@stelle/ui";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
+import { callAction } from "../../api/client";
+import type { ExplainOut } from "../../api/types";
+import { sourceTables } from "../../data/explain";
 import { canWrap, type Filter, type SortKey } from "../../data/sql";
 import { runFor, useWorkbench } from "../../data/store";
 import { AddFilter, FilterChips } from "./FilterBar";
@@ -31,6 +36,40 @@ function Elapsed({ startedAt }: { startedAt: number }) {
   return <span className="tabular">{formatDuration(Math.max(now - startedAt, 0) / 1000)}</span>;
 }
 
+/** Profile one of the tables the result's query reads. Explain finds them when the menu opens. */
+function ProfileMenu({ sql, onProfile }: { sql: string; onProfile: (table: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const tables = useQuery({
+    queryKey: ["data", "result-tables", sql],
+    queryFn: async () => sourceTables(await callAction<ExplainOut>("data_explain_sql", { sql })),
+    enabled: open,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild>
+        <Button size="sm" variant="ghost">
+          <ChartColumn /> Profile
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuLabel>Profile a table this query reads</DropdownMenuLabel>
+        {tables.isPending ? (
+          <DropdownMenuItem disabled>Finding the tables.</DropdownMenuItem>
+        ) : tables.error || !tables.data?.length ? (
+          <DropdownMenuItem disabled>No workspace tables found in this query.</DropdownMenuItem>
+        ) : (
+          tables.data.map((t) => (
+            <DropdownMenuItem key={t} onSelect={() => onProfile(t)}>
+              {t}
+            </DropdownMenuItem>
+          ))
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 const toSorting = (sort: SortKey[]): SortingState =>
   sort.map((s) => ({ id: String(s.column), desc: s.desc }));
 const fromSorting = (sorting: SortingState): SortKey[] =>
@@ -40,10 +79,12 @@ export function ResultsPane({
   onCancel,
   onRerun,
   onExport,
+  onProfile,
 }: {
   onCancel: () => void;
   onRerun: (sort: SortKey[], filters: Filter[]) => void;
   onExport: () => void;
+  onProfile: (table: string) => void;
 }) {
   const active = useWorkbench((s) => s.active);
   const run = useWorkbench((s) => runFor(s.runs, s.active));
@@ -99,6 +140,7 @@ export function ResultsPane({
         )}
         {done ? (
           <div className="ml-auto flex items-center gap-0.5">
+            {run.baseSql ? <ProfileMenu sql={run.baseSql} onProfile={onProfile} /> : null}
             <AddFilter
               columns={columns}
               disabled={!wrappable}

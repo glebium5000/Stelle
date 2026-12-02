@@ -1,0 +1,390 @@
+{
+  "sql": "-- Spend by country 📊\nWITH big AS (\n  SELECT customer_id, sum(amount) AS spent\n  FROM transactions\n  GROUP BY customer_id\n)\nSELECT t.country, count(*) AS n, sum(b.spent) AS total\nFROM transactions t\nJOIN big b ON b.customer_id = t.customer_id\nLEFT JOIN transactions p ON p.customer_id = t.counterparty_id\nWHERE t.amount > 100\nGROUP BY t.country",
+  "explain": {
+    "ok": true,
+    "statement": {
+      "type": "select",
+      "start": 22,
+      "end": 344,
+      "sentence": "Defines 1 named query, reads `transactions`, `big` and `transactions`, joins them, keeps rows that pass 1 filter, groups them and returns 3 columns.",
+      "target": null,
+      "query": {
+        "kind": "select",
+        "start": 22,
+        "end": 344,
+        "sentence": "Defines 1 named query, reads `transactions`, `big` and `transactions`, joins them, keeps rows that pass 1 filter, groups them and returns 3 columns.",
+        "distinct": false,
+        "ctes": [
+          {
+            "start": 27,
+            "end": 123,
+            "text": "big AS (\n  SELECT customer_id, sum(amount) AS spent\n  FROM transactions\n  GROUP BY customer_id\n)",
+            "sentence": "Defines `big`, a named query the rest of the statement reads like a table.",
+            "name": "big",
+            "recursive": false,
+            "query": {
+              "kind": "select",
+              "start": 38,
+              "end": 121,
+              "sentence": "Reads `transactions`, groups them and returns 2 columns.",
+              "distinct": false,
+              "ctes": [],
+              "tables": [
+                {
+                  "start": 86,
+                  "end": 98,
+                  "text": "transactions",
+                  "sentence": "Reads `transactions`, imported from the Parquet file data/transactions.parquet.",
+                  "name": "transactions",
+                  "alias": null,
+                  "qualified": "transactions",
+                  "source": "transactions",
+                  "source_kind": "parquet",
+                  "columns": ["amount", "customer_id"]
+                }
+              ],
+              "columns": [
+                {
+                  "start": 45,
+                  "end": 56,
+                  "text": "customer_id",
+                  "sentence": "Reads the column `customer_id` of `transactions`.",
+                  "table": "transactions",
+                  "column": "customer_id",
+                  "references": [
+                    {
+                      "start": 45,
+                      "end": 56
+                    },
+                    {
+                      "start": 110,
+                      "end": 121
+                    }
+                  ]
+                },
+                {
+                  "start": 62,
+                  "end": 68,
+                  "text": "amount",
+                  "sentence": "Reads the column `amount` of `transactions`.",
+                  "table": "transactions",
+                  "column": "amount",
+                  "references": [
+                    {
+                      "start": 62,
+                      "end": 68
+                    }
+                  ]
+                }
+              ],
+              "joins": [],
+              "filters": [],
+              "group_by": [
+                {
+                  "start": 110,
+                  "end": 121,
+                  "text": "customer_id",
+                  "sentence": "Groups rows by `customer_id`.",
+                  "columns": []
+                }
+              ],
+              "aggregates": [
+                {
+                  "start": 58,
+                  "end": 69,
+                  "text": "sum(amount)",
+                  "sentence": "Adds up the values of `amount` for each group.",
+                  "function": "sum",
+                  "distinct": false,
+                  "arguments": ["amount"]
+                }
+              ],
+              "windows": [],
+              "order_by": [],
+              "limit": null,
+              "offset": null,
+              "set_operations": [],
+              "branches": [],
+              "subqueries": [],
+              "outputs": [
+                {
+                  "start": 45,
+                  "end": 56,
+                  "text": "customer_id",
+                  "sentence": "Returns `customer_id`.",
+                  "name": "customer_id",
+                  "expression": "customer_id",
+                  "sources": ["transactions.customer_id"]
+                },
+                {
+                  "start": 58,
+                  "end": 78,
+                  "text": "sum(amount) AS spent",
+                  "sentence": "Returns `spent`, worked out as `sum(amount)` for each group.",
+                  "name": "spent",
+                  "expression": "sum(amount)",
+                  "sources": ["transactions.amount"]
+                }
+              ]
+            }
+          }
+        ],
+        "tables": [
+          {
+            "start": 184,
+            "end": 198,
+            "text": "transactions t",
+            "sentence": "Reads `transactions` as `t`, imported from the Parquet file data/transactions.parquet.",
+            "name": "transactions",
+            "alias": "t",
+            "qualified": "transactions",
+            "source": "transactions",
+            "source_kind": "parquet",
+            "columns": ["amount", "counterparty_id", "country", "customer_id"]
+          },
+          {
+            "start": 204,
+            "end": 209,
+            "text": "big b",
+            "sentence": "Reads `big` as `b`, the named query defined in the WITH clause.",
+            "name": "big",
+            "alias": "b",
+            "qualified": null,
+            "source": null,
+            "source_kind": "cte",
+            "columns": ["customer_id", "spent"]
+          },
+          {
+            "start": 253,
+            "end": 267,
+            "text": "transactions p",
+            "sentence": "Reads `transactions` as `p`, imported from the Parquet file data/transactions.parquet.",
+            "name": "transactions",
+            "alias": "p",
+            "qualified": "transactions",
+            "source": "transactions",
+            "source_kind": "parquet",
+            "columns": ["customer_id"]
+          }
+        ],
+        "columns": [
+          {
+            "start": 131,
+            "end": 140,
+            "text": "t.country",
+            "sentence": "Reads the column `country` of `t`.",
+            "table": "t",
+            "column": "country",
+            "references": [
+              {
+                "start": 131,
+                "end": 140
+              },
+              {
+                "start": 335,
+                "end": 344
+              }
+            ]
+          },
+          {
+            "start": 161,
+            "end": 168,
+            "text": "b.spent",
+            "sentence": "Reads the column `spent` of `b`.",
+            "table": "b",
+            "column": "spent",
+            "references": [
+              {
+                "start": 161,
+                "end": 168
+              }
+            ]
+          },
+          {
+            "start": 213,
+            "end": 226,
+            "text": "b.customer_id",
+            "sentence": "Reads the column `customer_id` of `b`.",
+            "table": "b",
+            "column": "customer_id",
+            "references": [
+              {
+                "start": 213,
+                "end": 226
+              }
+            ]
+          },
+          {
+            "start": 229,
+            "end": 242,
+            "text": "t.customer_id",
+            "sentence": "Reads the column `customer_id` of `t`.",
+            "table": "t",
+            "column": "customer_id",
+            "references": [
+              {
+                "start": 229,
+                "end": 242
+              }
+            ]
+          },
+          {
+            "start": 271,
+            "end": 284,
+            "text": "p.customer_id",
+            "sentence": "Reads the column `customer_id` of `p`.",
+            "table": "p",
+            "column": "customer_id",
+            "references": [
+              {
+                "start": 271,
+                "end": 284
+              }
+            ]
+          },
+          {
+            "start": 287,
+            "end": 304,
+            "text": "t.counterparty_id",
+            "sentence": "Reads the column `counterparty_id` of `t`.",
+            "table": "t",
+            "column": "counterparty_id",
+            "references": [
+              {
+                "start": 287,
+                "end": 304
+              }
+            ]
+          },
+          {
+            "start": 311,
+            "end": 319,
+            "text": "t.amount",
+            "sentence": "Reads the column `amount` of `t`.",
+            "table": "t",
+            "column": "amount",
+            "references": [
+              {
+                "start": 311,
+                "end": 319
+              }
+            ]
+          }
+        ],
+        "joins": [
+          {
+            "start": 199,
+            "end": 242,
+            "text": "JOIN big b ON b.customer_id = t.customer_id",
+            "sentence": "Joins `b` to `t` where `b.customer_id = t.customer_id`. Rows without a match on both sides are dropped.",
+            "join_type": "inner",
+            "left": ["t"],
+            "right": "b",
+            "condition": "b.customer_id = t.customer_id",
+            "using": [],
+            "keys": [
+              {
+                "left": "t.customer_id",
+                "right": "b.customer_id"
+              }
+            ]
+          },
+          {
+            "start": 243,
+            "end": 304,
+            "text": "LEFT JOIN transactions p ON p.customer_id = t.counterparty_id",
+            "sentence": "Keeps every row of `t` and `b` and adds the rows of `p` where `p.customer_id = t.counterparty_id`. Rows without a match get nulls.",
+            "join_type": "left",
+            "left": ["t", "b"],
+            "right": "p",
+            "condition": "p.customer_id = t.counterparty_id",
+            "using": [],
+            "keys": [
+              {
+                "left": "t.counterparty_id",
+                "right": "p.customer_id"
+              }
+            ]
+          }
+        ],
+        "filters": [
+          {
+            "start": 311,
+            "end": 325,
+            "text": "t.amount > 100",
+            "sentence": "Keeps rows where `t.amount` is over 100.",
+            "clause": "where"
+          }
+        ],
+        "group_by": [
+          {
+            "start": 335,
+            "end": 344,
+            "text": "t.country",
+            "sentence": "Groups rows by `t.country`.",
+            "columns": []
+          }
+        ],
+        "aggregates": [
+          {
+            "start": 142,
+            "end": 150,
+            "text": "count(*)",
+            "sentence": "Counts rows for each group.",
+            "function": "count",
+            "distinct": false,
+            "arguments": ["*"]
+          },
+          {
+            "start": 157,
+            "end": 169,
+            "text": "sum(b.spent)",
+            "sentence": "Adds up the values of `b.spent` for each group.",
+            "function": "sum",
+            "distinct": false,
+            "arguments": ["b.spent"]
+          }
+        ],
+        "windows": [],
+        "order_by": [],
+        "limit": null,
+        "offset": null,
+        "set_operations": [],
+        "branches": [],
+        "subqueries": [],
+        "outputs": [
+          {
+            "start": 131,
+            "end": 140,
+            "text": "t.country",
+            "sentence": "Returns `t.country`.",
+            "name": "country",
+            "expression": "t.country",
+            "sources": ["transactions.country"]
+          },
+          {
+            "start": 142,
+            "end": 155,
+            "text": "count(*) AS n",
+            "sentence": "Returns `n`, worked out as `count(*)` for each group.",
+            "name": "n",
+            "expression": "count(*)",
+            "sources": []
+          },
+          {
+            "start": 157,
+            "end": 178,
+            "text": "sum(b.spent) AS total",
+            "sentence": "Returns `total`, worked out as `sum(b.spent)` for each group.",
+            "name": "total",
+            "expression": "sum(b.spent)",
+            "sources": ["transactions.amount"]
+          }
+        ]
+      }
+    },
+    "error": null,
+    "warnings": [],
+    "note": null
+  }
+}
