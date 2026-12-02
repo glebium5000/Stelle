@@ -9,6 +9,7 @@ stale and gets replaced.
 import contextlib
 import errno
 import os
+import signal
 import socket
 import sys
 import threading
@@ -16,6 +17,7 @@ import webbrowser
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from types import FrameType
 
 import uvicorn
 from pydantic import BaseModel, ValidationError
@@ -209,12 +211,39 @@ def serve(
     if on_ready is not None:
         url = f"http://{HOST}:{actual_port}/?token={credentials.ui_token}"
         threading.Thread(target=_when_started, args=(server, on_ready, url), daemon=True).start()
+    restore = _stop_on_signals()
     try:
         server.run(sockets=[sock])
+    except _Stopped:
+        pass
     finally:
+        restore()
         sock.close()
         _remove_if_ours(workspace.server_file, ServerInfo, pid)
         _remove_if_ours(workspace.cli_file, CliInfo, pid)
+
+
+class _Stopped(Exception):
+    """Ctrl+C or SIGTERM, after uvicorn's graceful shutdown."""
+
+
+def _stop_on_signals() -> Callable[[], None]:
+    """uvicorn shuts down gracefully on SIGINT and SIGTERM, then raises the signal again
+    with the handler it found. With the default SIGTERM handler that kills the process
+    before `server.json` is removed, so the handler raises `_Stopped` instead."""
+    if threading.current_thread() is not threading.main_thread():
+        return lambda: None
+
+    def stop(signum: int, frame: FrameType | None) -> None:
+        raise _Stopped
+
+    previous = {sig: signal.signal(sig, stop) for sig in (signal.SIGINT, signal.SIGTERM)}
+
+    def restore() -> None:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+
+    return restore
 
 
 def _when_started(server: uvicorn.Server, callback: Callable[[str], None], url: str) -> None:
