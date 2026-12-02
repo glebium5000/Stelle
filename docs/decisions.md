@@ -2,6 +2,14 @@
 
 Newest first. Each entry names the task it came from.
 
+## STL-04 review, 2 Dec 2026
+
+- Guard 1 refusing `DETACH`, `USE` and other session statements is enough. The engine doesn't need to reopen after one.
+- Action descriptions stay as docstrings. STL-03's registry already reads them.
+- Adding error codes to `errors.py` and a `[data]` section to `settings.py` is fine.
+- Integration fixes at merge: the server now imports `stelle.data` so the data tools reach MCP clients, and STL-04's action tests read the dispatcher's redacted JSON output.
+- Not yet run: SQLite, Postgres and MySQL attach. DuckDB's extensions and Docker weren't available in the build session or the review. Gleb to run `uv run pytest -m db` locally.
+
 ## STL-04, 2 Dec 2026
 
 - Dependencies in the `data` extra: duckdb 2.0.1 (MIT), sqlglot 30.36 (MIT), pyarrow 26.0 (Apache-2.0), python-calamine 0.10 (MIT), PyYAML 6.0 (MIT) and XlsxWriter 3.3 (BSD-2-Clause). Dev only: pyarrow-stubs (BSD-2-Clause) and types-PyYAML (Apache-2.0), because pyright runs strict and pyarrow and PyYAML ship no types. Licences checked on each project's PyPI page. The licence check passes.
