@@ -11,6 +11,7 @@ from stelle.cli import approvals, audit, secrets
 from stelle.cli.common import (
     HERE,
     WorkspaceOption,
+    fail,
     handle_errors,
     open_workspace,
     passphrase_for,
@@ -88,6 +89,43 @@ def serve(
             typer.echo(f"Open this link in your browser: {url}")
 
     run_server(ws, port=port, passphrase=passphrase, on_ready=ready)
+
+
+@app.command()
+@handle_errors
+def stop(workspace: WorkspaceOption = HERE) -> None:
+    """Stop the server running for a workspace, including one `stelle mcp` started."""
+    from stelle.cli.session import NotRunningError, stop_server
+
+    ws = open_workspace(workspace)
+    try:
+        pid = stop_server(ws)
+    except NotRunningError as exc:
+        fail(exc.message)
+    typer.echo(f"Stopped Stelle for {ws.root} (process {pid}).")
+
+
+@app.command("open")
+@handle_errors
+def open_ui(
+    workspace: WorkspaceOption = HERE,
+    no_browser: Annotated[
+        bool, typer.Option("--no-browser", help="Print the link instead of opening it.")
+    ] = False,
+) -> None:
+    """Open the running server's UI in your browser, with a new one-time sign-in link."""
+    from stelle.cli.session import NotRunningError, ui_link
+
+    ws = open_workspace(workspace)
+    try:
+        url = ui_link(ws)
+    except NotRunningError as exc:
+        fail(exc.message)
+    if not no_browser and webbrowser.open(url):
+        typer.echo(f"Opened Stelle for {ws.root} in your browser.")
+        return
+    # The link works once and expires in five minutes, so printing it is safe enough.
+    typer.echo(f"Open this link in your browser. It works once: {url}")
 
 
 @app.command()
