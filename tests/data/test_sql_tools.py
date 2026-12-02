@@ -160,3 +160,38 @@ def test_schema_is_capped_for_mcp(dispatcher: Dispatcher) -> None:
     tables = [t for s in out.sources for t in s.tables]
     assert len(tables) == 8
     assert tables[0].columns is not None and tables[-1].columns is None
+
+
+def _outputs_sql(n: int) -> str:
+    return "SELECT " + ", ".join(f"amount * {i} AS a{i}" for i in range(n)) + " FROM transactions"
+
+
+def test_explain_for_mcp_drops_positions_over_the_cap(loaded: Dispatcher) -> None:
+    sql = _outputs_sql(100)
+    ui = _explain(loaded, sql, actor="ui")
+    assert len(ui.model_dump_json()) > MCP_MAX_CHARS
+    assert ui.note is None and ui.statement is not None and ui.statement.query is not None
+    assert all(o.start is not None for o in ui.statement.query.outputs)
+
+    out = _explain(loaded, sql)
+    assert len(out.model_dump_json()) <= MCP_MAX_CHARS
+    assert out.note is not None and "Positions" in out.note and "left out from" not in out.note
+    assert out.statement is not None and out.statement.query is not None
+    query = out.statement.query
+    assert out.statement.start is None and query.start is None
+    assert len(query.outputs) == 100
+    assert all(o.start is None and o.end is None and o.text for o in query.outputs)
+    assert all(c.references == [] for c in query.columns)
+
+
+def test_explain_for_mcp_trims_items_when_positions_arent_enough(loaded: Dispatcher) -> None:
+    out = _explain(loaded, _outputs_sql(150))
+    assert len(out.model_dump_json()) <= MCP_MAX_CHARS
+    assert out.note is not None
+    assert "output columns" in out.note and "of 150 output columns" in out.note
+    assert out.statement is not None and out.statement.query is not None
+    query = out.statement.query
+    assert query.columns == []
+    assert 50 < len(query.outputs) < 150
+    # Items are cut from the end, so the first outputs stay.
+    assert [o.name for o in query.outputs[:3]] == ["a0", "a1", "a2"]

@@ -4,7 +4,10 @@ Each function's docstring says when to use the action and what it returns;
 the MCP layer shows it to the model as the tool description.
 """
 
+from collections.abc import Iterator
 from typing import cast
+
+from pydantic import BaseModel
 
 from stelle.core.actions import ActionContext, AuditResult, action
 from stelle.core.jobs import JobStatus
@@ -16,11 +19,13 @@ from stelle.data.models import (
     MCP_MAX_ROWS,
     AttachDatabaseIn,
     AttachDatabaseOut,
+    ColumnRead,
     CreateTableIn,
     CreateTableOut,
     DescribeTableIn,
     DescribeTableOut,
     ExplainIn,
+    ExplainItem,
     ExplainOut,
     ExportResultIn,
     ExportResultOut,
@@ -39,6 +44,7 @@ from stelle.data.models import (
     ListSourcesOut,
     ProfileIn,
     ProfileOut,
+    QueryExplain,
     QueryIn,
     QueryOut,
     RemoveSourceIn,
@@ -63,12 +69,10 @@ def _mcp(ctx: ActionContext) -> bool:
     audit=lambda a, out: AuditResult(summary={"sources": len(out.sources)}),
 )
 def data_list_sources(ctx: ActionContext, args: ListSourcesIn) -> ListSourcesOut:
-    """List the workspace's data sources and their tables, with row counts. Read-only.
-
-    Use it first, to see which tables you can query. Returns each source's name,
-    kind (csv, parquet, postgres and so on), whether it's linked or imported, its
-    tables and any error that makes it unavailable. Tables in attached databases
-    are qualified as database.schema.table.
+    """List the data sources and their tables, with row counts. Use it first, to see what you can
+    query; it's read-only. Returns each source's kind, whether it's linked or imported, its
+    tables (qualified as database.schema.table for attached databases) and any error that makes
+    it unavailable.
     """
     return engine_for(ctx).list_sources()
 
@@ -82,9 +86,8 @@ def data_list_sources(ctx: ActionContext, args: ListSourcesIn) -> ListSourcesOut
     audit=lambda a, out: AuditResult(summary={"columns": len(out.columns), "rows": out.row_count}),
 )
 def data_describe_table(ctx: ActionContext, args: DescribeTableIn) -> DescribeTableOut:
-    """Describe one table or view: columns, types, nullability, row count and 10 sample rows.
-
-    Read-only. Use it before writing a query against a table you haven't seen.
+    """Describe one table or view before you write a query against it. Read-only. Returns its
+    columns with types and nullability, the row count and 10 sample rows.
     """
     return engine_for(ctx).describe_table(args.table, mcp=_mcp(ctx))
 
@@ -100,14 +103,12 @@ def data_describe_table(ctx: ActionContext, args: DescribeTableIn) -> DescribeTa
     ),
 )
 def data_query(ctx: ActionContext, args: QueryIn) -> QueryOut:
-    """Run one read-only SQL statement in DuckDB's dialect and return the first page of rows.
-
-    Allowed: SELECT, WITH ... SELECT, DESCRIBE, SUMMARIZE, EXPLAIN and SHOW. Anything
-    that writes is refused with query_not_read_only; use data_create_table to save a
-    result. Returns the total row count, a result_id for data_get_page and
-    data_export_result, and up to 200 rows (20,000 characters) per call. If the
-    query takes longer than wait_seconds it keeps running and you get status
-    "running" with a job_id for data_job_status and data_cancel_job.
+    """Run one read-only SQL statement in DuckDB's dialect: SELECT, WITH ... SELECT, DESCRIBE,
+    SUMMARIZE, EXPLAIN or SHOW. Needs no approval, and anything that writes is refused with
+    query_not_read_only, so save results with data_create_table instead. Returns the total row
+    count, a result_id for data_get_page and data_export_result, and up to 200 rows (20,000
+    characters); a query still running after wait_seconds returns status "running" and a job_id
+    for data_job_status and data_cancel_job.
     """
     engine = engine_for(ctx)
     job = engine.start_query(args.sql, ctx.actor)
@@ -146,10 +147,9 @@ def data_query(ctx: ActionContext, args: QueryIn) -> QueryOut:
     audit=lambda a, out: AuditResult(summary={"rows": len(out.page.rows), "offset": a.offset}),
 )
 def data_get_page(ctx: ActionContext, args: GetPageIn) -> GetPageOut:
-    """Read more rows of a finished query result, starting at offset. Read-only.
-
-    Use the result_id from data_query or data_job_status. Returns up to 200 rows
-    (20,000 characters) per call, with a note giving the next offset.
+    """Read more rows of a finished query result, starting at offset. Read-only. Pass the result_id
+    from data_query or data_job_status; returns up to 200 rows (20,000 characters) and a note
+    giving the next offset.
     """
     info, rows = engine_for(ctx).page(args.result_id, args.offset, args.limit, mcp=_mcp(ctx))
     return GetPageOut(result_id=info.id, total_rows=info.total_rows, page=rows)
@@ -184,9 +184,8 @@ def _job_out(ctx: ActionContext, job_id: str, *, cancel: bool) -> JobOut:
     audit=lambda a, out: AuditResult(summary={"status": out.status}),
 )
 def data_job_status(ctx: ActionContext, args: JobIn) -> JobOut:
-    """Check a running query: its status, elapsed time, and when done its result_id.
-
-    Read-only. Use it after data_query returned status "running".
+    """Check on a query that data_query returned as "running". Read-only. Returns the job's status
+    and elapsed time, and once it's done the result_id and row count to read with data_get_page.
     """
     return _job_out(ctx, args.job_id, cancel=False)
 
@@ -200,9 +199,8 @@ def data_job_status(ctx: ActionContext, args: JobIn) -> JobOut:
     audit=lambda a, out: AuditResult(summary={"status": out.status}),
 )
 def data_cancel_job(ctx: ActionContext, args: JobIn) -> JobOut:
-    """Stop a running query. Returns the job's status, normally "cancelled".
-
-    Changes no data, so it needs no approval.
+    """Stop a running query or profile by its job_id. It changes no data, so it needs no approval.
+    Returns the job's status, normally "cancelled".
     """
     return _job_out(ctx, args.job_id, cancel=True)
 
@@ -216,10 +214,9 @@ def data_cancel_job(ctx: ActionContext, args: JobIn) -> JobOut:
     audit=lambda a, out: AuditResult(summary={"entries": len(out.entries)}),
 )
 def data_history(ctx: ActionContext, args: HistoryIn) -> HistoryOut:
-    """Search past queries by text, status and date, newest first. Read-only.
-
-    Returns each query's SQL, who ran it, when, how long it took, its row count,
-    status and error code.
+    """Search past queries by text, status and date, newest first, to find or reuse one. Read-only.
+    Returns each query's SQL, who ran it, when, how long it took, its row count, status and
+    error code.
     """
     limit = min(args.limit, MCP_MAX_ROWS) if _mcp(ctx) else args.limit
     total, entries = engine_for(ctx).history.search(
@@ -260,12 +257,11 @@ def data_history(ctx: ActionContext, args: HistoryIn) -> HistoryOut:
     ),
 )
 def data_import_file(ctx: ActionContext, args: ImportFileIn) -> ImportFileOut:
-    """Add a CSV, TSV, Excel, Parquet, JSON or NDJSON file as a source. Needs approval.
-
-    link queries the file where it is; import copies it into the workspace
-    database. Each Excel sheet becomes its own source unless you pick one. Rows
-    that can't be read fail the import with their line numbers, unless
-    skip_bad_rows is set. Returns each new source with its row count and columns.
+    """Add a CSV, TSV, Excel, Parquet, JSON or NDJSON file as a source: link queries it where it
+    is, import copies it into the workspace database. Needs the user's approval. Returns each
+    new source with its row count and columns; rows that can't be read fail the import with
+    their line numbers unless skip_bad_rows is set, and each Excel sheet becomes its own source
+    unless you pick one.
     """
     return engine_for(ctx).import_file(args, ctx.actor)
 
@@ -279,10 +275,9 @@ def data_import_file(ctx: ActionContext, args: ImportFileIn) -> ImportFileOut:
     audit=lambda a, out: AuditResult(summary={"table": out.name, "rows": out.row_count}),
 )
 def data_create_table(ctx: ActionContext, args: CreateTableIn) -> CreateTableOut:
-    """Save the result of a query as a new table in the workspace. Needs approval.
-
-    The SQL isn't limited to reads, since the user approves it. The table is
-    recorded in sources.yaml with its query. Returns the table's row count and columns.
+    """Save the result of a query as a new table in the workspace, recorded in sources.yaml with
+    its SQL. Needs the user's approval, so the SQL isn't limited to reads. Returns the table's
+    row count and columns.
     """
     return engine_for(ctx).create_table(args.name, args.sql, ctx.actor)
 
@@ -299,9 +294,8 @@ def data_create_table(ctx: ActionContext, args: CreateTableIn) -> CreateTableOut
     ),
 )
 def data_export_result(ctx: ActionContext, args: ExportResultIn) -> ExportResultOut:
-    """Write a whole query result to a CSV, Parquet or Excel file in the workspace. Needs approval.
-
-    Never overwrites an existing file. Returns the path, row count, size and SHA-256.
+    """Write a whole query result to a CSV, Parquet or Excel file in the workspace. Needs the
+    user's approval, and never overwrites a file. Returns the path, row count, size and SHA-256.
     """
     return engine_for(ctx).export_result(args)
 
@@ -318,10 +312,9 @@ def data_export_result(ctx: ActionContext, args: ExportResultIn) -> ExportResult
     audit=lambda a, out: AuditResult(summary={"name": out.name, "tables": len(out.tables)}),
 )
 def data_attach_database(ctx: ActionContext, args: AttachDatabaseIn) -> AttachDatabaseOut:
-    """Attach a Postgres, MySQL or SQLite database as a read-only source. Needs approval.
-
-    The password must be a secret:<name> reference. Returns the attached tables,
-    which you then query as name.schema.table.
+    """Attach a Postgres, MySQL or SQLite database as a read-only source. Needs the user's
+    approval, and the password must be a secret:<name> reference, never the value. Returns the
+    attached tables, which you then query as name.schema.table.
     """
     return engine_for(ctx).attach_database(args, ctx.actor)
 
@@ -335,11 +328,9 @@ def data_attach_database(ctx: ActionContext, args: AttachDatabaseIn) -> AttachDa
     audit=lambda a, out: AuditResult(summary={"name": out.name, "removed": len(out.removed)}),
 )
 def data_remove_source(ctx: ActionContext, args: RemoveSourceIn) -> RemoveSourceOut:
-    """Remove a source: drop its view or table, detach it, delete cached copies.
-
-    Always needs approval.
-
-    Linked and imported files on disk are never deleted. Returns what was removed.
+    """Remove a source: drop its view or table, detach it and delete cached copies. It's
+    destructive, so it always needs the user's approval; files on disk are never deleted.
+    Returns what was removed.
     """
     return engine_for(ctx).remove_source(args.name)
 
@@ -355,12 +346,10 @@ def data_remove_source(ctx: ActionContext, args: RemoveSourceIn) -> RemoveSource
     ),
 )
 def data_schema(ctx: ActionContext, args: SchemaIn) -> SchemaOut:
-    """Every source, table and column in the workspace, with types and row counts. Read-only.
-
-    One call gives the whole schema, so use it before writing SQL across several
-    tables. For MCP clients the result stays under 20,000 characters: if it would
-    be bigger, columns are left out for some tables and the note says which call
-    gets them.
+    """Every source, table and column in the workspace, with types and row counts, in one call.
+    Read-only; use it before writing SQL across several tables. If the result would pass 20,000
+    characters, some tables come without columns and the note says to get them with
+    data_describe_table.
     """
     return engine_for(ctx).schema(mcp=_mcp(ctx))
 
@@ -374,11 +363,9 @@ def data_schema(ctx: ActionContext, args: SchemaIn) -> SchemaOut:
     audit=lambda a, out: AuditResult(summary={"changed": out.changed}),
 )
 def data_format_sql(ctx: ActionContext, args: FormatSqlIn) -> FormatSqlOut:
-    """Pretty-print SQL in DuckDB's dialect. Read-only; runs nothing.
-
-    Returns the formatted SQL. If formatting would drop a comment or change the
-    statement, or the SQL doesn't parse, the SQL comes back unchanged with a note
-    saying why.
+    """Pretty-print SQL in DuckDB's dialect. Read-only; it runs nothing. Returns the formatted SQL,
+    or the SQL unchanged with a note saying why when it doesn't parse or formatting would drop a
+    comment or change the statement.
     """
     return format_sql(args.sql)
 
@@ -398,17 +385,151 @@ def data_format_sql(ctx: ActionContext, args: FormatSqlIn) -> FormatSqlOut:
     ),
 )
 def data_explain_sql(ctx: ActionContext, args: ExplainIn) -> ExplainOut:
-    """Break a SQL statement into its parts without running it. Read-only, for any statement.
-
-    Returns the statement type and, for queries, the CTEs, tables read (with the
-    source each comes from), columns read per table, joins with their keys,
-    filters, grouping, aggregates, window functions, ordering, limits, set
-    operations, subqueries and output columns with the input columns they come
-    from. Each part has its start and end offset in the SQL and a plain-English
-    sentence. Unknown tables or columns come back as warnings; SQL that doesn't
-    parse comes back with ok false and the parser's message and position.
+    """Break a SQL statement into its parts without running it, to check what it does first.
+    Read-only, for any statement. Returns the statement type and each part (CTEs, tables and
+    their sources, columns read, joins and their keys, filters, grouping, aggregates, windows,
+    ordering, limits, set operations, subqueries, and output columns with their input columns),
+    each with a plain-English sentence and its position; unknown names come back as warnings,
+    SQL that doesn't parse as ok false with the parser's message, and a result over 20,000
+    characters leaves out positions and then items, as its note says.
     """
-    return explain_sql(args.sql, engine_for(ctx).catalog())
+    out = explain_sql(args.sql, engine_for(ctx).catalog())
+    if _mcp(ctx):
+        out = _cap_explain(out)
+    return out
+
+
+_QUERY_LISTS = (
+    "ctes",
+    "tables",
+    "columns",
+    "joins",
+    "filters",
+    "group_by",
+    "aggregates",
+    "windows",
+    "order_by",
+    "set_operations",
+    "branches",
+    "subqueries",
+    "outputs",
+)
+"""The item lists of a query breakdown, in the order the note names them."""
+
+_LIST_NAMES = {
+    "ctes": "CTEs",
+    "tables": "tables",
+    "columns": "column reads",
+    "joins": "joins",
+    "filters": "filters",
+    "group_by": "grouping expressions",
+    "aggregates": "aggregates",
+    "windows": "window functions",
+    "order_by": "sort keys",
+    "set_operations": "set operators",
+    "branches": "set operation branches",
+    "subqueries": "subqueries",
+    "outputs": "output columns",
+    "warnings": "warnings",
+}
+
+_NOTE_ROOM = 1_000
+"""Characters kept free for the note when items are trimmed."""
+
+
+def _queries(query: QueryExplain | None) -> Iterator[QueryExplain]:
+    """A query and every query nested in it, outer first."""
+    if query is None:
+        return
+    yield query
+    for cte in query.ctes:
+        yield from _queries(cte.query)
+    for branch in query.branches:
+        yield from _queries(branch)
+    for sub in query.subqueries:
+        yield from _queries(sub.query)
+
+
+def _json_size(value: BaseModel) -> int:
+    return len(value.model_dump_json())
+
+
+def _cap_explain(out: ExplainOut) -> ExplainOut:
+    """Keep an explain result for an MCP client under MCP_MAX_CHARS.
+
+    First every position goes: `start` and `end` become null and column references
+    are emptied, while `text` and `sentence` stay. If that isn't enough, column reads
+    go, since `tables` already lists the columns read from each table. Then the
+    longest remaining item list anywhere in the breakdown loses its last item, again
+    and again, until the result fits. Warnings count as one more list.
+    """
+    if _json_size(out) <= MCP_MAX_CHARS:
+        return out
+    capped = out.model_copy(deep=True)
+    statement = capped.statement
+    queries = list(_queries(statement.query if statement else None))
+    if statement is not None:
+        statement.start = statement.end = None
+    for problem in [*capped.warnings, *([capped.error] if capped.error else [])]:
+        problem.start = problem.end = None
+    for query in queries:
+        query.start = query.end = None
+        for name in _QUERY_LISTS:
+            for item in cast(list[ExplainItem], getattr(query, name)):
+                item.start = item.end = None
+                if isinstance(item, ColumnRead):
+                    item.references = []
+        for item in (query.limit, query.offset):
+            if item is not None:
+                item.start = item.end = None
+    notes = [
+        f"Positions (start, end and column references) are left out to keep this under "
+        f"{MCP_MAX_CHARS:,} characters."
+    ]
+    capped.note = " ".join(notes)
+    if _json_size(capped) <= MCP_MAX_CHARS:
+        return capped
+
+    dropped: dict[str, int] = {}
+    totals: dict[str, int] = {"warnings": len(capped.warnings)}
+    for query in queries:
+        for name in _QUERY_LISTS:
+            totals[name] = totals.get(name, 0) + len(getattr(query, name))
+    for query in queries:
+        dropped["columns"] = dropped.get("columns", 0) + len(query.columns)
+        query.columns = []
+    # Leave room for the note, which names what was dropped.
+    budget = MCP_MAX_CHARS - _NOTE_ROOM
+    size = _json_size(capped)
+    while size > budget:
+        longest: list[BaseModel] = cast(list[BaseModel], capped.warnings)
+        longest_name = "warnings"
+        # Only queries still in the tree: a dropped CTE or subquery takes its own with it.
+        for query in _queries(statement.query if statement else None):
+            for name in _QUERY_LISTS:
+                items = cast(list[BaseModel], getattr(query, name))
+                if len(items) > len(longest):
+                    longest, longest_name = items, name
+        if not longest:
+            break
+        item = longest.pop()
+        dropped[longest_name] = dropped.get(longest_name, 0) + 1
+        size -= _json_size(item) + 1
+        if size <= budget:
+            size = _json_size(capped)
+    left_out = [
+        f"{dropped[name]:,} of {totals[name]:,} {_LIST_NAMES[name]}"
+        for name in (*_QUERY_LISTS, "warnings")
+        if dropped.get(name)
+    ]
+    if left_out:
+        notes.append(
+            "To stay under the cap, these are left out from the end of each list: "
+            + ", ".join(left_out)
+            + ". Explain a smaller part of the statement to see them."
+        )
+    capped.note = " ".join(notes)
+    return capped
 
 
 @action(
@@ -426,17 +547,13 @@ def data_explain_sql(ctx: ActionContext, args: ExplainIn) -> ExplainOut:
     ),
 )
 def data_profile_table(ctx: ActionContext, args: ProfileIn) -> ProfileOut:
-    """Profile a table: what's in each column before you query it. Read-only.
-
-    For every column: type, null count and rate, distinct count, min, max, mean,
-    standard deviation, quartiles, the 10 most common values, a 20-bin histogram
-    for number and date columns, and flags for likely problems (mostly null, a
-    single value, numbers or dates stored as text, outliers, id-like text), each
-    with a reason. Profiles are cached until the table or file changes; pass
-    refresh to profile again. Tables over 10 million rows are profiled on a
-    sample, and the result says so. If it takes longer than wait_seconds you get
-    status "running" and a job_id: call data_profile_table again later, or stop it
-    with data_cancel_job.
+    """Profile a table to see what's in each column before you query it. Read-only. Returns, for
+    every column, its type, nulls, distinct count, min, max, mean, quartiles, 10 most common
+    values, a histogram for numbers and dates, and flags for likely problems with reasons;
+    profiles are cached until the data changes (pass refresh to redo one), tables over the
+    [data] sample_above setting (10 million rows unless changed) are profiled on a random
+    sample, and a profile still running after wait_seconds returns status "running", so call
+    again later or stop it with data_cancel_job.
     """
     engine = engine_for(ctx)
     job = engine.start_profile(
@@ -462,7 +579,7 @@ def data_profile_table(ctx: ActionContext, args: ProfileIn) -> ProfileOut:
     if profile.sampled:
         notes.insert(
             0,
-            f"Profiled on a reservoir sample of {profile.profiled_rows:,} of "
+            f"Profiled on a random sample of {profile.profiled_rows:,} of "
             f"{profile.row_count:,} rows.",
         )
     return ProfileOut(
