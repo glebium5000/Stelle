@@ -1,0 +1,238 @@
+"""Running the server: the port, `.stelle/server.json` and `.stelle/cli.json`, and uvicorn.
+
+`server.json` holds the port, PID and MCP token, for the MCP bridge. `cli.json`
+holds the port, PID and CLI token, for `stelle approvals`. Both are written with
+mode 0600 and removed on a clean shutdown. A file whose PID isn't running is
+stale and gets replaced.
+"""
+
+import contextlib
+import errno
+import os
+import socket
+import sys
+import threading
+import webbrowser
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+
+import uvicorn
+from pydantic import BaseModel, ValidationError
+
+from stelle.core.dispatcher import Dispatcher
+from stelle.core.errors import StelleError
+from stelle.core.secrets import Secrets, open_store
+from stelle.core.workspace import Workspace
+from stelle.server.app import create_app
+from stelle.server.auth import Credentials
+
+HOST = "127.0.0.1"
+DEFAULT_PORT = 7240
+PORT_TRIES = 50
+
+
+class ServerInfo(BaseModel):
+    """`.stelle/server.json`. Only the MCP bridge reads it."""
+
+    port: int
+    pid: int
+    mcp_token: str
+    started_at: datetime
+
+    @property
+    def url(self) -> str:
+        return f"http://{HOST}:{self.port}"
+
+
+class CliInfo(BaseModel):
+    """`.stelle/cli.json`. Only the `stelle` command reads it."""
+
+    port: int
+    pid: int
+    cli_token: str
+
+    @property
+    def url(self) -> str:
+        return f"http://{HOST}:{self.port}"
+
+
+def pid_alive(pid: int) -> bool:
+    """Whether a process with this PID is running. Never signals it."""
+    if pid <= 0:
+        return False
+    if sys.platform == "win32":
+        return _windows_pid_alive(pid)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True  # it exists, owned by someone else
+    except OSError as exc:
+        return exc.errno == errno.EPERM
+    return True
+
+
+if sys.platform == "win32":
+
+    def _windows_pid_alive(pid: int) -> bool:
+        # os.kill on Windows terminates the process, so ask the kernel instead.
+        import ctypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        query_limited_information = 0x1000
+        still_active = 259
+        handle = kernel32.OpenProcess(query_limited_information, False, pid)
+        if not handle:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return False
+            return code.value == still_active
+        finally:
+            kernel32.CloseHandle(handle)
+
+
+def write_private(path: Path, model: BaseModel) -> None:
+    """Write JSON readable by the owner only (0600), replacing the file in one step."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    with contextlib.suppress(FileNotFoundError):
+        tmp.unlink()
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(model.model_dump_json(indent=2))
+    os.replace(tmp, path)
+
+
+def _read[M: BaseModel](path: Path, model: type[M]) -> M | None:
+    try:
+        return model.model_validate_json(path.read_text(encoding="utf-8"))
+    except (OSError, ValidationError):
+        return None
+
+
+def running_server(workspace: Workspace) -> ServerInfo | None:
+    """The server running for this workspace, from `server.json`. None if there's none
+    or the file is stale."""
+    info = _read(workspace.server_file, ServerInfo)
+    if info is None or not pid_alive(info.pid):
+        return None
+    return info
+
+
+def running_cli(workspace: Workspace) -> CliInfo | None:
+    """How the `stelle` command reaches the running server, from `cli.json`."""
+    info = _read(workspace.cli_file, CliInfo)
+    if info is None or not pid_alive(info.pid):
+        return None
+    return info
+
+
+def bind(port: int | None) -> socket.socket:
+    """A listening socket on 127.0.0.1: `port` (7240 by default) or the next free one."""
+    start = DEFAULT_PORT if port is None else port
+    last: OSError | None = None
+    for candidate in range(start, min(start + PORT_TRIES, 65536)):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        if sys.platform == "win32":
+            # Stop another process from binding the same port alongside us.
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        else:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind((HOST, candidate))
+        except OSError as exc:
+            sock.close()
+            last = exc
+            continue
+        sock.listen(128)
+        sock.set_inheritable(False)
+        return sock
+    raise StelleError(
+        "no_free_port",
+        f"No free port between {start} and {start + PORT_TRIES - 1} ({last}). "
+        "Pick another with --port.",
+    )
+
+
+def open_dispatcher(workspace: Workspace, passphrase: str | None = None) -> Dispatcher:
+    """A dispatcher for this workspace, with its settings and secret store."""
+    settings = workspace.load_settings()
+    store = open_store(workspace, settings, passphrase=passphrase)
+    return Dispatcher(workspace, settings=settings, secrets=Secrets(store))
+
+
+def serve(
+    workspace: Workspace,
+    *,
+    port: int | None = None,
+    passphrase: str | None = None,
+    on_ready: Callable[[str], None] | None = None,
+) -> None:
+    """Run the server until it's stopped. `on_ready` gets the browser URL, token included."""
+    existing = running_server(workspace)
+    if existing is not None and existing.pid != os.getpid():
+        raise StelleError(
+            "server_already_running",
+            f"Stelle is already running for this workspace at {existing.url} "
+            f"(process {existing.pid}). Stop it first, or use that one.",
+        )
+
+    dispatcher = open_dispatcher(workspace, passphrase)
+    credentials = Credentials()
+    sock = bind(port)
+    actual_port: int = sock.getsockname()[1]
+    app = create_app(
+        workspace, dispatcher.settings, dispatcher, credentials=credentials, port=actual_port
+    )
+    config = uvicorn.Config(
+        app,
+        log_level="warning",
+        access_log=False,  # the first request's URL carries the UI token
+        server_header=False,
+        lifespan="off",
+    )
+    server = uvicorn.Server(config)
+    pid = os.getpid()
+    started = datetime.now(UTC)
+    write_private(
+        workspace.server_file,
+        ServerInfo(port=actual_port, pid=pid, mcp_token=credentials.mcp_token, started_at=started),
+    )
+    write_private(
+        workspace.cli_file, CliInfo(port=actual_port, pid=pid, cli_token=credentials.cli_token)
+    )
+
+    if on_ready is not None:
+        url = f"http://{HOST}:{actual_port}/?token={credentials.ui_token}"
+        threading.Thread(target=_when_started, args=(server, on_ready, url), daemon=True).start()
+    try:
+        server.run(sockets=[sock])
+    finally:
+        sock.close()
+        _remove_if_ours(workspace.server_file, ServerInfo, pid)
+        _remove_if_ours(workspace.cli_file, CliInfo, pid)
+
+
+def _when_started(server: uvicorn.Server, callback: Callable[[str], None], url: str) -> None:
+    for _ in range(600):
+        if server.started:
+            callback(url)
+            return
+        if server.should_exit:
+            return
+        threading.Event().wait(0.05)
+
+
+def _remove_if_ours(path: Path, model: type[ServerInfo] | type[CliInfo], pid: int) -> None:
+    info = _read(path, model)
+    if info is not None and info.pid == pid:
+        with contextlib.suppress(FileNotFoundError):
+            path.unlink()
+
+
+def open_browser(url: str) -> None:
+    webbrowser.open(url)
