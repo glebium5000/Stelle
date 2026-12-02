@@ -167,12 +167,21 @@ Output is human-readable by default and JSON with `--json`, using the same Pydan
 
 ## 12. Quality and CI
 
-GitHub Actions on every push:
+CI minutes are shared with other projects on the same account, so CI stays lean. Standard runners are free for public repos today, but don't rely on that.
 
-- Python: ruff (lint and format), pyright, pytest with coverage.
-- UI: Biome, `tsc --noEmit`, Vitest, Playwright end-to-end tests against a built server.
+The local checks are the main gate. Run them before every push:
+
+- Python: ruff (lint and format), pyright, pytest.
+- UI: Biome, `tsc --noEmit`, Vitest.
 - Licences: pip-licenses and an npm licence checker, failing on GPL, AGPL, LGPL, SSPL, BSL, Commons Clause or unknown licences. Exceptions need an entry in `docs/licence-exceptions.md` with the reason.
 - Secrets: a test that runs representative calls with a known secret and asserts it appears nowhere in responses, logs or the audit file.
+
+GitHub Actions:
+
+- **`ci.yml`** runs the checks above in one Linux job. It triggers on pull requests to `main` and pushes to `main` only, skips changes that touch only `docs/` or Markdown files, cancels a run when a newer commit arrives on the same branch, caches uv and pnpm, and has a 15-minute timeout. Target: under 5 minutes.
+- **`e2e.yml`** runs Playwright and the large-data tests. Manual trigger only, plus on release tags.
+- **`release.yml`** builds and smoke-tests on Linux, Windows and macOS. Release tags only.
+- No scheduled workflows, no matrix builds on ordinary pushes, no larger runners.
 
 Releases: tagged versions, a changelog, and a short demo video per stage.
 

@@ -111,18 +111,18 @@ Data preparation steps and lineage, fraud and games modules, statistics, the net
 
 ## Session plan
 
-Each session is one Claude Code run with a clear end state. Start each by pointing Claude at `CLAUDE.md`, the core spec and this brief, and end it with the tests passing and a commit.
+Each session is one Claude Code run on one GitHub issue, titled `STL-NN — <task>` and labelled `stelle`. The issue holds the full brief for that session. Each ends with a pull request that closes the issue, left unmerged for review.
 
 | # | Session | End state | Model |
 | --- | --- | --- | --- |
-| 1 | Repo scaffold | Layout from the spec, Python and UI tooling, CI with lint, types, tests and licence check, empty `stelle` CLI | Opus 5.5 |
-| 2 | Core | Workspace, settings, errors, SecretStore with three backends, audit log with verify, approval queue, all with tests | Fable 5.2 |
-| 3 | Server, CLI, MCP skeleton | App factory, local token auth with Host and Origin checks, approvals and audit endpoints, `stelle mcp` with one ping tool working in Claude Code | Opus 5.5 |
-| 4 | Data engine | Sources registry, file import and linking, database attach, read-only query path, Arrow paging, cancel, history | Opus 5.5 |
-| 5 | Profiling and explain | Profile queries and cache, sqlglot explain breakdown, fixture generators | Opus 5.5 |
-| 6 | UI shell and design system | Design direction set with frontend-design, `packages/ui`, app shell, Data view with schema browser, editor, grid and profile panel | Opus 5.5 |
-| 7 | Notebooks and charts | File format with round-trip tests, cell execution, SQL dependency reruns, Python kernel, Vega-Lite charts | Fable 5.2 |
-| 8 | MCP data tools | All tools in the table, approvals and audit views in the UI, end-to-end test from a scripted MCP client | Opus 5.5 |
-| 9 | Hardening and release | Performance tests on large data, Playwright suite, `/security-review`, docs through humanizer, demo, `v0.1.0` | Opus 5.5 |
+| STL-01 | Repo scaffold | Layout from the spec, Python and UI tooling, CI with lint, types, tests and licence check, empty `stelle` CLI | Opus 5.5 |
+| STL-02 | Core | Workspace, settings, errors, SecretStore with three backends, audit log with verify, approval queue, all with tests | Fable 5.2 |
+| STL-03 | Server, CLI, MCP skeleton | App factory, local token auth with Host and Origin checks, approvals and audit endpoints, `stelle mcp` with one ping tool working in Claude Code | Opus 5.5 |
+| STL-04 | Data engine | Sources registry, file import and linking, database attach, read-only query path, Arrow paging, cancel, history | Opus 5.5 |
+| STL-05 | Profiling and explain | Profile queries and cache, sqlglot explain breakdown, fixture generators | Opus 5.5 |
+| STL-06 | UI shell and design system | Design direction set with frontend-design, `packages/ui`, app shell, Data view with schema browser, editor, grid and profile panel | Opus 5.5 |
+| STL-07 | Notebooks and charts | File format with round-trip tests, cell execution, SQL dependency reruns, Python kernel, Vega-Lite charts | Fable 5.2 |
+| STL-08 | MCP data tools | All tools in the table, approvals and audit views in the UI, end-to-end test from a scripted MCP client | Opus 5.5 |
+| STL-09 | Hardening and release | Performance tests on large data, Playwright suite, `/security-review`, docs through humanizer, demo, `v0.1.0` | Opus 5.5 |
 
-Sessions 4 and 6 can run in parallel once session 3 is done, since they touch different folders.
+STL-04 and STL-06 can run in parallel once STL-03 is merged, since they touch different folders.
