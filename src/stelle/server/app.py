@@ -43,6 +43,10 @@ from stelle.server.workspace_files import DataFiles, list_data_files
 with contextlib.suppress(ImportError):
     import stelle.data  # noqa: F401  # pyright: ignore[reportUnusedImport]
 
+notebook_router = None
+with contextlib.suppress(ImportError):
+    from stelle.server.notebook_routes import notebook_router
+
 if TYPE_CHECKING:
     from stelle.data.engine import DataEngine
 
@@ -80,6 +84,11 @@ STATUS: dict[str, int] = {
     "file_exists": 409,
     "database_busy": 409,
     "path_not_allowed": 403,
+    "notebook_not_found": 404,
+    "cell_not_found": 404,
+    "notebook_exists": 409,
+    "notebook_changed": 409,
+    "notebook_unsaved": 409,
 }
 """HTTP status for each core error code. Anything else is 400."""
 
@@ -161,8 +170,9 @@ def _caller(request: Request) -> Caller:
 
 
 NOT_FOR_MCP = (
-    "MCP clients can't approve or reject changes, change allowances, read the audit log "
-    "or fetch raw result pages. Do it in the Stelle UI or with the stelle command."
+    "MCP clients can't approve or reject changes, change allowances, read the audit log, "
+    "fetch raw result pages or edit an open notebook. Do it in the Stelle UI or with the "
+    "stelle command."
 )
 
 
@@ -490,6 +500,9 @@ def create_app(
             )
         stop_server()
         return Stopping()
+
+    if notebook_router is not None:
+        app.include_router(notebook_router(dispatcher, _user))
 
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     def unknown_api(rest: str, caller: AnyCaller) -> Response:  # pyright: ignore[reportUnusedFunction]
