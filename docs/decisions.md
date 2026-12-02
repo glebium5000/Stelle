@@ -2,6 +2,14 @@
 
 Newest first. Each entry names the task it came from.
 
+## STL-03 review, 2 Dec 2026
+
+- A third credential, the CLI token in `.stelle/cli.json` (0600), is accepted. It acts as `cli` so `stelle approvals` reaches the running server.
+- Secret keys are matched word by word. `access_tokens`, `refresh_tokens` and similar plural credential names should still match by key; tightened in a later task.
+- Add `stelle stop` for the background server the bridge starts, and `stelle open` to reach the UI of a running server. Both in STL-06.
+- Keep httpx alongside mcp's httpx2 for now.
+- Accepted as built: the UI token lasts the whole launch; the bridge uses the MCP SDK's low-level `Server`.
+
 ## STL-03, 2 Dec 2026
 
 - Dependencies: fastapi 0.165 (MIT), uvicorn 0.55 (BSD-3-Clause), mcp 2.3 (MIT) and httpx 0.29 (BSD-3-Clause). Licences checked on each project's PyPI page. They pull in starlette, httpx2, httpcore, httpcore2, idna, click and sse-starlette (BSD-3-Clause); anyio, h11, mcp-types, jsonschema, jsonschema-specifications, referencing, rpds-py, PyJWT, attrs, truststore and annotated-doc (MIT); python-multipart and opentelemetry-api (Apache-2.0); certifi (MPL-2.0); and on Windows only, pywin32 (PSF). The licence check passes.
