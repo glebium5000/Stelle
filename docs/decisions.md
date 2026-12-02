@@ -2,6 +2,35 @@
 
 Newest first. Each entry names the task it came from.
 
+## STL-02, 2 Dec 2026
+
+- Dependencies: pydantic 2.14 (MIT), keyring 25.7 (MIT), cryptography 51 (Apache-2.0 or BSD-3-Clause) and filelock 4.3 (MIT). Licences checked on each project's PyPI page. keyring pulls in jaraco.classes, jaraco.context, jaraco.functools, more-itertools (MIT), SecretStorage (BSD-3-Clause) and jeepney (MIT); cryptography pulls in cffi (MIT-0) and pycparser (BSD-3-Clause). The licence check passes.
+- Context7 wasn't available in this session. APIs were checked against the installed packages.
+- File lock: filelock, not portalocker. It's MIT, has no dependencies of its own and works the same on Windows.
+- Canonical JSON for the audit log: `json.dumps(sort_keys=True, separators=(",", ":"), ensure_ascii=False)`, encoded as UTF-8. Each line is written in that form.
+- The spec says `prev_hash` is the SHA-256 of the previous line. Each entry has a `hash` field, the SHA-256 of its canonical JSON without `hash`, and `prev_hash` is the previous entry's `hash`. Same protection, and each line can be checked alone.
+- A hash chain can't see lines cut off the end, so `.stelle/audit/head.json` records the entry count and last hash. If the log is shorter than the head says, `verify()` reports it and appends stop with `audit_chain_broken`.
+- Approval ids are `ap_` plus 12 random hex characters, for example `ap_3f9c0a12be47`. Short enough to type in `stelle approvals approve`. Anything else is treated as not found, which also stops path tricks.
+- An approval is marked approved and saved before the action runs, so a second approve can't run it twice. If the action fails, the approval stays approved with the error stored.
+- When a call is approved, the action's context actor is the MCP client that asked. The audit entry for the decision has the decider as `actor` and the client as `approval.requested_by`.
+- Pending calls are audited with `approval: {id, decision: "pending"}` and calls run under a session allowance with `approval: {decision: "allowed_for_session"}`. Granting and revoking allowances are audited as tools `session_allow` and `session_revoke`.
+- Only `ui` and `cli` can approve, reject or change allowances. An MCP actor gets `approval_not_allowed`.
+- Allowances live on the `Dispatcher`, one per process, so they end when the server stops.
+- Failed MCP calls are audited too, including unknown actions and invalid arguments, with `result: {status: "error", code, message}`.
+- Redaction applies to everything written to disk: audit entries and approval files. Values under secret-like keys are scrubbed from the rest of the record as well. Booleans and nulls under those keys are kept (`used_secret: true` isn't a secret). Values under 4 characters are redacted under their key but not searched for elsewhere.
+- A password passed to an MCP call as plain text is written to the approval file as `[redacted]`. The real value stays in memory in the process that created the approval. If that process has stopped, approving fails with `approval_expired` and the call has to be made again. Gleb to confirm, or decide that MCP calls with plain-text secrets should be refused outright.
+- Results returned by `Dispatcher.call` aren't redacted, since an action may legitimately need to return data. Keeping secrets out of HTTP, CLI and MCP responses is left to STL-03. Gleb to confirm.
+- Approval results store the full output model (redacted), because `approval_status` has to return it. The audit log keeps only the summary from the action's `audit` function.
+- Audit `args` and `result` are truncated: strings past 1,000 characters and lists past 100 items. Approval files aren't truncated, since approving needs the full arguments.
+- keyring has no list operation, so the keyring backend keeps an index of names (never values) in an extra entry, `.index`, under the `stelle` service.
+- keyring doesn't ship an in-memory backend. The tests define a small one and pass it to `KeyringStore` directly; its priority raises, so keyring never picks it on its own.
+- Secret names are 1 to 64 letters, digits, hyphens or underscores. The env backend upper-cases the name and turns hyphens into underscores, and lists names in lower case.
+- The `file` backend defaults to `.stelle/secrets.enc` and can be moved with `[secrets] file`. scrypt uses n=2^15, r=8, p=1; n is stored in the file with the salt. The file is written with mode 0600.
+- `open_store` for the `file` backend needs a passphrase from the caller. How the server or CLI asks for it is STL-03's call.
+- Settings: `[secrets] backend` and `file`, `[audit] log_ui_and_cli` (default off), `[duckdb] memory_limit` and `temp_directory`. Unset DuckDB values are left out of the file; `temp_directory` then means `.stelle/cache/duckdb`. Unknown keys fail with `invalid_settings`.
+- Error codes added beyond the brief: `invalid_settings`, `invalid_actor`, `action_already_registered`, `approval_not_allowed`, `approval_expired`, `allowance_not_permitted`, `invalid_secret_name`, `secret_store_read_only`, `wrong_passphrase` and `internal_error`. `approval_required` is defined but unused; pending calls return a result instead of raising.
+- `tests/` and `tests/core/` are packages now, so core tests import shared helpers from `tests.core.helpers`.
+
 ## STL-01 review, 2 Dec 2026
 
 - Wider allowed licence list confirmed: MIT-0, 0BSD, PSF-2.0, CC0-1.0, Unlicense, BlueOak-1.0.0 and Zlib pass without exceptions.
