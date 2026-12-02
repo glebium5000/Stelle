@@ -2,6 +2,27 @@
 
 Newest first. Each entry names the task it came from.
 
+## STL-05, 2 Dec 2026
+
+- No new dependencies. Context7 wasn't available in this session. sqlglot 30.36 and DuckDB 2.0.1 APIs were checked against the installed packages and by running them.
+- The transactions fixture changed. All bursts now fall in the week of 2 to 9 March, and round amounts are 100, 500 or 1,000 instead of any whole hundred up to 2,000. Before, neither showed up per column: bursts were spread over the year, too thin for a 20-bin histogram, and each of the 20 round amounts was rarer than amounts near 1.00. Now the burst week's bin has about 3,400 rows against about 2,450 for the others, and the round amounts are the top three values. `scripts/fixtures/` wasn't in the brief's list. Gleb to confirm, or to change the acceptance test instead.
+- Plural credential names: the word `tokens` counts as a credential when the word before it is `access`, `api`, `app`, `auth`, `bearer`, `client`, `csrf`, `id`, `jwt`, `oauth`, `personal`, `refresh`, `session` or `xsrf`. Otherwise it's a count of model tokens. `docs/architecture/core.md` says so too.
+- Profile sampling limits are arguments of `data_profile_table` (`sample_above`, 10,000,000, and `sample_rows`, 1,000,000), not settings. A `[data]` setting needs `core/settings.py`, which the brief ruled out. Gleb to decide whether to add one.
+- No new error codes, since `core/errors.py` was off limits. An unknown table is `source_not_found`; a profile that DuckDB can't run is `query_failed`.
+- Distinct counts are exact up to 1,000,000 profiled rows and DuckDB's HyperLogLog estimate from `SUMMARIZE` above that. Quartiles come from `SUMMARIZE`, so they're approximate. Outlier fences use those quartiles.
+- Flag thresholds: mostly null is over 90%; numbers or dates as text is 90% or more of non-blank values; id-like text needs at least 20 values, 95% or more distinct, no whitespace and at most 64 characters. Only text columns can look like ids.
+- A profile waits up to 30 seconds by default, longer than a query's 10, so most profiles come back in one call. A second call while a profile of the same table runs gets the same job. Profiles share the job runner's four workers with queries.
+- Profile cache: one JSON file per table in `.stelle/cache/profiles/`, matched on the fingerprint, a profile version and the sampling settings. A linked file's fingerprint is size and modification time; anything else's is row count and a hash of the schema, as the brief says. An imported table changed outside Stelle with the same row count and schema keeps its old profile until `refresh`.
+- After an import, each new source's background profile job id is `profile_job_id` in `data_import_file`'s result. The field is new and optional.
+- Explain positions come from a subclass of sqlglot's DuckDB parser that records what each `_parse_*` method consumed. It relies on the parser's private `_index` and `_tokens`, so a sqlglot upgrade could shift spans; the corpus snapshots and the span test would catch it.
+- Spans are half-open character offsets, like Python slices: `sql[start:end]` is the item's text.
+- Explain covers the first statement and warns about the rest. Statements other than queries get a type, a sentence and the target; `INSERT`, `CREATE ... AS`, `UPDATE` and `DELETE` also get their query or filters. `PIVOT`, `COPY`, `ATTACH`, `SET` and similar get a generic sentence.
+- Explain qualifies with partial qualification allowed and validation off, then checks names itself, so unknown names are warnings. If qualifying fails, it tries again without expanding stars, then explains the unqualified tree with a warning.
+- Output columns get their input columns from sqlglot's lineage by position, not name, so two outputs called `name` don't mix up their sources.
+- `data_explain_sql` isn't capped for MCP callers. The brief didn't ask for it, and a capped breakdown would lose positions. A very long statement can return more than 20,000 characters. Gleb to decide.
+- `data_format_sql` writes `IS NOT NULL`, `NOT IN` and `NOT BETWEEN` where sqlglot would put `NOT` in front. sqlglot still rewrites `x::INT` as `CAST(x AS INT)`, FROM-first queries as SELECT-first, and `--` comments as `/* */`, and may move a comment to the next clause. A comment that would be lost, or a result that parses to a different statement, leaves the SQL unchanged.
+- `data_schema` and `data_profile_table` stay under 20,000 characters for MCP callers by leaving out columns (and, for profiles, histograms first), with a note saying how to get them.
+
 ## STL-06 review, 2 Dec 2026
 
 - Fonts: allow the SIL Open Font Licence (OFL-1.1) for font packages only, so a typeface with good tabular figures can be bundled and the UI looks the same on Windows, macOS and Linux. Chosen in STL-08.

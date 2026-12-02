@@ -1,6 +1,6 @@
 # Data engine
 
-`src/stelle/data` loads files, attaches databases, runs read-only SQL, pages through results, cancels slow queries and keeps a history. Every capability is a core action registered with the dispatcher, so HTTP routes, CLI commands and MCP tools call it through `Dispatcher.call`.
+`src/stelle/data` loads files, attaches databases, runs read-only SQL, pages through results, cancels slow queries, keeps a history, profiles tables and explains SQL. Every capability is a core action registered with the dispatcher, so HTTP routes, CLI commands and MCP tools call it through `Dispatcher.call`.
 
 Importing `stelle.data` registers the actions. Each workspace gets one `DataEngine`, created on the first data action and reused after that.
 
@@ -8,7 +8,7 @@ Importing `stelle.data` registers the actions. Each workspace gets one `DataEngi
 
 | Module | What it holds |
 | --- | --- |
-| `actions.py` | The twelve `data_*` actions and their docstrings, which MCP clients see as tool descriptions |
+| `actions.py` | The sixteen `data_*` actions and their docstrings, which MCP clients see as tool descriptions |
 | `models.py` | Pydantic inputs and outputs for the actions |
 | `engine.py` | `DataEngine`: sources, queries, paging, export, and the engine for each workspace |
 | `database.py` | The workspace DuckDB file, its read-only and read-write instances, and the lock between them |
@@ -18,6 +18,10 @@ Importing `stelle.data` registers the actions. Each workspace gets one `DataEngi
 | `results.py` | The Arrow result cache |
 | `history.py` | Query history in SQLite |
 | `export.py` | CSV, Parquet and Excel writers |
+| `catalog.py` | Every table and view with its columns and source, for explain and `data_schema` |
+| `profile.py` | Column profiles: `SUMMARIZE`, the targeted queries and the flags |
+| `explain.py` | The sqlglot breakdown behind `data_explain_sql` |
+| `formatting.py` | `data_format_sql` |
 
 `core/jobs.py` holds the job runner. Nothing in it is specific to data, so other tools can use it.
 
@@ -32,6 +36,10 @@ Importing `stelle.data` registers the actions. Each workspace gets one `DataEngi
 | `data_job_status` | read | Status of a running query |
 | `data_cancel_job` | read | Stops a running query |
 | `data_history` | read | Searches past queries |
+| `data_schema` | read | Every source, table and column, with types and row counts |
+| `data_profile_table` | read | A cached or fresh profile of a table |
+| `data_explain_sql` | read | The parts of a statement, each tied to its place in the SQL. Runs nothing |
+| `data_format_sql` | read | Pretty-prints SQL |
 | `data_import_file` | write | Links or imports a file |
 | `data_create_table` | write | Saves a query result as a table; any SQL is allowed |
 | `data_export_result` | write | Writes a result to CSV, Parquet or Excel |
@@ -39,6 +47,8 @@ Importing `stelle.data` registers the actions. Each workspace gets one `DataEngi
 | `data_remove_source` | destructive | Drops a source's view or table, detaches it, deletes cached copies |
 
 Results returned to an MCP caller are capped at 200 rows and 20,000 characters of row JSON. Cells longer than 2,000 characters are cut. When the cap trims a page, the page is marked `truncated` and the note gives the next offset for `data_get_page`. UI and CLI callers get up to 10,000 rows per page.
+
+`data_schema` and `data_profile_table` keep their MCP results under 20,000 characters too. The schema leaves out columns for tables at the end and says to call `data_describe_table` for them. A profile drops its histograms first, then columns from the end, and says to pass `columns` for the rest.
 
 ## The read-only path
 
@@ -165,6 +175,157 @@ Attachments are made again every time an instance opens, since DuckDB keeps them
 
 `data_create_table` runs `CREATE TABLE <name> AS <sql>` in the read-write instance and records the SQL in `sources.yaml`. Names can't clash with an existing source or table; replacing one means removing it first, which is destructive and always needs approval.
 
+## Schema
+
+`data_schema` returns every source with its tables, and each table with its columns, types and row count. Row counts come from the same place as `data_list_sources`. Tables in the workspace database that no source owns are listed under `other_tables`.
+
+## Profiles
+
+`data_profile_table` profiles one table or view, qualified for attached databases. It runs as a job in the read-only instance, like a query: it waits up to `wait_seconds` (30 by default) and otherwise returns `status: "running"` with a job id. `data_cancel_job` stops it. Calling `data_profile_table` again while a profile of the same table is running returns that job.
+
+### What it computes
+
+`SUMMARIZE` gives each column's type, min, max, approximate distinct count, mean, standard deviation and quartiles. Then, per column:
+
+- exact null counts, and exact distinct counts up to 1,000,000 profiled rows. Above that the distinct count is DuckDB's HyperLogLog estimate and `distinct_approximate` is true;
+- the 10 most common non-null values with their counts;
+- for number and date columns, a histogram of 20 equal-width bins. Date bins work on epoch seconds and come back as ISO dates or timestamps;
+- for number columns, the values outside 1.5 times the interquartile range. Number statistics leave out infinity and NaN.
+
+Each column gets a `category`: `number`, `date`, `text`, `boolean` or `other`. Values longer than 200 characters are cut.
+
+### Flags
+
+Each flag has a code and a one-line reason.
+
+| Code | When |
+| --- | --- |
+| `mostly_null` | Over 90% of values are null |
+| `single_value` | Every non-null value is the same |
+| `numbers_as_text` | Text where 90% or more of the non-blank values parse as numbers |
+| `dates_as_text` | Text where 90% or more of the non-blank values parse as dates or timestamps |
+| `outliers` | Any values outside 1.5 times the interquartile range; the reason gives the count and the fences |
+| `looks_like_id` | Text with at least 20 values, 95% or more of them distinct, none with whitespace and none over 64 characters |
+
+### Sampling
+
+Tables with more than `sample_above` rows (10,000,000 by default) are profiled on a reservoir sample of `sample_rows` rows (1,000,000 by default). The sample goes into a temporary table on the job's cursor and is dropped afterwards. The profile says `sampled: true`, gives `row_count` and `profiled_rows`, and the note says how big the sample was. Both limits are arguments of the action. `stelle.toml` has no setting for them.
+
+### Cache
+
+Profiles are kept in `.stelle/cache/profiles/`, one JSON file per table. A cached profile is used when the source's fingerprint, the profile version and the sampling settings all match. A linked file's fingerprint is its size and modification time. Anything else's is its row count and a hash of its column names and types.
+
+`refresh: true` profiles again. `data_remove_source` deletes the cached profile with the source.
+
+### After an import
+
+When `data_import_file` succeeds, a profile of each new source starts in the background. Its job id is `profile_job_id` in the import's result. If the profile fails, the import still stands and the failure is the job's error, which `data_job_status` shows.
+
+### Output
+
+```json
+{
+  "status": "done",
+  "job_id": "job_4beef931edbe",
+  "from_cache": false,
+  "note": null,
+  "profile": {
+    "table": "transactions",
+    "row_count": 50000,
+    "profiled_rows": 50000,
+    "sampled": false,
+    "fingerprint": "file:797466:1796230485921368753",
+    "created_at": "2026-12-02T14:03:11.402918Z",
+    "elapsed_seconds": 0.21,
+    "columns": [
+      {
+        "name": "amount",
+        "type": "DECIMAL(12,2)",
+        "category": "number",
+        "null_count": 0,
+        "null_rate": 0.0,
+        "distinct_count": 20490,
+        "distinct_approximate": false,
+        "min": 1.0,
+        "max": 9952.0,
+        "mean": 163.3989718,
+        "std": 630.4561571944417,
+        "quartiles": [5.37, 28.1, 143.76],
+        "top_values": [{"value": 1000.0, "count": 186}, {"value": 100.0, "count": 161}],
+        "histogram": [{"start": 1.0, "end": 498.55, "count": 46978}],
+        "outliers": 5771,
+        "flags": [
+          {
+            "code": "outliers",
+            "reason": "5,771 values (11.5%) are outside 1.5 times the interquartile range, below -202.21 or above 351.34."
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+The example shows two of the ten top values and one of the twenty bins. Each bin's `start` is inclusive and its `end` exclusive, except the last bin's.
+
+## Explain
+
+`data_explain_sql` parses SQL with sqlglot in DuckDB's dialect and returns its parts. It never runs anything: `DROP TABLE x` comes back explained and the table is still there. Only the first statement is explained; a second one adds a warning.
+
+### Positions
+
+sqlglot records positions on identifiers and literals only. Stelle parses with a subclass of DuckDB's parser that also records, for every node a `_parse_*` method returns, the characters that method consumed. A node's span is that range joined with its children's, trimmed of parentheses that wrap the whole thing, and widened until its brackets balance, so `count(*` becomes `count(*)`.
+
+Every item has `start` and `end` offsets into the original SQL and the `text` between them: `sql[start:end] == text`.
+
+### Names
+
+The engine reads the catalog from the read-only instance: every table and view with its columns, and the source each belongs to. Explain qualifies a copy of the statement against it with sqlglot's `qualify`, which also expands `*` and `EXCLUDE`. Items read their text and position from the original tree and their meaning from the qualified copy. Output columns get their input columns from sqlglot's lineage, through CTEs and subqueries.
+
+Unknown tables, unknown columns and references to tables the query doesn't read are warnings, each with a position. SQL that doesn't parse returns `ok: false` and an `error` with the parser's message, line, column and position.
+
+### Output
+
+`statement` has the statement `type` (`select`, `insert`, `update`, `delete`, `create_table`, `create_view`, `drop`, `describe` and so on), a sentence, the `target` it creates, changes or drops, and the `query` inside it. A query breakdown has these lists of items:
+
+| Field | Items |
+| --- | --- |
+| `ctes` | Each CTE, with its own breakdown in `query` |
+| `tables` | Tables, views, CTEs, files and table functions read, with alias, the catalog name, the source and its kind, and the columns read from each |
+| `columns` | Each column read, with its table and every reference |
+| `joins` | Type (inner, left, right, full, cross, semi, anti, asof, positional or natural), the tables on the left, the table joined, the condition or `USING` columns, and the `=` keys |
+| `filters` | `WHERE` split on top-level `AND`, then `HAVING`, then `QUALIFY`, each with its clause |
+| `group_by` | Each grouping expression; `GROUP BY ALL` lists what it groups by |
+| `aggregates`, `windows` | Each function, with arguments, and for windows the partition, order and frame |
+| `order_by`, `limit`, `offset` | Sort keys with direction, and the limit and offset |
+| `set_operations`, `branches` | The operators of a `UNION`, `INTERSECT` or `EXCEPT` and the queries they combine |
+| `subqueries` | Where each sits, whether it's scalar, `EXISTS`, `IN` or a table, whether it's correlated, and its breakdown |
+| `outputs` | Each output column with its expression and input columns |
+
+For `SELECT country, sum(amount) AS total FROM transactions WHERE amount > 1000 GROUP BY country` the filter and the second output are:
+
+```json
+{
+  "start": 61, "end": 74, "text": "amount > 1000",
+  "sentence": "Keeps rows where `amount` is over 1000.",
+  "clause": "where"
+}
+```
+
+```json
+{
+  "start": 16, "end": 36, "text": "sum(amount) AS total",
+  "sentence": "Returns `total`, worked out as `sum(amount)` for each group.",
+  "name": "total", "expression": "sum(amount)", "sources": ["transactions.amount"]
+}
+```
+
+Sentences come from templates, one per kind of item, with the SQL's own names in backticks. Comparisons, `BETWEEN`, `IN`, `LIKE`, `IS NULL`, `EXISTS` and `OR` of those get their own wording; anything else reads as "Keeps rows where `<expression>` is true."
+
+## Formatting
+
+`data_format_sql` pretty-prints with sqlglot's DuckDB generator, writing `x IS NOT NULL`, `NOT IN` and `NOT BETWEEN` where sqlglot would put `NOT` in front. sqlglot may move a comment or turn `--` into `/* */`. The SQL comes back unchanged with a note when it doesn't parse, when the formatted SQL is missing a comment, or when it doesn't parse back to the same statement.
+
 ## Paths
 
 Every path an action takes, and every path in `sources.yaml`, has to resolve, after following symlinks, inside the workspace or a folder in `[data] allowed_folders`. Paths inside `.stelle/` are refused. Exports never overwrite a file.
@@ -177,7 +338,8 @@ DuckDB downloads the `postgres`, `mysql` and `sqlite` extensions from `extension
 
 `tests/data/` covers each module, the guards, every action through the dispatcher, and the fixture generators.
 
-- The default run uses the 50,000-row transactions fixture and small files, and takes about half a minute.
+- The default run uses the 50,000-row transactions fixture and small files, and takes under a minute.
+- `tests/data/explain_corpus/` holds 35 statements, each with a reviewed snapshot of its `ExplainOut`. A test checks every item's span against the SQL. After a deliberate change, rewrite the snapshots with `STELLE_UPDATE_SNAPSHOTS=1 uv run pytest tests/data/test_explain.py` and review the diff.
 - `uv run pytest -m slow` runs the 5-million-row test with `memory_limit = 512MB`. It never runs in CI.
 - `uv run pytest -m db` runs the Postgres and MySQL tests against `docker-compose.test.yml`. They skip when the databases or extensions aren't there.
 
@@ -192,4 +354,4 @@ uv run python scripts/make_fixtures.py messy --out data/messy
 uv run python scripts/make_fixtures.py big-parquet --out data/big.parquet
 ```
 
-`transactions` and `game_events` are built in DuckDB from hashes of the row number and seed, on one thread so row groups come out the same every time. Each block of 1,000 transactions plants a burst, round amounts, shared devices and rapid in-and-out transfers, labelled in `planted_pattern`. `big-parquet` writes uncompressed transactions until the file passes 4.3 GB.
+`transactions` and `game_events` are built in DuckDB from hashes of the row number and seed, on one thread so row groups come out the same every time. Each block of 1,000 transactions plants a burst, round amounts, shared devices and rapid in-and-out transfers, labelled in `planted_pattern`. All bursts fall in the week of 2 to 9 March and round amounts are 100, 500 or 1,000, so a profile shows both: the burst week is the busiest bin of the `ts` histogram and the round amounts are the top values of `amount`. `big-parquet` writes uncompressed transactions until the file passes 4.3 GB.
