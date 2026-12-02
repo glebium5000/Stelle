@@ -95,31 +95,45 @@ const theme = EditorView.theme({
     textUnderlineOffset: "3px",
     backgroundColor: "var(--st-danger-soft)",
   },
+  ".cm-warning-range": {
+    textDecoration: "underline wavy var(--st-warning)",
+    textUnderlineOffset: "3px",
+    backgroundColor: "var(--st-warning-soft)",
+  },
+  ".cm-highlight-range": {
+    backgroundColor: "var(--st-accent-soft)",
+    boxShadow: "inset 0 -2px 0 var(--st-accent)",
+  },
   ".cm-run-flash": { backgroundColor: "var(--st-accent-soft)" },
 });
 
-// Highlighted ranges: a query error, or the statement that just ran.
+// Marked ranges: a query error, explain's warnings, or the statement that just ran.
 
-const setMark = StateEffect.define<{ from: number; to: number; className: string } | null>();
+export type MarkedRange = { from: number; to: number; className?: string };
+
+const setMarks = StateEffect.define<readonly MarkedRange[]>();
+
+function clamp(view: EditorView, from: number, to: number): [number, number] {
+  const len = view.state.doc.length;
+  const a = Math.max(0, Math.min(from, len));
+  return [a, Math.max(a, Math.min(to, len))];
+}
+
+function decorations(ranges: readonly MarkedRange[]): DecorationSet {
+  const list = ranges
+    .filter((r) => r.to > r.from)
+    .map((r) => Decoration.mark({ class: r.className ?? "cm-error-range" }).range(r.from, r.to));
+  return list.length ? Decoration.set(list, true) : Decoration.none;
+}
 
 const marks = StateField.define<DecorationSet>({
   create: () => Decoration.none,
   update(value, tr) {
     let next = value.map(tr.changes);
     for (const effect of tr.effects) {
-      if (effect.is(setMark)) {
-        next =
-          effect.value && effect.value.to > effect.value.from
-            ? Decoration.set([
-                Decoration.mark({ class: effect.value.className }).range(
-                  effect.value.from,
-                  effect.value.to,
-                ),
-              ])
-            : Decoration.none;
-      }
+      if (effect.is(setMarks)) next = decorations(effect.value);
     }
-    // Typing clears an error mark.
+    // Typing clears the marks: their positions no longer mean anything.
     return tr.docChanged ? Decoration.none : next;
   },
   provide: (field) => EditorView.decorations.from(field),
@@ -132,14 +146,83 @@ export function markRange(
   to: number,
   className = "cm-error-range",
 ) {
-  const len = view.state.doc.length;
-  const a = Math.max(0, Math.min(from, len));
-  const b = Math.max(a, Math.min(to, len));
-  view.dispatch({ effects: setMark.of({ from: a, to: b, className }) });
+  markRanges(view, [{ from, to, className }]);
+}
+
+/** Underline several ranges at once, replacing any marks already shown. */
+export function markRanges(view: EditorView, ranges: readonly MarkedRange[]) {
+  const clamped = ranges.map((r) => {
+    const [from, to] = clamp(view, r.from, r.to);
+    return { ...r, from, to };
+  });
+  view.dispatch({ effects: setMarks.of(clamped) });
 }
 
 export function clearMarks(view: EditorView) {
-  view.dispatch({ effects: setMark.of(null) });
+  view.dispatch({ effects: setMarks.of([]) });
+}
+
+// The highlight: one range lit up while the pointer is over the item it belongs to.
+
+const setHighlight = StateEffect.define<{ from: number; to: number } | null>();
+
+const highlightField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(value, tr) {
+    let next = value.map(tr.changes);
+    for (const effect of tr.effects) {
+      if (effect.is(setHighlight)) {
+        next =
+          effect.value && effect.value.to > effect.value.from
+            ? Decoration.set([
+                Decoration.mark({ class: "cm-highlight-range" }).range(
+                  effect.value.from,
+                  effect.value.to,
+                ),
+              ])
+            : Decoration.none;
+      }
+    }
+    return tr.docChanged ? Decoration.none : next;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
+/** Light up a range and scroll it into view, without moving the cursor. */
+export function highlightRange(view: EditorView, from: number, to: number) {
+  const [a, b] = clamp(view, from, to);
+  view.dispatch({
+    effects: [setHighlight.of({ from: a, to: b }), EditorView.scrollIntoView(a, { y: "nearest" })],
+  });
+}
+
+export function clearHighlight(view: EditorView) {
+  view.dispatch({ effects: setHighlight.of(null) });
+}
+
+/** Select a range, scroll to it and focus the editor. */
+export function selectRange(view: EditorView, from: number, to: number) {
+  const [a, b] = clamp(view, from, to);
+  view.dispatch({
+    selection: { anchor: a, head: b },
+    effects: EditorView.scrollIntoView(a, { y: "center" }),
+  });
+  view.focus();
+}
+
+/** The current marks and highlight, as plain ranges. For tests. */
+export function markedRanges(view: EditorView): { marks: MarkedRange[]; highlight: MarkedRange[] } {
+  const read = (set: DecorationSet) => {
+    const out: MarkedRange[] = [];
+    set.between(0, view.state.doc.length, (from, to, deco) => {
+      out.push({ from, to, className: String(deco.spec.class ?? "") });
+    });
+    return out;
+  };
+  return {
+    marks: read(view.state.field(marks)),
+    highlight: read(view.state.field(highlightField)),
+  };
 }
 
 export type CodeEditorProps = {
@@ -205,6 +288,7 @@ export function CodeEditor({
       language.current.of(sql({ dialect: DuckDB, schema, upperCaseKeywords: true })),
       DuckDB.language.data.of({ autocomplete: columnCompletion(() => schemaRef.current) }),
       marks,
+      highlightField,
       theme,
       EditorView.contentAttributes.of({ "aria-label": label }),
       EditorView.updateListener.of((update) => {

@@ -20,7 +20,8 @@ export function Toaster({ theme }: { theme: "light" | "dark" }) {
           description: "text-muted text-xs",
           error: "border-danger/40",
           success: "border-success/40",
-          actionButton: "ml-auto rounded-sm bg-accent px-2 py-0.5 text-accent-fg text-xs",
+          actionButton:
+            "ml-auto shrink-0 whitespace-nowrap rounded-sm bg-accent px-2 py-0.5 text-accent-fg text-xs",
         },
       }}
     />

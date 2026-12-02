@@ -4,11 +4,17 @@ export { Checkbox } from "./components/checkbox";
 export {
   CodeEditor,
   type CodeEditorProps,
+  clearHighlight,
   clearMarks,
   DuckDB,
   EditorView,
+  highlightRange,
+  type MarkedRange,
+  markedRanges,
   markRange,
+  markRanges,
   type SQLNamespace,
+  selectRange,
 } from "./components/code-editor";
 export {
   Command,
@@ -48,6 +54,7 @@ export {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./components/dropdown-menu";
+export { Histogram, type HistogramBar } from "./components/histogram";
 export { Field, Input, Kbd, Label } from "./components/input";
 export { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "./components/popover";
 export { ResizableGroup, ResizableHandle, ResizablePanel } from "./components/resizable";
@@ -59,6 +66,7 @@ export {
   SelectTrigger,
   SelectValue,
 } from "./components/select";
+export { Switch } from "./components/switch";
 export { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/tabs";
 export { Toaster, toast } from "./components/toast";
 export { Tooltip, TooltipProvider } from "./components/tooltip";
