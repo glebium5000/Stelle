@@ -110,6 +110,10 @@ def test_editing_a_cell_makes_it_and_its_readers_stale_until_it_runs(
         "doubled": "stale",
         "unrelated": "fresh",
     }
+    # Until they run again, the stale cells keep showing what they last produced.
+    stale = by_id(session.view(), "doubled").output
+    assert stale is not None and stale.stale
+    assert rows(manager, "chain", "doubled") == [{"doubled": 6}]
     assert run(manager, "chain", "base") == ["base", "total", "doubled"]
     assert set(states(session.view()).values()) == {"fresh"}
     assert rows(manager, "chain", "doubled") == [{"doubled": 20}]

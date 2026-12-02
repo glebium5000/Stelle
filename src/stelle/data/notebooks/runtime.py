@@ -175,6 +175,8 @@ class NotebookSession:
         self._current: Ticket | None = None
         self._active: dict[str, Literal["queued", "running"]] = {}
         self._notes: dict[str, str] = {}
+        self._shown: dict[str, str] = {}
+        """The output last shown for each cell, by cell key, for when it goes stale."""
         self._python: _PythonRun | None = None
         self._kernel: Kernel | None = None
         self._graph_cache: tuple[Document, frozenset[str] | None, Graph] | None = None
@@ -307,18 +309,26 @@ class NotebookSession:
         return True
 
     def state(self, graph: Graph, node: Node) -> tuple[CellState, Output | None]:
-        """A cell's state and the output to show with it."""
-        if node.key in self._active:
-            return "running", self.cache.get(node.content_key)
-        if node.problem is not None:
+        """A cell's state and the output to show with it.
+
+        A cell whose source or inputs changed has no output for what it is now.
+        It shows the last output it had, marked stale, until it runs again.
+        """
+        if node.problem is not None and node.key not in self._active:
             return "error", None
         if node.language == "vega-lite":
             if not node.reads:
                 return "fresh", None
             return self.state(graph, graph.by_key[node.reads[0]])
         output = self.cache.get(node.content_key)
-        if output is None:
-            return "stale", None
+        if output is not None:
+            self._shown[node.key] = output.key
+        else:
+            output = self.cache.get(self._shown.get(node.key))
+        if node.key in self._active:
+            return "running", output
+        if output is None or output.key != node.content_key:
+            return "stale", output
         if not self._inputs_current(graph, node, output):
             return "stale", output
         return ("error" if output.status == "error" else "fresh"), output
@@ -401,7 +411,7 @@ class NotebookSession:
             view.error = ErrorInfo(
                 code="blocked", message=f"`{label}` failed, so there's nothing to draw."
             )
-        elif output is not None and output.status == "error" and state != "running":
+        elif output is not None and output.status == "error" and state == "error":
             view.error = output.error
         if output is not None:
             view.output = self._output_view(output, stale=state == "stale", mcp=mcp)
