@@ -299,13 +299,8 @@ def test_too_many_tabs_is_refused(clients: Clients) -> None:
 
 @pytest.mark.parametrize("who", ["cli", "mcp"])
 def test_editor_tabs_are_ui_only(clients: Clients, who: str) -> None:
-    assert clients.by_name(who).get("/api/workspace/editor-tabs").status_code == 403
-
-
-@pytest.mark.parametrize("who", ["cli", "mcp"])
-def test_editor_tabs_are_ui_only(clients: Clients, who: str) -> None:
     client = clients.by_name(who)
     assert client.get("/api/workspace/editor-tabs").status_code == 403
-    body = {"tabs": [], "active": None}
+    body: dict[str, object] = {"tabs": [], "active": None}
     assert client.put("/api/workspace/editor-tabs", json=body).status_code == 403
     assert clients.anon.get("/api/workspace/editor-tabs").status_code == 401
