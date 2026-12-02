@@ -4,6 +4,7 @@ import {
   cn,
   Monitor,
   Moon,
+  NotebookText,
   ScrollText,
   Sun,
   Table2,
@@ -22,6 +23,7 @@ import { ApprovalsView } from "../views/approvals/ApprovalsView";
 import { newlyPending, useApprovals } from "../views/approvals/useApprovals";
 import { AuditView } from "../views/audit/AuditView";
 import { DataScreen } from "../views/data/DataScreen";
+import { NotebooksScreen } from "../views/notebooks/NotebooksScreen";
 import { CommandPalette } from "./CommandPalette";
 import { type AppCommand, useCommandRegistry, useCommands, useShortcutListener } from "./commands";
 import { type Route, useRoute } from "./route";
@@ -102,7 +104,7 @@ function RailButton({
 }
 
 export function AppShell() {
-  const [route, go] = useRoute();
+  const [route, go, rest] = useRoute();
   const { choice, theme, setChoice } = useTheme();
   const health = useQuery({
     queryKey: ["health"],
@@ -123,6 +125,12 @@ export function AppShell() {
         run: () => setPaletteOpen(!useCommandRegistry.getState().paletteOpen),
       },
       { id: "go.data", label: "Go to Data", group: "General", run: () => go("data") },
+      {
+        id: "go.notebooks",
+        label: "Go to Notebooks",
+        group: "General",
+        run: () => go("notebooks"),
+      },
       {
         id: "go.approvals",
         label: "Go to Approvals",
@@ -145,6 +153,7 @@ export function AppShell() {
 
   const screens: Record<Route, ReactNode> = {
     data: <DataScreen />,
+    notebooks: <NotebooksScreen open={rest} onOpen={(name) => go("notebooks", name)} />,
     approvals: <ApprovalsView />,
     audit: <AuditView />,
   };
@@ -158,6 +167,13 @@ export function AppShell() {
         >
           <RailButton label="Data" active={route === "data"} onClick={() => go("data")}>
             <Table2 aria-hidden />
+          </RailButton>
+          <RailButton
+            label="Notebooks"
+            active={route === "notebooks"}
+            onClick={() => go("notebooks", route === "notebooks" ? rest : null)}
+          >
+            <NotebookText aria-hidden />
           </RailButton>
           <div className="mt-auto flex flex-col items-center gap-1">
             <RailButton

@@ -342,3 +342,95 @@ export type ExplainOut = {
   warnings: ExplainProblem[];
   note?: string | null;
 };
+
+// Notebooks. See src/stelle/data/notebooks/models.py.
+
+export type NotebookInfo = {
+  name: string;
+  path: string;
+  modified_at: string;
+  size_bytes: number;
+  cells: number;
+  unsaved: boolean;
+};
+
+export type ListNotebooksOut = { notebooks: NotebookInfo[] };
+
+export type CellKind = "prose" | "sql" | "python" | "vega-lite";
+export type CellState = "fresh" | "stale" | "running" | "error";
+export type CellRef = { key: string; label: string };
+
+export type CellOutput = {
+  key: string;
+  status: "ok" | "error";
+  stale: boolean;
+  row_count: number | null;
+  columns: Column[] | null;
+  text: string | null;
+  text_truncated: boolean;
+  error: ErrorInfo | null;
+  elapsed_seconds: number;
+  finished_at: string;
+};
+
+export type NotebookCell = {
+  key: string;
+  kind: CellKind;
+  id: string | null;
+  data: string | null;
+  source: string;
+  state: CellState | null;
+  queued: boolean;
+  error: ErrorInfo | null;
+  note: string | null;
+  reads: CellRef[];
+  read_by: CellRef[];
+  output: CellOutput | null;
+};
+
+export type NotebookView = {
+  name: string;
+  path: string;
+  version: number;
+  unsaved: boolean;
+  conflict: boolean;
+  sql_schema: string;
+  kernel: "not_started" | "idle" | "busy";
+  running: boolean;
+  cells: NotebookCell[];
+  note: string | null;
+};
+
+export type EditOp =
+  | { op: "set_source"; cell: string; source: string }
+  | { op: "set_id"; cell: string; id: string | null }
+  | { op: "set_data"; cell: string; data: string | null }
+  | {
+      op: "insert";
+      after: string | null;
+      kind: CellKind;
+      source?: string;
+      id?: string | null;
+      data?: string | null;
+    }
+  | { op: "delete"; cell: string };
+
+export type EditNotebookOut = { notebook: NotebookView; created: string[] };
+
+export type RunCellOut = {
+  status: "done" | "running" | "cancelled";
+  notebook: string;
+  run_id: string;
+  ran: string[];
+  cells: NotebookCell[];
+  note: string | null;
+};
+
+export type ProposalDiff = {
+  notebook: string;
+  path: string;
+  change: "added" | "changed" | "unchanged";
+  creates_notebook: boolean;
+  diff: string;
+  error: ErrorInfo | null;
+};
