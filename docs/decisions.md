@@ -2,6 +2,14 @@
 
 Newest first. Each entry names the task it came from.
 
+## STL-06 review, 2 Dec 2026
+
+- Fonts: allow the SIL Open Font Licence (OFL-1.1) for font packages only, so a typeface with good tabular figures can be bundled and the UI looks the same on Windows, macOS and Linux. Chosen in STL-08.
+- The extra routes are accepted: `PUT /api/secrets/{name}` keeps passwords out of action calls, and editor tabs live in `.stelle/ui/`.
+- Workspace file listing stays in `server/` until another tool needs it, then moves to the core.
+- Hand-written API types are fine while action outputs are untyped in the OpenAPI schema.
+- `docs/architecture/security.md` gets the one-time sign-in links and the secrets route in STL-08.
+
 ## STL-06, 2 Dec 2026
 
 ### Design direction
