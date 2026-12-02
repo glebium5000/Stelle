@@ -1,0 +1,123 @@
+"""Scrub secrets out of anything the core writes to disk.
+
+Two rules, applied together:
+
+1. Any value that came from `Secrets.resolve()` is replaced by `secret:<name>`.
+2. Any value under a key that looks like a secret (`password`, `token`, `secret`,
+   `authorization`, `api_key` and so on, any case) is replaced by `[redacted]`,
+   unless it is a `secret:<name>` reference, a boolean or null. The replaced value is also scrubbed
+   from every other string in the same record, such as a summary that quotes it.
+"""
+
+import re
+from collections.abc import Callable, Mapping
+
+from pydantic import JsonValue
+
+REDACTED = "[redacted]"
+SECRET_REF_PREFIX = "secret:"
+
+SECRET_KEY = re.compile(r"pass(word|wd)|token|secret|authori[sz]ation|api[-_]?key", re.IGNORECASE)
+"""Keys whose values are treated as secrets."""
+
+MIN_SCRUB_LENGTH = 4
+"""Shorter values are still redacted under their key but not searched for in other strings.
+
+Searching for a one-letter password would mangle every string that contains that letter.
+"""
+
+
+def is_secret_key(key: str) -> bool:
+    return SECRET_KEY.search(key) is not None
+
+
+def is_secret_ref(value: object) -> bool:
+    return isinstance(value, str) and value.startswith(SECRET_REF_PREFIX)
+
+
+class Redactor:
+    """Replaces secret values in JSON-like data.
+
+    `known` returns the values resolved so far in this process, mapped to
+    their `secret:<name>` reference.
+    """
+
+    def __init__(self, known: Callable[[], Mapping[str, str]] | None = None) -> None:
+        self._known: Callable[[], Mapping[str, str]] = known or _nothing_known
+
+    def redact(self, value: JsonValue, context: JsonValue = None) -> JsonValue:
+        """Redact `value`. Secrets found under secret-like keys in `context` are
+        scrubbed from it too, so pass the call's arguments when redacting its
+        result, summary or error."""
+        replacements: dict[str, str] = {}
+        _collect_keyed_secrets(context, replacements)
+        _collect_keyed_secrets(value, replacements)
+        replacements.update(self._known())
+        ordered = sorted(
+            ((v, r) for v, r in replacements.items() if len(v) >= MIN_SCRUB_LENGTH),
+            key=lambda item: len(item[0]),
+            reverse=True,
+        )
+        return _scrub(value, ordered)
+
+    def redact_text(self, text: str, context: JsonValue = None) -> str:
+        result = self.redact(text, context)
+        assert isinstance(result, str)
+        return result
+
+
+def _nothing_known() -> Mapping[str, str]:
+    return {}
+
+
+def _collect_keyed_secrets(value: JsonValue, found: dict[str, str]) -> None:
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if is_secret_key(key) and isinstance(item, str) and not is_secret_ref(item):
+                found[item] = REDACTED
+            _collect_keyed_secrets(item, found)
+    elif isinstance(value, list):
+        for item in value:
+            _collect_keyed_secrets(item, found)
+
+
+def _scrub(value: JsonValue, replacements: list[tuple[str, str]]) -> JsonValue:
+    if isinstance(value, str):
+        for secret, replacement in replacements:
+            if secret in value:
+                value = value.replace(secret, replacement)
+        return value
+    if isinstance(value, dict):
+        out: dict[str, JsonValue] = {}
+        for key, item in value.items():
+            clean_key = _scrub(key, replacements)
+            assert isinstance(clean_key, str)
+            if is_secret_key(key) and _can_hold_secret(item):
+                out[clean_key] = REDACTED
+            else:
+                out[clean_key] = _scrub(item, replacements)
+        return out
+    if isinstance(value, list):
+        return [_scrub(item, replacements) for item in value]
+    return value
+
+
+def _can_hold_secret(value: JsonValue) -> bool:
+    """True or false and null can't carry a secret, and a reference is safe to keep."""
+    return not (value is None or isinstance(value, bool) or is_secret_ref(value))
+
+
+def truncate(value: JsonValue, max_chars: int = 1000, max_items: int = 100) -> JsonValue:
+    """Shorten long strings and lists so audit entries stay small."""
+    if isinstance(value, str):
+        if len(value) > max_chars:
+            return value[:max_chars] + f"... [{len(value) - max_chars} more characters]"
+        return value
+    if isinstance(value, dict):
+        return {k: truncate(v, max_chars, max_items) for k, v in value.items()}
+    if isinstance(value, list):
+        items = [truncate(v, max_chars, max_items) for v in value[:max_items]]
+        if len(value) > max_items:
+            items.append(f"... [{len(value) - max_items} more items]")
+        return items
+    return value
