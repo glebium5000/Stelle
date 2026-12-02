@@ -257,3 +257,24 @@ def test_explain_runs_nothing_for_every_statement_kind() -> None:
         out = explain_sql(sql)
         assert out.ok, sql
         assert out.statement is not None and out.statement.sentence.endswith("."), sql
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT amount * 2 AS double_amount FROM transactions ORDER BY double_amount",
+        "SELECT amount AS a FROM transactions WHERE a > 1 GROUP BY a",
+        "SELECT * FROM transactions t, LATERAL (SELECT t.amount * 2 AS d) l",
+        "SELECT list_transform([1, 2], x -> x + 1) AS l FROM transactions",
+        "SELECT current_date, now(), t.ts FROM transactions t",
+        "SELECT x FROM unnest([1, 2, 3]) AS t(x)",
+        "SELECT * FROM transactions WHERE customer_id IN "
+        "(SELECT customer_id FROM customers WHERE customers.country = transactions.country)",
+        "SELECT * EXCLUDE (amount) FROM transactions",
+        "SELECT * FROM 'data/*.parquet'",
+    ],
+)
+def test_valid_sql_has_no_warnings(sql: str) -> None:
+    out = explain_sql(sql, CATALOG)
+    assert out.ok
+    assert out.warnings == []

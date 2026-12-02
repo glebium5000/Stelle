@@ -610,8 +610,8 @@ class _Explainer:
                             self.warn(
                                 f"{_code(table.sql_name)} has no column {_code(name)}.", column
                             )
-                    elif isinstance(source, Scope):
-                        selects = cast(exp.Query, source.expression).selects
+                    elif isinstance(source, Scope) and isinstance(source.expression, exp.Query):
+                        selects = source.expression.selects
                         names = {s.alias_or_name.lower() for s in selects}
                         if "*" not in names and name.lower() not in names:
                             self.warn(f"{_code(column.table)} has no column {_code(name)}.", column)
