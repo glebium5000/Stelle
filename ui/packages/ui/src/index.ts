@@ -7,6 +7,7 @@ export {
   clearHighlight,
   clearMarks,
   DuckDB,
+  type EditorLanguage,
   EditorView,
   highlightRange,
   type MarkedRange,
@@ -56,6 +57,7 @@ export {
 } from "./components/dropdown-menu";
 export { Histogram, type HistogramBar } from "./components/histogram";
 export { Field, Input, Kbd, Label } from "./components/input";
+export { Markdown, renderMarkdown } from "./components/markdown";
 export { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "./components/popover";
 export { ResizableGroup, ResizableHandle, ResizablePanel } from "./components/resizable";
 export {
@@ -71,6 +73,13 @@ export { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/tabs";
 export { Toaster, toast } from "./components/toast";
 export { Tooltip, TooltipProvider } from "./components/tooltip";
 export { Tree, type TreeNode } from "./components/tree";
+export {
+  blockedLoader,
+  type ChartHandle,
+  chartConfig,
+  VegaChart,
+  type VegaChartProps,
+} from "./components/vega-chart";
 export * from "./icons";
 export { cn } from "./lib/cn";
 export {

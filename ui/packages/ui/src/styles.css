@@ -10,3 +10,113 @@
 
 /* Scan this package's components for class names. */
 @source "./";
+
+/* Rendered Markdown in notebooks. Headings stay small: the body is 13px and the
+   largest text on a work screen is 20px. */
+@layer components {
+  .st-prose {
+    max-width: 80ch;
+    color: var(--st-fg);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+  }
+  .st-prose > :first-child {
+    margin-top: 0;
+  }
+  .st-prose > :last-child {
+    margin-bottom: 0;
+  }
+  .st-prose h1,
+  .st-prose h2,
+  .st-prose h3,
+  .st-prose h4 {
+    margin: 1.1em 0 0.4em;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .st-prose h1 {
+    font-size: var(--text-xl);
+  }
+  .st-prose h2 {
+    font-size: var(--text-lg);
+  }
+  .st-prose h3,
+  .st-prose h4 {
+    font-size: var(--text-base);
+  }
+  .st-prose p,
+  .st-prose ul,
+  .st-prose ol,
+  .st-prose pre,
+  .st-prose table,
+  .st-prose blockquote {
+    margin: 0.55em 0;
+  }
+  .st-prose ul,
+  .st-prose ol {
+    padding-left: 1.4em;
+  }
+  .st-prose ul {
+    list-style: disc;
+  }
+  .st-prose ol {
+    list-style: decimal;
+  }
+  .st-prose li > p {
+    margin: 0.2em 0;
+  }
+  .st-prose a {
+    color: var(--st-accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .st-prose code {
+    border-radius: var(--radius-xs);
+    background: var(--st-sunken);
+    padding: 0.05em 0.3em;
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+  }
+  .st-prose pre {
+    overflow-x: auto;
+    border: 1px solid var(--st-line);
+    border-radius: var(--radius-sm);
+    background: var(--st-sunken);
+    padding: 0.5em 0.75em;
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+  }
+  .st-prose pre code {
+    background: none;
+    padding: 0;
+    font-size: inherit;
+  }
+  .st-prose blockquote {
+    border-left: 2px solid var(--st-line-strong);
+    padding-left: 0.75em;
+    color: var(--st-muted);
+  }
+  .st-prose hr {
+    margin: 1em 0;
+    border: 0;
+    border-top: 1px solid var(--st-line);
+  }
+  .st-prose table {
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+  }
+  .st-prose th,
+  .st-prose td {
+    border: 1px solid var(--st-line);
+    padding: 0.2em 0.6em;
+    text-align: left;
+  }
+  .st-prose th {
+    background: var(--st-raised);
+    font-weight: 600;
+  }
+  .st-prose .st-image {
+    color: var(--st-muted);
+    font-style: italic;
+  }
+}

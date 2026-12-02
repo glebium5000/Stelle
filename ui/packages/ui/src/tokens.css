@@ -40,6 +40,18 @@
   --st-null: #9aa49f;
   --st-negative: #b3261e;
 
+  /* Chart series, in this order, never cycled. Checked for colour-blind separation
+     and 3:1 contrast on the surface. The first is the pen blue. */
+  --st-chart-1: #1f56b3;
+  --st-chart-2: #e0661f;
+  --st-chart-3: #00997b;
+  --st-chart-4: #b98300;
+  --st-chart-5: #d2488a;
+  --st-chart-6: #6a4ce2;
+  /* One hue from light to dark, for heatmaps. */
+  --st-chart-low: #dfe9fa;
+  --st-chart-high: #173f85;
+
   --st-shadow-overlay: 0 1px 2px rgb(27 36 32 / 0.08), 0 8px 24px rgb(27 36 32 / 0.14);
 }
 
@@ -72,6 +84,15 @@
 
   --st-null: #66716c;
   --st-negative: #f08a80;
+
+  --st-chart-1: #6f9bf0;
+  --st-chart-2: #e76624;
+  --st-chart-3: #00a888;
+  --st-chart-4: #d28e05;
+  --st-chart-5: #e24d8b;
+  --st-chart-6: #9887ef;
+  --st-chart-low: #26334d;
+  --st-chart-high: #a9c4f7;
 
   --st-shadow-overlay: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 28px rgb(0 0 0 / 0.45);
 }

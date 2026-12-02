@@ -5,6 +5,8 @@ import {
   completionKeymap,
 } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { json } from "@codemirror/lang-json";
+import { python } from "@codemirror/lang-python";
 import { PostgreSQL, SQLDialect, type SQLNamespace, sql } from "@codemirror/lang-sql";
 import {
   bracketMatching,
@@ -60,8 +62,17 @@ const highlight = HighlightStyle.define([
   { tag: t.special(t.name), color: "var(--st-danger)" },
 ]);
 
+/** An editor that is as tall as its text, for notebook cells. The page scrolls, not the editor. */
+const autoHeightTheme = EditorView.theme({
+  "&": { height: "auto" },
+  ".cm-scroller": { overflow: "visible" },
+  ".cm-content": { minHeight: "20px" },
+});
+
+const fillTheme = EditorView.theme({ "&": { height: "100%" } });
+
 const theme = EditorView.theme({
-  "&": { height: "100%", backgroundColor: "var(--st-surface)", color: "var(--st-fg)" },
+  "&": { backgroundColor: "var(--st-surface)", color: "var(--st-fg)" },
   ".cm-scroller": { fontFamily: "var(--font-mono)", fontSize: "13px", lineHeight: "20px" },
   ".cm-content": { caretColor: "var(--st-fg)", padding: "6px 0" },
   ".cm-gutters": {
@@ -225,47 +236,79 @@ export function markedRanges(view: EditorView): { marks: MarkedRange[]; highligh
   };
 }
 
+export type EditorLanguage = "sql" | "python" | "json" | "text";
+
 export type CodeEditorProps = {
   value: string;
   onChange?: (value: string) => void;
-  /** Completion schema: `{ table: ["col", ...] }`, nested for schemas. */
+  /** What the text is, for highlighting. SQL by default. */
+  language?: EditorLanguage;
+  /** Completion schema for SQL: `{ table: ["col", ...] }`, nested for schemas. */
   schema?: SQLNamespace;
   /** Extra key bindings, checked before the defaults. */
   keys?: readonly KeyBinding[];
   placeholder?: string;
   label: string;
   className?: string;
+  /** Grow with the text instead of filling the parent and scrolling inside it. */
+  autoHeight?: boolean;
+  /** Replace the text when `value` changes to something the editor doesn't hold. */
+  syncValue?: boolean;
+  /** Line numbers in the gutter. On by default. */
+  gutter?: boolean;
+  /** Wrap long lines, for prose. */
+  wrap?: boolean;
+  /** Focus the editor when it mounts. */
+  focusOnMount?: boolean;
+  onBlur?: (view: EditorView) => void;
   onReady?: (view: EditorView) => void;
 };
 
+function languageExtension(language: EditorLanguage, schema: SQLNamespace | undefined): Extension {
+  if (language === "python") return python();
+  if (language === "json") return json();
+  if (language === "text") return [];
+  return sql({ dialect: DuckDB, schema, upperCaseKeywords: true });
+}
+
 /**
- * CodeMirror 6 with Stelle's theme and DuckDB SQL. Uncontrolled after mount: `value`
- * seeds the document, so give the editor a `key` to load a different one.
+ * CodeMirror 6 with Stelle's theme. Uncontrolled after mount: `value` seeds the
+ * document, so give the editor a `key` to load a different one, or set `syncValue`.
  */
 export function CodeEditor({
   value,
   onChange,
+  language = "sql",
   schema,
   keys = [],
   placeholder,
   label,
   className,
+  autoHeight = false,
+  syncValue = false,
+  gutter = true,
+  wrap = false,
+  focusOnMount = false,
+  onBlur,
   onReady,
 }: CodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
-  const language = useRef(new Compartment());
+  const languageSlot = useRef(new Compartment());
   const bindings = useRef(new Compartment());
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const onBlurRef = useRef(onBlur);
+  onBlurRef.current = onBlur;
   const schemaRef = useRef(schema);
   schemaRef.current = schema;
+  /** True while the editor is being filled from `value`, which isn't the user typing. */
+  const syncing = useRef(false);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the view is created once; later props go through compartments
   useEffect(() => {
     if (!host.current) return;
     const extensions: Extension[] = [
-      lineNumbers(),
       highlightActiveLineGutter(),
       history(),
       drawSelection(),
@@ -273,7 +316,6 @@ export function CodeEditor({
       bracketMatching(),
       closeBrackets(),
       autocompletion({ icons: false }),
-      highlightActiveLine(),
       highlightSelectionMatches(),
       syntaxHighlighting(highlight),
       bindings.current.of(Prec.highest(keymap.of(keys))),
@@ -285,22 +327,39 @@ export function CodeEditor({
         ...completionKeymap,
         indentWithTab,
       ]),
-      language.current.of(sql({ dialect: DuckDB, schema, upperCaseKeywords: true })),
-      DuckDB.language.data.of({ autocomplete: columnCompletion(() => schemaRef.current) }),
+      languageSlot.current.of(languageExtension(language, schema)),
       marks,
       highlightField,
       theme,
+      autoHeight ? autoHeightTheme : fillTheme,
       EditorView.contentAttributes.of({ "aria-label": label }),
       EditorView.updateListener.of((update) => {
-        if (update.docChanged) onChangeRef.current?.(update.state.doc.toString());
+        if (update.docChanged && !syncing.current) {
+          onChangeRef.current?.(update.state.doc.toString());
+        }
+      }),
+      EditorView.domEventHandlers({
+        blur: (_event, view) => {
+          onBlurRef.current?.(view);
+        },
       }),
     ];
+    if (gutter) extensions.unshift(lineNumbers());
+    // In a column of cells, a tinted line in every unfocused editor is noise.
+    if (!autoHeight) extensions.push(highlightActiveLine());
+    if (wrap) extensions.push(EditorView.lineWrapping);
+    if (language === "sql") {
+      extensions.push(
+        DuckDB.language.data.of({ autocomplete: columnCompletion(() => schemaRef.current) }),
+      );
+    }
     if (placeholder) extensions.push(placeholderExt(placeholder));
     const view = new EditorView({
       state: EditorState.create({ doc: value, extensions }),
       parent: host.current,
     });
     viewRef.current = view;
+    if (focusOnMount) view.focus();
     onReady?.(view);
     return () => {
       view.destroy();
@@ -310,11 +369,9 @@ export function CodeEditor({
 
   useEffect(() => {
     viewRef.current?.dispatch({
-      effects: language.current.reconfigure(
-        sql({ dialect: DuckDB, schema, upperCaseKeywords: true }),
-      ),
+      effects: languageSlot.current.reconfigure(languageExtension(language, schema)),
     });
-  }, [schema]);
+  }, [language, schema]);
 
   useEffect(() => {
     viewRef.current?.dispatch({
@@ -322,5 +379,21 @@ export function CodeEditor({
     });
   }, [keys]);
 
-  return <div ref={host} className={cn("h-full min-h-0 overflow-hidden", className)} />;
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!syncValue || !view || view.state.doc.toString() === value) return;
+    syncing.current = true;
+    try {
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } });
+    } finally {
+      syncing.current = false;
+    }
+  }, [value, syncValue]);
+
+  return (
+    <div
+      ref={host}
+      className={cn(autoHeight ? "min-h-0" : "h-full min-h-0 overflow-hidden", className)}
+    />
+  );
 }
