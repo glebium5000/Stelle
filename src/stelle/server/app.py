@@ -3,6 +3,7 @@
 Routes only call the dispatcher and the core objects it holds. No logic lives here.
 """
 
+import contextlib
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import datetime
@@ -16,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from pydantic import BaseModel, JsonValue
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-import stelle.core.builtin  # noqa: F401  # pyright: ignore[reportUnusedImport]  (registers actions)
+import stelle.core.builtin  # pyright: ignore[reportUnusedImport]  (registers actions)
 from stelle import __version__
 from stelle.core.actions import ActionClass, ActionInfo, Actor
 from stelle.core.approvals import Approval, ApprovalStatus
@@ -26,6 +27,10 @@ from stelle.core.errors import StelleError
 from stelle.core.settings import Settings
 from stelle.core.workspace import Workspace
 from stelle.server.auth import CLIENT_HEADER, Caller, Credentials, LocalOrigin, cookie_name
+
+# Each tool's actions register on import. A tool whose extra isn't installed is skipped.
+with contextlib.suppress(ImportError):
+    import stelle.data  # noqa: F401  # pyright: ignore[reportUnusedImport]
 
 log = logging.getLogger(__name__)
 

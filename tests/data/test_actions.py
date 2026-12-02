@@ -39,8 +39,9 @@ ACTIONS = {
 
 
 def _ok(result: Completed | Pending) -> Any:
+    """The output as the action's output model. The dispatcher returns redacted JSON."""
     assert isinstance(result, Completed)
-    return result.output
+    return default_registry.get(result.action).output_model.model_validate(result.output)
 
 
 def test_registered_with_classes_and_descriptions() -> None:
