@@ -11,3 +11,21 @@ Three tools share one core:
 Status: early development. Nothing is ready to use yet.
 
 MIT licence.
+
+## Development
+
+You need [uv](https://docs.astral.sh/uv/), Node.js 22.12 or later and pnpm. pnpm switches itself to the version pinned in `ui/package.json`.
+
+```sh
+uv sync --all-extras
+pnpm -C ui install
+uv run stelle --version
+```
+
+Run every check before you push:
+
+```sh
+uv run poe check
+```
+
+This runs ruff, pyright, pytest, Biome, `tsc --noEmit`, Vitest and the licence check. CI runs the same command.
