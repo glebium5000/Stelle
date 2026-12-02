@@ -1,8 +1,10 @@
-"""A known secret must never reach the audit log, approval files or logs.
+"""A known secret must never reach the audit log, approval files, logs or return values.
 
 The actions here reference the secret as `secret:<name>`, pass it in plain text
 under a `password` key, and some deliberately leak the resolved value into
 their output, summaries and error messages.
+
+HTTP responses and CLI output are covered in `tests/server` and `tests/cli`.
 """
 
 import logging
@@ -12,6 +14,7 @@ import pytest
 from pydantic import BaseModel
 
 from stelle.core.actions import ActionContext, ActionRegistry, AuditResult
+from stelle.core.approvals import Approval
 from stelle.core.dispatcher import Completed, Dispatcher, Pending
 from stelle.core.errors import StelleError
 from stelle.core.secrets import KeyringStore, Secrets
@@ -88,45 +91,63 @@ def test_secret_never_written(
     mcp = "mcp:claude"
     by_ref = {"host": "db.local", "password": REF}
     by_value = {"host": "db.local", "password": SECRET_VALUE}
+    returned: list[str] = []
+
+    def keep(value: BaseModel) -> BaseModel:
+        returned.append(value.model_dump_json())
+        return value
 
     # Direct calls, by reference and by value.
     for args in (by_ref, by_value):
-        assert isinstance(d.call("db_read", args, mcp), Completed)
-        assert isinstance(d.call("db_write", args, "ui"), Completed)
-        assert isinstance(d.call("db_write", args, "cli"), Completed)
+        assert isinstance(keep(d.call("db_read", args, mcp)), Completed)
+        assert isinstance(keep(d.call("db_write", args, "ui")), Completed)
+        assert isinstance(keep(d.call("db_write", args, "cli")), Completed)
 
     # Pending approvals: approve some, reject others.
-    pending = [d.call(name, args, mcp) for name in ("db_write", "db_connect", "db_drop", "db_fail")
+    pending = [keep(d.call(name, args, mcp))
+               for name in ("db_write", "db_connect", "db_drop", "db_fail")
                for args in (by_ref, by_value)]  # fmt: skip
     ids = [p.approval_id for p in pending if isinstance(p, Pending)]
     assert len(ids) == 8
     for approval_id in ids[::2]:
-        d.approve(approval_id, "ui")
+        keep(d.approve(approval_id, "ui"))
+        keep(d.approval_status(approval_id))
     for approval_id in ids[1::2]:
-        d.reject(approval_id, "cli")
+        keep(d.reject(approval_id, "cli"))
+    returned.extend(a.model_dump_json() for a in d.approvals.list())
 
     # A session allowance, then allowed calls.
     d.allowances.grant("network", "ui")
     for args in (by_ref, by_value):
-        assert isinstance(d.call("db_connect", args, mcp), Completed)
-        with pytest.raises(RuntimeError):
+        assert isinstance(keep(d.call("db_connect", args, mcp)), Completed)
+        with pytest.raises(RuntimeError) as runtime_err:
             d.call("db_fail", args, mcp)
-        with pytest.raises(StelleError):
+        # Unexpected errors keep their message; layers report them through error_info().
+        returned.append(d.error_info(runtime_err.value).message)
+        with pytest.raises(StelleError) as stelle_err:
             d.call("db_fail_stelle", args, mcp)
+        returned.append(str(stelle_err.value))
+        returned.append(stelle_err.value.message)
 
     # Bad arguments carrying the value.
     with pytest.raises(StelleError) as err:
         d.call("db_read", {"password": SECRET_VALUE, "host": [SECRET_VALUE]}, mcp)
-    assert SECRET_VALUE not in err.value.message
-    with pytest.raises(StelleError):
+    returned.append(err.value.message)
+    with pytest.raises(StelleError) as err:
         d.call("no_such_tool", {"token": SECRET_VALUE}, mcp)
+    returned.append(err.value.message)
 
     # Approve one in another process, from the file alone.
     later = d.call("db_drop", by_ref, mcp)
     assert isinstance(later, Pending)
     other = Dispatcher(workspace, settings=settings, secrets=secrets, registry=leaky_registry)
-    approved = other.approve(later.approval_id, "cli")
+    approved = keep(other.approve(later.approval_id, "cli"))
+    assert isinstance(approved, Approval)
     assert approved.result == {"dsn": f"postgres://app:{REF}@db.local"}
+
+    assert len(returned) > 40
+    for text in returned:
+        assert SECRET_VALUE not in text, text
 
     assert d.audit.verify().ok
     assert len(d.audit.read()) > 20
@@ -139,15 +160,22 @@ def test_secret_never_written(
         assert SECRET_VALUE not in record.getMessage()
 
 
-def test_results_returned_to_caller_are_not_redacted(
-    workspace: Workspace, leaky_registry: ActionRegistry, secrets: Secrets
+@pytest.mark.parametrize("actor", ["ui", "cli", "mcp:claude"])
+def test_results_returned_to_every_actor_are_redacted(
+    workspace: Workspace, leaky_registry: ActionRegistry, secrets: Secrets, actor: str
 ) -> None:
-    """Redaction is for what's written to disk. Returning values is the layers' job (STL-03)."""
     d = Dispatcher(workspace, secrets=secrets, registry=leaky_registry)
-    result = d.call("db_read", {"host": "h", "password": REF}, "ui")
+    # By value first: nothing has been resolved yet, so only the key gives it away.
+    result = d.call("db_read", {"host": "h", "password": SECRET_VALUE}, actor)
     assert isinstance(result, Completed)
-    assert isinstance(result.output, ConnectOut)
-    assert SECRET_VALUE in result.output.dsn
+    assert result.output == {"dsn": "postgres://app:[redacted]@h"}
+    result = d.call("db_read", {"host": "h", "password": REF}, actor)
+    assert isinstance(result, Completed)
+    assert result.output == {"dsn": f"postgres://app:{REF}@h"}
+    with pytest.raises(StelleError) as err:
+        d.call("db_fail_stelle", {"host": "h", "password": REF}, actor)
+    assert err.value.message == f"server said no to {REF}"
+    assert SECRET_VALUE not in str(err.value)
 
 
 def test_plain_value_never_written_without_any_reference(

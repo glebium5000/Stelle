@@ -8,7 +8,7 @@ from stelle.core.dispatcher import Completed, Dispatcher, Pending
 from stelle.core.errors import StelleError
 from stelle.core.secrets import Secrets
 from stelle.core.workspace import Workspace
-from tests.core.helpers import ACTIONS, Calls, NoteOut
+from tests.core.helpers import ACTIONS, Calls
 
 ACTORS = ["ui", "cli", "mcp:test"]
 
@@ -35,8 +35,7 @@ def test_routing(
 
     if _expect_runs(actor, ACTIONS[name], allowed):
         assert isinstance(result, Completed)
-        assert isinstance(result.output, NoteOut)
-        assert result.output.text == "hi"
+        assert result.output == {"text": "hi", "used_secret": False}
         assert calls.count(name) == 1
         assert dispatcher.approvals.list() == []
     else:

@@ -2,13 +2,16 @@
 
 `Dispatcher.call(name, args, actor)` validates the arguments, decides whether
 the action runs now or waits for approval, runs it, and writes the audit entry.
+
+What it returns has been through the redactor, for every actor, and so have the
+messages of the `StelleError`s it raises. No secret value leaves the core.
 """
 
 import logging
 from collections.abc import Mapping
 from typing import Any, Literal
 
-from pydantic import BaseModel, JsonValue, SerializeAsAny, ValidationError
+from pydantic import BaseModel, JsonValue, ValidationError
 from pydantic_core import to_jsonable_python
 
 from stelle.core.actions import (
@@ -24,7 +27,7 @@ from stelle.core.actions import (
 )
 from stelle.core.approvals import Approval, ApprovalQueue, SessionAllowances, error_info
 from stelle.core.audit import AuditApproval, AuditLog
-from stelle.core.errors import StelleError
+from stelle.core.errors import ErrorInfo, StelleError
 from stelle.core.redact import Redactor
 from stelle.core.secrets import Secrets, open_store
 from stelle.core.settings import Settings
@@ -36,7 +39,8 @@ log = logging.getLogger(__name__)
 class Completed(BaseModel):
     status: Literal["ok"] = "ok"
     action: str
-    output: SerializeAsAny[BaseModel]
+    output: dict[str, JsonValue]
+    """The action's output model as JSON, with secrets redacted."""
 
 
 class Pending(BaseModel):
@@ -112,11 +116,14 @@ class Dispatcher:
         except Exception as exc:
             if audited:
                 self._audit_error(who, name, args_json, spec.action_class, exc, approval)
+            self._scrub(exc, args_json)
             raise
 
         if audited:
             self._audit_ok(who, spec, parsed, output, args_json, approval)
-        return Completed(action=name, output=output)
+        redacted = self.redactor.redact(output.model_dump(mode="json"), args_json)
+        assert isinstance(redacted, dict)
+        return Completed(action=name, output=redacted)
 
     def approval_status(self, approval_id: str) -> Approval:
         return self.approvals.get(approval_id)
@@ -126,6 +133,16 @@ class Dispatcher:
 
     def reject(self, approval_id: str, decided_by: str | Actor) -> Approval:
         return self.approvals.reject(approval_id, decided_by)
+
+    def error_info(self, exc: Exception) -> ErrorInfo:
+        """An error with secrets scrubbed from its message, for logs and responses."""
+        return error_info(exc, self.redactor)
+
+    def _scrub(self, exc: Exception, args: JsonValue) -> None:
+        """Redact a `StelleError`'s message in place before it's raised to the caller."""
+        if isinstance(exc, StelleError):
+            exc.message = self.redactor.redact_text(exc.message, args)
+            exc.args = (exc.message,)
 
     def _needs_approval(self, action_class: ActionClass) -> bool:
         if action_class == ActionClass.DESTRUCTIVE:
