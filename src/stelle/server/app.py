@@ -8,7 +8,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 from urllib.parse import urlencode
 
 from fastapi import Body, Depends, FastAPI, Query, Request
@@ -19,18 +19,29 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import stelle.core.builtin  # pyright: ignore[reportUnusedImport]  (registers actions)
 from stelle import __version__
-from stelle.core.actions import ActionClass, ActionInfo, Actor
+from stelle.core.actions import ActionClass, ActionContext, ActionInfo, Actor
 from stelle.core.approvals import Approval, ApprovalStatus
 from stelle.core.audit import AuditEntry, AuditFilter, VerifyResult
 from stelle.core.dispatcher import Completed, Dispatcher, Pending
 from stelle.core.errors import StelleError
 from stelle.core.settings import Settings
 from stelle.core.workspace import Workspace
-from stelle.server.auth import CLIENT_HEADER, Caller, Credentials, LocalOrigin, cookie_name
+from stelle.server.auth import (
+    CLIENT_HEADER,
+    Caller,
+    Credentials,
+    LocalOrigin,
+    LoginLinks,
+    cookie_name,
+)
+from stelle.server.workspace_files import DataFiles, list_data_files
 
 # Each tool's actions register on import. A tool whose extra isn't installed is skipped.
 with contextlib.suppress(ImportError):
     import stelle.data  # noqa: F401  # pyright: ignore[reportUnusedImport]
+
+if TYPE_CHECKING:
+    from stelle.data.engine import DataEngine
 
 log = logging.getLogger(__name__)
 
@@ -58,8 +69,20 @@ STATUS: dict[str, int] = {
     "server_not_started": 503,
     "no_free_port": 503,
     "internal_error": 500,
+    "job_not_found": 404,
+    "result_not_found": 404,
+    "source_not_found": 404,
+    "file_not_found": 404,
+    "source_exists": 409,
+    "file_exists": 409,
+    "database_busy": 409,
+    "path_not_allowed": 403,
 }
 """HTTP status for each core error code. Anything else is 400."""
+
+ARROW_STREAM = "application/vnd.apache.arrow.stream"
+TOTAL_ROWS_HEADER = "X-Stelle-Total-Rows"
+MAX_PAGE_ROWS = 10_000
 
 INTERNAL_ERROR = (
     "Something went wrong inside Stelle. The details are in the server's log. "
@@ -86,6 +109,15 @@ class AllowanceChange(BaseModel):
     action_class: ActionClass
 
 
+class LoginLink(BaseModel):
+    url: str
+    """Opens the UI once. Expires after five minutes if nobody opens it."""
+
+
+class Stopping(BaseModel):
+    stopping: bool = True
+
+
 def _error(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse(ApiError(code=code, message=message).model_dump(), status_code=status)
 
@@ -95,20 +127,48 @@ def _caller(request: Request) -> Caller:
     return caller
 
 
+NOT_FOR_MCP = (
+    "MCP clients can't approve or reject changes, change allowances, read the audit log "
+    "or fetch raw result pages. Do it in the Stelle UI or with the stelle command."
+)
+
+
 def _user(request: Request) -> Caller:
     """The UI or CLI. The MCP token gets 403."""
     caller = _caller(request)
     if not caller.is_user:
-        raise _NotPermittedError
+        raise _NotPermittedError(NOT_FOR_MCP)
+    return caller
+
+
+def _ui(request: Request) -> Caller:
+    """The browser only."""
+    caller = _caller(request)
+    if caller.kind != "ui":
+        raise _NotPermittedError("Only the Stelle UI in your browser can use this.")
+    return caller
+
+
+def _cli(request: Request) -> Caller:
+    """The `stelle` command only."""
+    caller = _caller(request)
+    if caller.kind != "cli":
+        raise _NotPermittedError("Only the stelle command can use this.")
     return caller
 
 
 class _NotPermittedError(Exception):
-    """The MCP token asked for something only the user can do."""
+    """A token asked for something it isn't allowed to do."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
 
 
 AnyCaller = Annotated[Caller, Depends(_caller)]
 UserCaller = Annotated[Caller, Depends(_user)]
+UICaller = Annotated[Caller, Depends(_ui)]
+CLICaller = Annotated[Caller, Depends(_cli)]
 
 
 def create_app(
@@ -119,9 +179,14 @@ def create_app(
     credentials: Credentials,
     port: int,
     static_dir: Path | None = None,
+    links: LoginLinks | None = None,
 ) -> FastAPI:
-    """The app for one launch. `port` is the port it's served on, for the `Host` check."""
+    """The app for one launch. `port` is the port it's served on, for the `Host` check.
+
+    Set `app.state.stop_server` to a function that stops the server, for `stelle stop`.
+    """
     origin = LocalOrigin(port)
+    login_links = links or LoginLinks()
     cookie = cookie_name(port)
     ui_dir = STATIC_DIR if static_dir is None else static_dir
     app = FastAPI(
@@ -132,6 +197,18 @@ def create_app(
         openapi_url="/api/openapi.json",
     )
     app.state.settings = settings
+    app.state.stop_server = None
+
+    def set_ui_cookie(response: Response) -> None:
+        response.set_cookie(
+            cookie, credentials.ui_token, httponly=True, samesite="strict", path="/"
+        )
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+
+    def without_param(request: Request, name: str) -> str:
+        query = [(k, v) for k, v in request.query_params.multi_items() if k != name]
+        return request.url.path + (f"?{urlencode(query)}" if query else "")
 
     @app.middleware("http")
     async def guard(  # pyright: ignore[reportUnusedFunction]
@@ -149,14 +226,24 @@ def create_app(
             if credentials.kind_of(url_token) != "ui":
                 return _unauthenticated(request)
             # Swap the token in the URL for a cookie, then drop it from the address bar.
-            query = [(k, v) for k, v in request.query_params.multi_items() if k != "token"]
-            target = request.url.path + (f"?{urlencode(query)}" if query else "")
-            response = RedirectResponse(target, status_code=303)
-            response.set_cookie(
-                cookie, credentials.ui_token, httponly=True, samesite="strict", path="/"
-            )
-            response.headers["Cache-Control"] = "no-store"
-            response.headers["Referrer-Policy"] = "no-referrer"
+            response = RedirectResponse(without_param(request, "token"), status_code=303)
+            set_ui_cookie(response)
+            return response
+
+        login_code = request.query_params.get("login")
+        if login_code is not None and request.method == "GET":
+            if not login_links.redeem(login_code):
+                return HTMLResponse(
+                    _page(
+                        "Stelle",
+                        "<p>This link has been used or has expired. Run "
+                        "<code>stelle open</code> again for a new one.</p>",
+                    ),
+                    status_code=401,
+                    headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+                )
+            response = RedirectResponse(without_param(request, "login"), status_code=303)
+            set_ui_cookie(response)
             return response
 
         caller = _authenticate(request, credentials, cookie)
@@ -165,13 +252,8 @@ def create_app(
         request.state.caller = caller
         try:
             return await call_next(request)
-        except _NotPermittedError:
-            return _error(
-                403,
-                "not_permitted",
-                "MCP clients can't approve or reject changes, change allowances or read the "
-                "audit log. Do it in the Stelle UI or with the stelle command.",
-            )
+        except _NotPermittedError as exc:
+            return _error(403, "not_permitted", exc.message)
         except Exception as exc:
             # Log the scrubbed message only: a traceback can hold secret values.
             info = dispatcher.error_info(exc)
@@ -290,6 +372,46 @@ def create_app(
     def verify(caller: UserCaller) -> VerifyResult:  # pyright: ignore[reportUnusedFunction]
         return dispatcher.audit.verify()
 
+    @app.get(
+        "/api/data/results/{result_id}/pages",
+        response_class=Response,
+        responses={200: {"content": {ARROW_STREAM: {}}}},
+    )
+    def result_page(  # pyright: ignore[reportUnusedFunction]
+        result_id: str,
+        caller: UserCaller,
+        offset: Annotated[int, Query(ge=0)] = 0,
+        limit: Annotated[int, Query(ge=1, le=MAX_PAGE_ROWS)] = 1000,
+    ) -> Response:
+        """A slice of a finished result as Arrow IPC stream bytes."""
+        engine = _data_engine(dispatcher, caller)
+        total = engine.results.info(result_id).total_rows
+        body = engine.page_ipc(result_id, offset, limit)
+        return Response(
+            body,
+            media_type=ARROW_STREAM,
+            headers={TOTAL_ROWS_HEADER: str(total), "Cache-Control": "no-store"},
+        )
+
+    @app.get("/api/workspace/files")
+    def workspace_files(caller: UICaller) -> DataFiles:  # pyright: ignore[reportUnusedFunction]
+        return list_data_files(workspace)
+
+    @app.post("/api/session/ui-link")
+    def ui_link(caller: CLICaller) -> LoginLink:  # pyright: ignore[reportUnusedFunction]
+        code = login_links.issue()
+        return LoginLink(url=f"http://127.0.0.1:{port}/?login={code}")
+
+    @app.post("/api/server/stop")
+    def stop(caller: CLICaller) -> Stopping:  # pyright: ignore[reportUnusedFunction]
+        stop_server: Callable[[], None] | None = app.state.stop_server
+        if stop_server is None:
+            raise StelleError(
+                "server_not_started", "This server can't be stopped from here. Use Ctrl+C."
+            )
+        stop_server()
+        return Stopping()
+
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     def unknown_api(rest: str, caller: AnyCaller) -> Response:  # pyright: ignore[reportUnusedFunction]
         return _error(404, "not_found", "There's no API endpoint at this address.")
@@ -308,6 +430,25 @@ def create_app(
         return FileResponse(index, headers={"Cache-Control": "no-store"})
 
     return app
+
+
+def _data_engine(dispatcher: Dispatcher, caller: Caller) -> "DataEngine":
+    """The workspace's data engine, the same one the data actions use."""
+    try:
+        from stelle.data.engine import engine_for
+    except ImportError:
+        raise StelleError(
+            "action_not_found",
+            "The data workbench isn't installed. Install Stelle with the data extra.",
+        ) from None
+    ctx = ActionContext(
+        workspace=dispatcher.workspace,
+        settings=dispatcher.settings,
+        secrets=dispatcher.secrets,
+        actor=caller.actor,
+        started_at=dispatcher.started_at,
+    )
+    return engine_for(ctx)
 
 
 def _authenticate(request: Request, credentials: Credentials, cookie: str) -> Caller | Response:

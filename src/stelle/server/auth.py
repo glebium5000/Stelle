@@ -11,6 +11,8 @@ can't decide approvals, change allowances or read the audit log.
 """
 
 import secrets as random
+import threading
+import time
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -54,6 +56,40 @@ class Caller:
     @property
     def is_user(self) -> bool:
         return self.kind != "mcp"
+
+
+LOGIN_LINK_SECONDS = 300
+"""How long a link from `stelle open` works, if nobody opens it."""
+
+
+class LoginLinks:
+    """One-time codes for `stelle open`. Each one is swapped for the UI cookie once."""
+
+    def __init__(self, ttl: float = LOGIN_LINK_SECONDS) -> None:
+        self._ttl = ttl
+        self._codes: dict[str, float] = {}
+        self._lock = threading.Lock()
+
+    def issue(self) -> str:
+        code = _token()
+        now = time.monotonic()
+        with self._lock:
+            self._codes = {c: t for c, t in self._codes.items() if t > now}
+            self._codes[code] = now + self._ttl
+        return code
+
+    def redeem(self, code: str) -> bool:
+        """True the first time a live code is used. False after that, or once it expires."""
+        now = time.monotonic()
+        with self._lock:
+            found = next(
+                (c for c in self._codes if random.compare_digest(c.encode(), code.encode())),
+                None,
+            )
+            if found is None:
+                return False
+            expires = self._codes.pop(found)
+        return expires > now
 
 
 def cookie_name(port: int) -> str:

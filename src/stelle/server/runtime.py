@@ -198,6 +198,12 @@ def serve(
         lifespan="off",
     )
     server = uvicorn.Server(config)
+
+    def stop() -> None:
+        # Same graceful shutdown as Ctrl+C: finish open requests, then return from run().
+        server.should_exit = True
+
+    app.state.stop_server = stop
     pid = os.getpid()
     started = datetime.now(UTC)
     write_private(
