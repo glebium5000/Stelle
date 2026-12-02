@@ -45,8 +45,6 @@ from stelle.data.history import History, HistoryStatus
 from stelle.data.models import (
     MCP_MAX_CHARS,
     MCP_MAX_ROWS,
-    PROFILE_SAMPLE_ABOVE,
-    PROFILE_SAMPLE_ROWS,
     AttachDatabaseIn,
     AttachDatabaseOut,
     BadRowOut,
@@ -950,10 +948,15 @@ class DataEngine:
         table: str,
         *,
         refresh: bool = False,
-        sample_above: int,
-        sample_rows: int,
+        sample_above: int | None = None,
+        sample_rows: int | None = None,
     ) -> Job:
-        """Start a profile job, or return the one already running for this table."""
+        """Start a profile job, or return the one already running for this table.
+
+        Sampling limits left out come from the `[data]` settings.
+        """
+        above = self.settings.data.sample_above if sample_above is None else sample_above
+        rows = self.settings.data.sample_rows if sample_rows is None else sample_rows
         qualified = _qualify(table)
         key = ".".join(_parts(table)).lower()
         with self._profile_lock:
@@ -965,9 +968,7 @@ class DataEngine:
                         return job
 
             def run(handle: JobHandle) -> ProfileResult:
-                return self._profile(
-                    table, qualified, key, handle, refresh, sample_above, sample_rows
-                )
+                return self._profile(table, qualified, key, handle, refresh, above, rows)
 
             job = self.jobs.submit("profile", run)
             self._profile_jobs[key] = job.id
@@ -977,9 +978,7 @@ class DataEngine:
         if not self.profile_on_import:
             return None
         try:
-            job = self.start_profile(
-                name, sample_above=PROFILE_SAMPLE_ABOVE, sample_rows=PROFILE_SAMPLE_ROWS
-            )
+            job = self.start_profile(name)
         except Exception:
             log.exception("couldn't start the profile of %s", name)
             return None

@@ -874,7 +874,7 @@ class _Explainer:
         for t in tables:
             key = (t.alias or t.name.split(".")[-1]).lower()
             labels[key] = t.alias or t.qualified or t.name
-            table_spans[key] = (t.start, t.end)
+            table_spans[key] = (t.start or 0, t.end or 0)
         using = {
             u.name.lower(): u
             for join in cast(list[exp.Join], select.args.get("joins") or [])
@@ -911,7 +911,7 @@ class _Explainer:
                     references=[Span(start=s, end=e) for s, e in spans],
                 )
             )
-        out.sort(key=lambda c: (c.start, c.table.lower(), c.column.lower()))
+        out.sort(key=lambda c: (c.start or 0, c.table.lower(), c.column.lower()))
         return out
 
     def joins(self, select: exp.Select, sources: list[exp.Expr]) -> list[JoinItem]:

@@ -354,11 +354,14 @@ class ExplainIn(BaseModel):
 class ExplainItem(BaseModel):
     """One part of a statement. `sql[start:end]` of the original SQL is `text`."""
 
-    start: int
-    """Offset of the first character in the original SQL."""
+    start: int | None
+    """Offset of the first character in the original SQL.
 
-    end: int
-    """Offset just past the last character, so `sql[start:end]` is the part."""
+    Null only in a result capped for an MCP client, which leaves positions out.
+    """
+
+    end: int | None
+    """Offset just past the last character, so `sql[start:end]` is the part. Null as `start`."""
 
     text: str
     """The part of the SQL this item covers."""
@@ -486,8 +489,10 @@ class QueryExplain(BaseModel):
     kind: str
     """select, union, intersect, except or values."""
 
-    start: int
-    end: int
+    start: int | None
+    end: int | None
+    """Null only in a result capped for an MCP client."""
+
     sentence: str
     distinct: bool = False
     ctes: list[CTEItem] = []
@@ -513,8 +518,10 @@ class StatementExplain(BaseModel):
     type: str
     """select, insert, update, delete, create_table, create_view, drop, describe and so on."""
 
-    start: int
-    end: int
+    start: int | None
+    end: int | None
+    """Null only in a result capped for an MCP client."""
+
     sentence: str
     target: str | None = None
     """The table or view the statement creates, changes or drops."""
@@ -540,6 +547,9 @@ class ExplainOut(BaseModel):
     warnings: list[ExplainProblem] = []
     """Unknown tables and columns, and anything else that kept a name from resolving."""
 
+    note: str | None = None
+    """What was left out to keep a result for an MCP client under the size cap."""
+
 
 SubqueryItem.model_rebuild()
 CTEItem.model_rebuild()
@@ -547,8 +557,6 @@ CTEItem.model_rebuild()
 
 # Profiling
 
-PROFILE_SAMPLE_ABOVE = 10_000_000
-PROFILE_SAMPLE_ROWS = 1_000_000
 EXACT_DISTINCT_UP_TO = 1_000_000
 
 
@@ -562,13 +570,18 @@ class ProfileIn(BaseModel):
     columns: list[str] | None = Field(
         default=None, max_length=1000, description="Only return these columns."
     )
-    sample_above: int = Field(
-        default=PROFILE_SAMPLE_ABOVE,
+    sample_above: int | None = Field(
+        default=None,
         ge=1,
-        description="Tables with more rows than this are profiled on a reservoir sample.",
+        description="Tables with more rows than this are profiled on a sample. Default: the "
+        "[data] sample_above setting, 10,000,000 unless changed.",
     )
-    sample_rows: int = Field(
-        default=PROFILE_SAMPLE_ROWS, ge=1_000, le=50_000_000, description="Size of that sample."
+    sample_rows: int | None = Field(
+        default=None,
+        ge=1_000,
+        le=50_000_000,
+        description="Size of that sample. Default: the [data] sample_rows setting, "
+        "1,000,000 unless changed.",
     )
     wait_seconds: float = Field(
         default=30,
@@ -641,7 +654,7 @@ class TableProfile(BaseModel):
     row_count: int
     profiled_rows: int
     sampled: bool
-    """True when the profile was computed on a reservoir sample of `profiled_rows` rows."""
+    """True when the profile was computed on a random sample of `profiled_rows` rows."""
 
     fingerprint: str
     created_at: datetime

@@ -56,6 +56,12 @@ class DataSettings(_Section):
     max_result_age_hours: float = Field(default=24.0, gt=0)
     """Results older than this are dropped."""
 
+    sample_above: int = Field(default=10_000_000, ge=1)
+    """Tables with more rows than this are profiled on a sample. A call can pass its own."""
+
+    sample_rows: int = Field(default=1_000_000, ge=1_000, le=50_000_000)
+    """How many rows that sample has. A call can pass its own."""
+
 
 class Settings(_Section):
     secrets: SecretsSettings = SecretsSettings()

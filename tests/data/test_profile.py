@@ -135,12 +135,35 @@ def test_removing_a_source_deletes_its_profile(loaded: Dispatcher, workspace: Wo
 
 
 def test_big_tables_are_sampled(loaded: Dispatcher) -> None:
-    out = _profile(loaded, "transactions", sample_above=10_000, sample_rows=5_000)
+    out = _profile(loaded, "transactions", sample_above=10_000, sample_rows=20_000)
     assert out.profile is not None
     assert out.profile.sampled
-    assert out.profile.row_count == 50_000 and out.profile.profiled_rows == 5_000
-    assert out.note is not None and "sample of 5,000 of 50,000 rows" in out.note
-    assert sum(v.count for v in _column(out, "channel").top_values) == 5_000
+    rows = out.profile.profiled_rows
+    assert out.profile.row_count == 50_000 and 19_000 < rows < 21_000
+    assert out.note is not None and f"random sample of {rows:,} of 50,000 rows" in out.note
+    assert sum(v.count for v in _column(out, "channel").top_values) == rows
+    # The planted patterns survive sampling.
+    assert {v.value for v in _column(out, "amount").top_values[:3]} == {100, 500, 1000}
+    ts = _column(out, "ts").histogram
+    assert ts is not None
+    busiest = max(ts, key=lambda b: b.count)
+    assert busiest.start <= "2026-03-05" < busiest.end
+
+    again = _profile(loaded, "transactions", sample_above=10_000, sample_rows=20_000, refresh=True)
+    assert again.profile is not None and again.profile.profiled_rows == rows
+
+
+def test_sampling_follows_the_settings(loaded: Dispatcher) -> None:
+    loaded.settings.data.sample_above = 10_000
+    loaded.settings.data.sample_rows = 5_000
+    out = _profile(loaded, "transactions")
+    assert out.profile is not None and out.profile.sampled
+    assert 4_500 < out.profile.profiled_rows < 5_500
+
+    # A value passed with the call wins over the setting.
+    full = _profile(loaded, "transactions", sample_above=1_000_000)
+    assert full.profile is not None and not full.profile.sampled
+    assert full.profile.profiled_rows == 50_000
 
 
 def test_distinct_counts_are_approximate_for_many_rows(
@@ -242,6 +265,21 @@ def test_import_starts_a_background_profile(dispatcher: Dispatcher, engine: Data
     job = engine.jobs.wait(job_id, 30)
     assert job.status == JobStatus.DONE
     assert _profile(dispatcher, "transactions").from_cache
+
+
+@pytest.mark.usefixtures("data_dir")
+def test_background_profile_uses_the_settings(dispatcher: Dispatcher, engine: DataEngine) -> None:
+    dispatcher.settings.data.sample_above = 10_000
+    dispatcher.settings.data.sample_rows = 5_000
+    result = dispatcher.call(
+        "data_import_file", {"path": "data/transactions.parquet", "mode": "link"}, "ui"
+    )
+    assert isinstance(result, Completed)
+    job_id = ImportFileOut.model_validate(result.output).sources[0].profile_job_id
+    assert job_id is not None
+    assert engine.jobs.wait(job_id, 30).status == JobStatus.DONE
+    out = _profile(dispatcher, "transactions")
+    assert out.from_cache and out.profile is not None and out.profile.sampled
 
 
 @pytest.mark.usefixtures("data_dir")

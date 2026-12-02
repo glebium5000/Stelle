@@ -4,7 +4,13 @@
 quartiles, then targeted queries per column: exact null and distinct counts,
 the most common values, a 20-bin histogram for number and date columns,
 outliers by the 1.5 x IQR rule, and checks on text columns. Tables over the
-sampling threshold are profiled on a reservoir sample in a temporary table.
+sampling threshold are profiled on a random sample copied into a temporary table.
+
+The sample is Bernoulli: each row is kept with probability `sample_rows / rows`,
+with a fixed seed, so it holds about `sample_rows` rows and the same table gives
+the same sample. Copying it once and profiling the copy measured 3.5 times faster
+than a reservoir sample of exactly `sample_rows` rows, and faster than sampling
+again in every profile query (see docs/decisions.md, STL-08).
 
 The engine decides what to profile, caches the result and runs it as a job.
 """
@@ -29,8 +35,10 @@ from stelle.data.models import (
     ValueCount,
 )
 
-PROFILE_VERSION = 1
+PROFILE_VERSION = 2
 """Bump when the profile's contents change, so cached profiles are rebuilt."""
+
+SAMPLE_SEED = 42
 
 HISTOGRAM_BINS = 20
 TOP_VALUES = 10
@@ -76,6 +84,13 @@ def category(type_: str) -> str:
     return "other"
 
 
+def sample_percent(sample_rows: int, row_count: int) -> float:
+    """The share of rows to keep, in percent, for a sample of about `sample_rows` rows."""
+    if row_count <= 0:
+        return 100.0
+    return min(100.0, sample_rows * 100 / row_count)
+
+
 def profile_relation(
     cur: duckdb.DuckDBPyConnection,
     relation: str,
@@ -94,7 +109,8 @@ def profile_relation(
             temp = f"stelle_profile_{secrets.token_hex(6)}"
             cur.execute(
                 f"CREATE TEMP TABLE {temp} AS SELECT * FROM {relation} "
-                f"USING SAMPLE reservoir({int(sample_rows)} ROWS) REPEATABLE (42)"
+                f"USING SAMPLE {sample_percent(sample_rows, row_count)!r}% "
+                f"(bernoulli, {SAMPLE_SEED})"
             )
             source = temp
             counted = first_row(cur, f"SELECT count(*) FROM {source}")
