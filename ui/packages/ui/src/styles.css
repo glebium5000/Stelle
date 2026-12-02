@@ -1,2 +1,5 @@
 @import "tailwindcss";
 @import "./tokens.css";
+
+/* Scan this package's components for class names. */
+@source "./";

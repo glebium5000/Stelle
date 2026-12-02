@@ -1,1 +1,186 @@
-/* Design tokens for every Stelle tool. Add them as CSS variables in a Tailwind @theme block. */
+/*
+ * Stelle design tokens. See docs/design.md for the reasoning.
+ *
+ * Raw values live in --st-* variables, switched by [data-theme] on <html>.
+ * The @theme block maps them to Tailwind utilities: bg-surface, text-muted,
+ * border-line, ring-focus and so on. Components use only those utilities.
+ */
+
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  /* Neutrals: cool grey with a trace of green, like printout paper. */
+  --st-canvas: #f4f6f5;
+  --st-surface: #ffffff;
+  --st-raised: #fbfcfb;
+  --st-sunken: #eceff0;
+  --st-band: #e9f2eb;
+  --st-line: #d6dcd9;
+  --st-line-strong: #b9c2be;
+
+  --st-fg: #1b2420;
+  --st-muted: #56635c;
+  --st-faint: #7d8983;
+
+  /* Pen blue: selection, focus, the one action that matters on a screen. */
+  --st-accent: #1f56b3;
+  --st-accent-hover: #194893;
+  --st-accent-fg: #ffffff;
+  --st-accent-soft: #e3ebfa;
+
+  /* Status. Red pencil, amber, ledger green. */
+  --st-danger: #b3261e;
+  --st-danger-soft: #fbe7e5;
+  --st-warning: #8a5a00;
+  --st-warning-soft: #fbf0d9;
+  --st-success: #1e6b3c;
+  --st-success-soft: #e1f1e6;
+
+  --st-null: #9aa49f;
+  --st-negative: #b3261e;
+
+  --st-shadow-overlay: 0 1px 2px rgb(27 36 32 / 0.08), 0 8px 24px rgb(27 36 32 / 0.14);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --st-canvas: #191e1c;
+  --st-surface: #1f2522;
+  --st-raised: #252c29;
+  --st-sunken: #161a18;
+  --st-band: #232c27;
+  --st-line: #333c38;
+  --st-line-strong: #46504b;
+
+  --st-fg: #e2e8e4;
+  --st-muted: #a2ada7;
+  --st-faint: #7c8782;
+
+  --st-accent: #7ea6f2;
+  --st-accent-hover: #9bbaf5;
+  --st-accent-fg: #0f1a2e;
+  --st-accent-soft: #233149;
+
+  --st-danger: #f08a80;
+  --st-danger-soft: #3b2421;
+  --st-warning: #e2b35a;
+  --st-warning-soft: #362c1a;
+  --st-success: #7fc79a;
+  --st-success-soft: #1f3327;
+
+  --st-null: #66716c;
+  --st-negative: #f08a80;
+
+  --st-shadow-overlay: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 28px rgb(0 0 0 / 0.45);
+}
+
+@theme inline {
+  --color-canvas: var(--st-canvas);
+  --color-surface: var(--st-surface);
+  --color-raised: var(--st-raised);
+  --color-sunken: var(--st-sunken);
+  --color-band: var(--st-band);
+  --color-line: var(--st-line);
+  --color-line-strong: var(--st-line-strong);
+  --color-fg: var(--st-fg);
+  --color-muted: var(--st-muted);
+  --color-faint: var(--st-faint);
+  --color-accent: var(--st-accent);
+  --color-accent-hover: var(--st-accent-hover);
+  --color-accent-fg: var(--st-accent-fg);
+  --color-accent-soft: var(--st-accent-soft);
+  --color-danger: var(--st-danger);
+  --color-danger-soft: var(--st-danger-soft);
+  --color-warning: var(--st-warning);
+  --color-warning-soft: var(--st-warning-soft);
+  --color-success: var(--st-success);
+  --color-success-soft: var(--st-success-soft);
+  --color-null: var(--st-null);
+  --color-negative: var(--st-negative);
+  --color-focus: var(--st-accent);
+
+  --shadow-overlay: var(--st-shadow-overlay);
+}
+
+@theme {
+  /* System faces: native on every OS, no download, and all of them have tabular figures. */
+  --font-sans:
+    system-ui, -apple-system, "Segoe UI", "Noto Sans", Ubuntu, Cantarell, "Helvetica Neue", Arial,
+    sans-serif;
+  --font-mono:
+    ui-monospace, "SF Mono", "Cascadia Mono", "Cascadia Code", Menlo, Consolas, "DejaVu Sans Mono",
+    "Liberation Mono", monospace;
+
+  /* Dense scale on a 13px body. Each step about 1.15x. */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.375rem;
+  --text-lg: 1rem;
+  --text-lg--line-height: 1.5rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+
+  --spacing: 0.25rem;
+
+  /* Radius follows hierarchy: controls are tight, overlays a little softer. */
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+  --radius-md: 5px;
+  --radius-lg: 8px;
+
+  /* Grid geometry. */
+  --spacing-row: 1.5rem;
+  --spacing-header: 1.75rem;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    background: var(--st-canvas);
+    color: var(--st-fg);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Keyboard focus is always visible, mouse focus isn't. */
+  :focus-visible {
+    outline: 2px solid var(--st-accent);
+    outline-offset: 1px;
+  }
+
+  ::selection {
+    background: var(--st-accent-soft);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      /* biome-ignore lint/complexity/noImportantStyles: reduced motion has to win over every component */
+      animation-duration: 0.01ms !important;
+      /* biome-ignore lint/complexity/noImportantStyles: as above */
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings:
+    "tnum" 1,
+    "lnum" 1;
+}

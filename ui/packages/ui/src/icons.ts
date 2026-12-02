@@ -1,0 +1,21 @@
+/** The icons Stelle uses, from Lucide (ISC). Import them from here, not from lucide-react. */
+export {
+  CheckSquare,
+  Columns3,
+  Database,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  ListFilter,
+  Monitor,
+  Moon,
+  Play,
+  Plus,
+  RefreshCw,
+  Sheet,
+  Square,
+  Sun,
+  Table2,
+  View,
+  X,
+} from "lucide-react";
