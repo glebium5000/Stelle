@@ -1,5 +1,5 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -22,10 +22,17 @@ export type Server = {
   stop: () => void;
 };
 
-/** A new workspace with the transactions fixture in data/, served on a free port. */
+/**
+ * A new workspace with the transactions fixture in data/ and the demo notebook in
+ * notebooks/, served on a free port.
+ */
 export async function startServer(rows: number): Promise<Server> {
   const workspace = mkdtempSync(join(tmpdir(), "stelle-e2e-"));
   stelle(["init", workspace]);
+  copyFileSync(
+    join(REPO, "examples", "demo", "notebooks", "demo.md"),
+    join(workspace, "notebooks", "demo.md"),
+  );
   // CI runners have no keychain.
   const settings = join(workspace, "stelle.toml");
   writeFileSync(

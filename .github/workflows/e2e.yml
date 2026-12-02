@@ -59,7 +59,8 @@ jobs:
         run: uv run pytest -m db -rs -p no:cacheprovider
 
   ui:
-    # Data view, profile and explain panels, approvals, allowances and the audit log.
+    # Data view, profile and explain panels, approvals, allowances, the audit log, and
+    # notebooks: cells, reruns, the Python kernel, charts and their export.
     name: Playwright
     runs-on: ubuntu-latest
     timeout-minutes: 20
