@@ -1,0 +1,157 @@
+import { cn } from "@stelle/ui";
+import { useQuery } from "@tanstack/react-query";
+import type { Approval } from "../../api/types";
+import { type ProposalArgs, proposalDiff, readNotebook } from "../../notebooks/api";
+
+export const PROPOSALS = new Set(["data_propose_cell", "data_propose_python_cell"]);
+const PYTHON_RUN = "data_run_python_cell";
+
+/** Whether the approval is about a notebook cell, so it gets a preview instead of raw arguments. */
+export function hasCellPreview(approval: Approval): boolean {
+  return PROPOSALS.has(approval.action) || approval.action === PYTHON_RUN;
+}
+
+const LINE: Record<string, string> = {
+  "+": "bg-success-soft text-fg",
+  "-": "bg-danger-soft text-fg",
+  "@": "text-accent",
+};
+
+/** A unified diff, added lines green and removed lines red. */
+export function DiffBlock({ diff, label }: { diff: string; label: string }) {
+  const lines = diff.split("\n");
+  return (
+    <figure aria-label={label} className="m-0">
+      <pre className="max-h-96 overflow-auto rounded-sm border border-line bg-surface py-1 font-mono text-xs leading-5">
+        {lines.map((line, index) => {
+          const header = line.startsWith("+++") || line.startsWith("---");
+          return (
+            <span
+              // biome-ignore lint/suspicious/noArrayIndexKey: lines of a diff repeat; their position doesn't
+              key={index}
+              data-line={
+                header
+                  ? "file"
+                  : line[0] === "+"
+                    ? "added"
+                    : line[0] === "-"
+                      ? "removed"
+                      : undefined
+              }
+              className={cn(
+                "block min-h-5 whitespace-pre-wrap break-all px-2",
+                header ? "text-faint" : LINE[line[0] ?? ""],
+              )}
+            >
+              {line}
+            </span>
+          );
+        })}
+      </pre>
+    </figure>
+  );
+}
+
+function proposalArgs(approval: Approval): ProposalArgs {
+  const args = approval.args as Record<string, string | null | undefined>;
+  return {
+    notebook: String(args.notebook ?? ""),
+    cell: args.cell ?? null,
+    language:
+      approval.action === "data_propose_python_cell"
+        ? "python"
+        : ((args.language as ProposalArgs["language"]) ?? "sql"),
+    source: String(args.source ?? ""),
+    after: args.after ?? null,
+    data: args.data ?? null,
+  };
+}
+
+/** What a waiting proposal would change in the notebook's file, worked out now. */
+function PendingProposal({ approval }: { approval: Approval }) {
+  const diff = useQuery({
+    queryKey: ["proposal-diff", approval.id],
+    queryFn: () => proposalDiff(proposalArgs(approval)),
+    refetchInterval: 5000,
+  });
+  if (diff.isPending) return <p className="text-muted text-xs">Working out the change.</p>;
+  if (diff.error) {
+    return (
+      <p role="alert" className="text-danger text-xs">
+        {diff.error.message}
+      </p>
+    );
+  }
+  const out = diff.data;
+  if (out.error) {
+    return (
+      <p role="alert" className="text-danger text-xs">
+        This can't be applied as things stand: {out.error.message}
+      </p>
+    );
+  }
+  if (out.change === "unchanged" && !out.creates_notebook) {
+    return (
+      <p className="text-muted text-xs">The notebook already has this. Nothing would change.</p>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-muted text-xs">
+        {out.creates_notebook
+          ? `Approving creates ${out.path} with this in it:`
+          : `Approving makes this change to ${out.path}:`}
+      </p>
+      <DiffBlock diff={out.diff} label={`Change proposed by ${approval.id}`} />
+    </div>
+  );
+}
+
+/** The Python a waiting run would execute, read from the notebook as it is now. */
+function PendingPythonRun({ approval }: { approval: Approval }) {
+  const notebook = String(approval.args.notebook ?? "");
+  const wanted = String(approval.args.cell ?? "").toLowerCase();
+  const view = useQuery({
+    queryKey: ["approval-notebook", approval.id],
+    queryFn: () => readNotebook(notebook),
+    refetchInterval: 5000,
+  });
+  if (view.isPending) return <p className="text-muted text-xs">Reading the cell.</p>;
+  const cell = view.data?.cells.find((c) => c.id?.toLowerCase() === wanted);
+  if (view.error || !cell) {
+    return (
+      <p role="alert" className="text-danger text-xs">
+        {view.error?.message ?? `There's no cell ${wanted} in ${notebook} any more.`}
+      </p>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="max-w-[80ch] text-warning text-xs">
+        Approving runs this code as you, with your files and your network. It runs the cell as it
+        stands when you approve.
+      </p>
+      <figure aria-label={`Code ${approval.id} would run`} className="m-0">
+        <pre className="max-h-96 overflow-auto rounded-sm border border-line bg-surface px-2 py-1.5 font-mono text-xs leading-5">
+          {cell.source}
+        </pre>
+      </figure>
+    </div>
+  );
+}
+
+/** For a notebook request: the diff it proposes, or the code it would run. */
+export function CellPreview({ approval }: { approval: Approval }) {
+  const applied = approval.result?.diff;
+  if (approval.status === "pending") {
+    return approval.action === PYTHON_RUN ? (
+      <PendingPythonRun approval={approval} />
+    ) : (
+      <PendingProposal approval={approval} />
+    );
+  }
+  if (typeof applied === "string" && applied) {
+    return <DiffBlock diff={applied} label={`Change made by ${approval.id}`} />;
+  }
+  return null;
+}

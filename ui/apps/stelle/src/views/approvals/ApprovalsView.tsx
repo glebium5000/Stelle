@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ApiError, deleteJson, sendJson } from "../../api/client";
 import type { ActionClass, Allowances, Approval } from "../../api/types";
 import { formatTime, JsonBlock } from "../common/JsonBlock";
+import { CellPreview, hasCellPreview } from "./CellPreview";
 import {
   ALLOWANCES_KEY,
   APPROVALS_KEY,
@@ -23,7 +24,8 @@ const ALLOWABLE: { cls: ActionClass; label: string; detail: string }[] = [
   {
     cls: "write",
     label: "Write",
-    detail: "Import files, create tables and export results without asking.",
+    detail:
+      "Import files, create tables, export results, change SQL cells and charts and run SQL cells without asking. Python cells always ask.",
   },
   {
     cls: "network",
@@ -158,7 +160,8 @@ function ApprovalItem({ approval }: { approval: Approval }) {
           </span>
         </div>
         <p className={cn("text-sm", pending ? "font-medium" : "text-muted")}>{approval.summary}</p>
-        {pending ? (
+        {hasCellPreview(approval) ? <CellPreview approval={approval} /> : null}
+        {pending && !hasCellPreview(approval) ? (
           <JsonBlock value={approval.args} label={`Arguments of ${approval.id}`} />
         ) : (
           <details className="text-xs">
