@@ -2,6 +2,14 @@
 
 Newest first. Each entry names the task it came from.
 
+## STL-01 review, 2 Dec 2026
+
+- Wider allowed licence list confirmed: MIT-0, 0BSD, PSF-2.0, CC0-1.0, Unlicense, BlueOak-1.0.0 and Zlib pass without exceptions.
+- pnpm's built-in licence listing confirmed as the npm checker.
+- `claude/...` branch names are fine for sessions run in Claude Code on the web.
+- Session commits are rewritten with Gleb as author before they land on `main`.
+- humanizer is vendored in `.claude/skills/humanizer`, so every session has it.
+
 ## STL-01, 2 Dec 2026
 
 - Tool versions at setup. Python: uv 0.11, uv_build 0.13, Typer 0.29, ruff 0.17, pyright 1.1.414, pytest 9.2, pip-licenses 5.5, poethepoet 0.49. UI: pnpm 12.25, Vite 8.4, React 19.3, TypeScript 7.0, Tailwind 4.3, Biome 2.6, Vitest 5.1, Testing Library 16.3, happy-dom 21.
