@@ -2,6 +2,14 @@
 
 Newest first. Each entry names the task it came from.
 
+## STL-08 review, 2 Dec 2026
+
+- Bernoulli sampling with an approximate sample size is fine, and so is rebuilding cached profiles once.
+- The changes to `data/models.py`, `data/engine.py` and `data/explain.py` outside the brief's list are accepted; the settings and the MCP cap needed them.
+- `SchemaSource` should carry link or import mode so the tree can show it again. STL-09.
+- Ctrl/Cmd+Shift+E and Ctrl/Cmd+Shift+F stay.
+- Explain's two failure cases (about 1,000 chained `OR`s hit the recursion limit; 300 or more output columns runs for minutes) get input limits and a time limit in STL-09, since an MCP client can send either.
+
 ## STL-08, 2 Dec 2026
 
 ### Dependencies and checks
