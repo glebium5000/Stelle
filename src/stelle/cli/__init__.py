@@ -1,16 +1,33 @@
 """Typer app for the `stelle` command."""
 
+import webbrowser
+from pathlib import Path
 from typing import Annotated
 
 import typer
 
 from stelle import __version__
+from stelle.cli import approvals, audit, secrets
+from stelle.cli.common import (
+    HERE,
+    WorkspaceOption,
+    handle_errors,
+    open_workspace,
+    passphrase_for,
+    stdout_is_tty,
+)
+from stelle.core.workspace import Workspace
 
 app = typer.Typer(
     name="stelle",
     help="Local data workbench, API client and PDF toolkit.",
     no_args_is_help=True,
+    # Rich tracebacks print local variables, which can hold secret values.
+    pretty_exceptions_enable=False,
 )
+app.add_typer(approvals.app, name="approvals")
+app.add_typer(audit.app, name="audit")
+app.add_typer(secrets.app, name="secrets")
 
 
 def _print_version(value: bool) -> None:
@@ -32,6 +49,54 @@ def root(
     ] = False,
 ) -> None:
     """Local data workbench, API client and PDF toolkit."""
+
+
+@app.command()
+@handle_errors
+def init(
+    path: Annotated[Path, typer.Argument(help="Where to create it.", file_okay=False)] = HERE,
+) -> None:
+    """Create a workspace: stelle.toml, sources.yaml, the folders and a .gitignore."""
+    workspace = Workspace.init(path)
+    typer.echo(f"Created a Stelle workspace in {workspace.root}.")
+
+
+@app.command()
+@handle_errors
+def serve(
+    workspace: WorkspaceOption = HERE,
+    port: Annotated[
+        int | None,
+        typer.Option(min=1, max=65535, help="Port to use, or the next free one. Default 7240."),
+    ] = None,
+    no_browser: Annotated[bool, typer.Option("--no-browser", help="Don't open a browser.")] = False,
+) -> None:
+    """Start the local server and open Stelle in your browser."""
+    from stelle.server.runtime import serve as run_server
+
+    ws = open_workspace(workspace)
+    passphrase = passphrase_for(ws.load_settings())
+
+    def ready(url: str) -> None:
+        address = url.split("/?", 1)[0]
+        at_terminal = stdout_is_tty()
+        stop = " Stop it with Ctrl+C." if at_terminal else ""
+        typer.echo(f"Stelle is running at {address} for {ws.root}.{stop}")
+        opened = not no_browser and webbrowser.open(url)
+        # The link carries the token, so only show it to a person at a terminal.
+        if not opened and at_terminal:
+            typer.echo(f"Open this link in your browser: {url}")
+
+    run_server(ws, port=port, passphrase=passphrase, on_ready=ready)
+
+
+@app.command()
+@handle_errors
+def mcp(workspace: WorkspaceOption = HERE) -> None:
+    """Run the MCP bridge on stdio for Claude Code and other MCP clients."""
+    from stelle.mcp.bridge import run as run_bridge
+
+    run_bridge(open_workspace(workspace))
 
 
 def main() -> None:

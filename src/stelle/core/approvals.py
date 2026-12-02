@@ -112,16 +112,7 @@ class ApprovalQueue:
         return approval
 
     def list(self, status: ApprovalStatus | None = None) -> list[Approval]:
-        approvals: list[Approval] = []
-        for path in self._dir.glob("ap_*.json"):
-            try:
-                approval = Approval.model_validate_json(path.read_text(encoding="utf-8"))
-            except ValidationError:
-                log.warning("skipping unreadable approval file %s", path.name)
-                continue
-            if status is None or approval.status == status:
-                approvals.append(approval)
-        return sorted(approvals, key=lambda a: a.created_at)
+        return list_approvals(self._dir, status)
 
     def get(self, approval_id: str) -> Approval:
         return read_approval(self._dir, approval_id)
@@ -229,6 +220,20 @@ class ApprovalQueue:
         tmp = path.with_name(path.name + ".tmp")
         tmp.write_text(approval.model_dump_json(indent=2), encoding="utf-8")
         os.replace(tmp, path)
+
+
+def list_approvals(approvals_dir: Path, status: ApprovalStatus | None = None) -> list[Approval]:
+    """Approvals from their files, oldest first. Reading them needs no secrets."""
+    approvals: list[Approval] = []
+    for path in approvals_dir.glob("ap_*.json"):
+        try:
+            approval = Approval.model_validate_json(path.read_text(encoding="utf-8"))
+        except ValidationError:
+            log.warning("skipping unreadable approval file %s", path.name)
+            continue
+        if status is None or approval.status == status:
+            approvals.append(approval)
+    return sorted(approvals, key=lambda a: a.created_at)
 
 
 def read_approval(approvals_dir: Path, approval_id: str) -> Approval:
