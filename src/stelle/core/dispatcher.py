@@ -1,0 +1,197 @@
+"""The dispatcher: the one way HTTP routes, CLI commands and MCP tools call the core.
+
+`Dispatcher.call(name, args, actor)` validates the arguments, decides whether
+the action runs now or waits for approval, runs it, and writes the audit entry.
+"""
+
+import logging
+from collections.abc import Mapping
+from typing import Any, Literal
+
+from pydantic import BaseModel, JsonValue, SerializeAsAny, ValidationError
+from pydantic_core import to_jsonable_python
+
+from stelle.core.actions import (
+    ActionClass,
+    ActionContext,
+    ActionRegistry,
+    ActionSpec,
+    Actor,
+    execute,
+)
+from stelle.core.actions import (
+    registry as default_registry,
+)
+from stelle.core.approvals import Approval, ApprovalQueue, SessionAllowances, error_info
+from stelle.core.audit import AuditApproval, AuditLog
+from stelle.core.errors import StelleError
+from stelle.core.redact import Redactor
+from stelle.core.secrets import Secrets, open_store
+from stelle.core.settings import Settings
+from stelle.core.workspace import Workspace
+
+log = logging.getLogger(__name__)
+
+
+class Completed(BaseModel):
+    status: Literal["ok"] = "ok"
+    action: str
+    output: SerializeAsAny[BaseModel]
+
+
+class Pending(BaseModel):
+    status: Literal["pending"] = "pending"
+    approval_id: str
+    summary: str
+
+
+CallResult = Completed | Pending
+
+
+class Dispatcher:
+    """One per running process. Session allowances live on it and end with it."""
+
+    def __init__(
+        self,
+        workspace: Workspace,
+        *,
+        settings: Settings | None = None,
+        secrets: Secrets | None = None,
+        registry: ActionRegistry | None = None,
+    ) -> None:
+        self.workspace = workspace
+        self.settings = settings or workspace.load_settings()
+        self.secrets = secrets or Secrets(open_store(workspace, self.settings))
+        self.registry = registry or default_registry
+        self.redactor = Redactor(self.secrets.resolved)
+        self.audit = AuditLog(workspace, self.redactor)
+        self.approvals = ApprovalQueue(
+            workspace, self.registry, self.audit, self.redactor, self._context
+        )
+        self.allowances = SessionAllowances(self.audit)
+
+    def call(self, name: str, args: Mapping[str, Any], actor: str | Actor) -> CallResult:
+        who = Actor.parse(actor)
+        audited = not who.is_user or self.settings.audit.log_ui_and_cli
+        raw_args = _jsonable(args)
+
+        try:
+            spec = self.registry.get(name)
+        except StelleError as exc:
+            if audited:
+                self._audit_error(who, name, raw_args, None, exc)
+            raise
+
+        try:
+            parsed = spec.input_model.model_validate(dict(args))
+        except ValidationError as exc:
+            error = _invalid_arguments(name, exc)
+            if audited:
+                self._audit_error(who, name, raw_args, spec.action_class, error)
+            raise error from None
+
+        approval: AuditApproval = "not_required"
+        if who.kind == "mcp" and spec.action_class != ActionClass.READ:
+            if self._needs_approval(spec.action_class):
+                pending = self.approvals.create(spec, parsed, who)
+                self.audit.append(
+                    actor=str(who),
+                    tool=name,
+                    args=pending.args,
+                    action_class=spec.action_class.value,
+                    approval={"id": pending.id, "decision": "pending"},
+                    result={"status": "pending"},
+                )
+                log.debug("%s from %s is waiting for approval %s", name, who, pending.id)
+                return Pending(approval_id=pending.id, summary=pending.summary)
+            approval = {"decision": "allowed_for_session"}
+
+        args_json: dict[str, JsonValue] = parsed.model_dump(mode="json")
+        try:
+            output = execute(spec, self._context(who), parsed)
+        except Exception as exc:
+            if audited:
+                self._audit_error(who, name, args_json, spec.action_class, exc, approval)
+            raise
+
+        if audited:
+            self._audit_ok(who, spec, parsed, output, args_json, approval)
+        return Completed(action=name, output=output)
+
+    def approval_status(self, approval_id: str) -> Approval:
+        return self.approvals.get(approval_id)
+
+    def approve(self, approval_id: str, decided_by: str | Actor) -> Approval:
+        return self.approvals.approve(approval_id, decided_by)
+
+    def reject(self, approval_id: str, decided_by: str | Actor) -> Approval:
+        return self.approvals.reject(approval_id, decided_by)
+
+    def _needs_approval(self, action_class: ActionClass) -> bool:
+        if action_class == ActionClass.DESTRUCTIVE:
+            return True
+        return not self.allowances.allows(action_class)
+
+    def _context(self, actor: Actor) -> ActionContext:
+        return ActionContext(
+            workspace=self.workspace, settings=self.settings, secrets=self.secrets, actor=actor
+        )
+
+    def _audit_ok(
+        self,
+        who: Actor,
+        spec: ActionSpec[Any, Any],
+        parsed: BaseModel,
+        output: BaseModel,
+        args_json: dict[str, JsonValue],
+        approval: AuditApproval,
+    ) -> None:
+        audit_result = spec.audit_result(parsed, output)
+        result: dict[str, JsonValue] = {"status": "ok", **audit_result.summary}
+        self.audit.append(
+            actor=str(who),
+            tool=spec.name,
+            args=args_json,
+            action_class=spec.action_class.value,
+            approval=approval,
+            result=result,
+            hashes=audit_result.hashes,
+        )
+
+    def _audit_error(
+        self,
+        who: Actor,
+        name: str,
+        args: dict[str, JsonValue],
+        action_class: ActionClass | None,
+        exc: Exception,
+        approval: AuditApproval = "not_required",
+    ) -> None:
+        info = error_info(exc, self.redactor, args)
+        self.audit.append(
+            actor=str(who),
+            tool=name,
+            args=args,
+            action_class=action_class.value if action_class else None,
+            approval=approval,
+            result={"status": "error", "code": info.code, "message": info.message},
+        )
+
+
+def _jsonable(args: Mapping[str, Any]) -> dict[str, JsonValue]:
+    converted = to_jsonable_python(dict(args), fallback=repr)
+    if not isinstance(converted, dict):
+        return {}
+    return converted  # pyright: ignore[reportUnknownVariableType]
+
+
+def _invalid_arguments(name: str, exc: ValidationError) -> StelleError:
+    # Only locations and messages: the rejected values may be secrets.
+    problems = "; ".join(
+        f"{'.'.join(str(p) for p in err['loc']) or 'arguments'}: {err['msg']}"
+        for err in exc.errors(include_url=False, include_input=False)
+    )
+    return StelleError(
+        "invalid_arguments",
+        f"The arguments for {name} aren't valid: {problems}. Fix them and call it again.",
+    )
