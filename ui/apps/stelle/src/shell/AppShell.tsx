@@ -4,19 +4,23 @@ import {
   cn,
   Monitor,
   Moon,
+  ScrollText,
   Sun,
   Table2,
   type ThemeChoice,
   Toaster,
   Tooltip,
   TooltipProvider,
+  toast,
   useTheme,
 } from "@stelle/ui";
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useEffect, useMemo, useRef } from "react";
 import { getJson } from "../api/client";
-import type { Approval, Health } from "../api/types";
-import { ApprovalsView } from "../views/ApprovalsView";
+import type { Health } from "../api/types";
+import { ApprovalsView } from "../views/approvals/ApprovalsView";
+import { newlyPending, useApprovals } from "../views/approvals/useApprovals";
+import { AuditView } from "../views/audit/AuditView";
 import { DataScreen } from "../views/data/DataScreen";
 import { CommandPalette } from "./CommandPalette";
 import { type AppCommand, useCommandRegistry, useCommands, useShortcutListener } from "./commands";
@@ -33,12 +37,32 @@ const THEME_LABEL: Record<ThemeChoice, string> = {
   dark: "Dark theme",
 };
 
-export function usePendingApprovals() {
-  return useQuery({
-    queryKey: ["approvals", "pending"],
-    queryFn: ({ signal }) => getJson<Approval[]>("/api/approvals?status=pending", signal),
-    refetchInterval: 5000,
-  });
+/**
+ * The pending count for the rail, and a toast for each request that arrives while the
+ * app is open. Requests already waiting when it opens only show in the count.
+ */
+function usePendingApprovals(onReview: () => void): number {
+  const approvals = useApprovals();
+  const seen = useRef<Set<string> | null>(null);
+  const onReviewRef = useRef(onReview);
+  onReviewRef.current = onReview;
+  const data = approvals.data;
+  useEffect(() => {
+    if (!data) return;
+    if (seen.current === null) {
+      seen.current = new Set(data.map((a) => a.id));
+      return;
+    }
+    for (const approval of newlyPending(seen.current, data)) {
+      toast(`${approval.actor} asks to: ${approval.summary}`, {
+        id: approval.id,
+        description: `${approval.action}, ${approval.action_class}`,
+        action: { label: "Review", onClick: () => onReviewRef.current() },
+      });
+    }
+    for (const approval of data) seen.current.add(approval.id);
+  }, [data]);
+  return data?.filter((a) => a.status === "pending").length ?? 0;
 }
 
 function RailButton({
@@ -80,12 +104,12 @@ function RailButton({
 export function AppShell() {
   const [route, go] = useRoute();
   const { choice, theme, setChoice } = useTheme();
-  const pending = usePendingApprovals();
   const health = useQuery({
     queryKey: ["health"],
     queryFn: ({ signal }) => getJson<Health>("/api/health", signal),
     staleTime: Number.POSITIVE_INFINITY,
   });
+  const count = usePendingApprovals(() => go("approvals"));
   const setPaletteOpen = useCommandRegistry((s) => s.setPaletteOpen);
   useShortcutListener();
 
@@ -105,6 +129,7 @@ export function AppShell() {
         group: "General",
         run: () => go("approvals"),
       },
+      { id: "go.audit", label: "Go to Audit log", group: "General", run: () => go("audit") },
       {
         id: "theme.system",
         label: "Theme: follow the system",
@@ -118,16 +143,10 @@ export function AppShell() {
   );
   useCommands(commands);
 
-  const count = pending.data?.length ?? 0;
   const screens: Record<Route, ReactNode> = {
     data: <DataScreen />,
-    approvals: (
-      <ApprovalsView
-        approvals={pending.data ?? []}
-        loading={pending.isPending}
-        error={pending.error}
-      />
-    ),
+    approvals: <ApprovalsView />,
+    audit: <AuditView />,
   };
 
   return (
@@ -148,6 +167,9 @@ export function AppShell() {
               badge={count}
             >
               <CheckSquare aria-hidden />
+            </RailButton>
+            <RailButton label="Audit log" active={route === "audit"} onClick={() => go("audit")}>
+              <ScrollText aria-hidden />
             </RailButton>
             <RailButton
               label={`${THEME_LABEL[choice]}. Click to change.`}

@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 
-export type Route = "data" | "approvals";
+export const ROUTES = ["data", "approvals", "audit"] as const;
+export type Route = (typeof ROUTES)[number];
 
 function current(): Route {
-  return window.location.pathname.startsWith("/approvals") ? "approvals" : "data";
+  const first = window.location.pathname.split("/")[1] ?? "";
+  return (ROUTES as readonly string[]).includes(first) ? (first as Route) : "data";
 }
 
-/** Two screens don't need a router library. The server answers every path with the app. */
+/** Three screens don't need a router library. The server answers every path with the app. */
 export function useRoute(): [Route, (route: Route) => void] {
   const [route, setRoute] = useState<Route>(current);
   useEffect(() => {

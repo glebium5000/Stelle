@@ -1,41 +1,35 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 
 const answers: Record<string, unknown> = {
   "/api/health": { status: "ok", version: "0.1.0", workspace: "demo" },
-  "/api/approvals?status=pending": [],
+  "/api/approvals": [],
+  "/api/allowances": { allowed: [] },
   "/api/workspace/editor-tabs": { tabs: [], active: null },
-  "/api/actions/data_list_sources": {
+  "/api/actions/data_schema": {
     status: "ok",
-    action: "data_list_sources",
+    action: "data_schema",
     output: {
       sources: [
         {
           name: "transactions",
           kind: "parquet",
-          mode: "link",
-          path: "data/transactions.parquet",
-          sheet: null,
-          read_only: null,
           status: "ok",
           error: null,
-          skipped_rows: null,
-          tables: [{ name: "transactions", type: "view", row_count: 50000 }],
+          tables: [
+            {
+              name: "transactions",
+              type: "view",
+              row_count: 50000,
+              columns: [{ name: "amount", type: "DECIMAL(12,2)" }],
+            },
+          ],
         },
       ],
       other_tables: [],
-    },
-  },
-  "/api/actions/data_describe_table": {
-    status: "ok",
-    action: "data_describe_table",
-    output: {
-      table: "transactions",
-      type: "view",
-      columns: [{ name: "amount", type: "DECIMAL(12,2)", nullable: true }],
-      row_count: 50000,
-      sample: { columns: [], rows: [], offset: 0, truncated: false, note: null },
+      truncated: false,
+      note: null,
     },
   },
 };
@@ -61,4 +55,54 @@ test("opens on the Data view with sources, an editor tab and the tool rail", asy
   expect(screen.getByRole("navigation", { name: "Tools" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Data" }).getAttribute("aria-current")).toBe("page");
   expect(screen.getByRole("button", { name: /Run/ })).toBeTruthy();
+});
+
+test("a new request bumps the count and shows a toast that leads to Approvals", async () => {
+  window.history.pushState(null, "", "/data");
+  render(<App />);
+  await screen.findByRole("treeitem", { name: /transactions/ });
+  answers["/api/approvals"] = [
+    {
+      id: "ap_000000000001",
+      action: "data_create_table",
+      action_class: "write",
+      args: { name: "big", sql: "SELECT 1" },
+      summary: "Create table big from: SELECT 1",
+      actor: "mcp:claude-code",
+      created_at: "2026-12-02T10:00:00Z",
+      status: "pending",
+      decided_by: null,
+      decided_at: null,
+      result: null,
+      error: null,
+      args_held_in_memory: false,
+    },
+  ];
+  expect(
+    await screen.findByText(
+      "mcp:claude-code asks to: Create table big from: SELECT 1",
+      {},
+      { timeout: 5000 },
+    ),
+  ).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Approvals, 1 waiting" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Review" }));
+  expect(await screen.findByRole("heading", { name: "Approvals" })).toBeTruthy();
+  expect(window.location.pathname).toBe("/approvals");
+  answers["/api/approvals"] = [];
+});
+
+test("the rail opens the audit log", async () => {
+  window.history.pushState(null, "", "/data");
+  answers["/api/audit/entries?offset=0&limit=50"] = {
+    total: 0,
+    offset: 0,
+    entries: [],
+    tools: [],
+    actors: [],
+  };
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Audit log" }));
+  expect(await screen.findByText(/Nothing logged yet/)).toBeTruthy();
+  expect(window.location.pathname).toBe("/audit");
 });
