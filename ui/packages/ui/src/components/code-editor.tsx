@@ -36,6 +36,7 @@ import {
 import { tags as t } from "@lezer/highlight";
 import { useEffect, useRef } from "react";
 import { cn } from "../lib/cn";
+import { columnCompletion } from "../lib/sql-completion";
 
 export type { SQLNamespace };
 export { EditorView };
@@ -174,6 +175,8 @@ export function CodeEditor({
   const bindings = useRef(new Compartment());
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const schemaRef = useRef(schema);
+  schemaRef.current = schema;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the view is created once; later props go through compartments
   useEffect(() => {
@@ -200,6 +203,7 @@ export function CodeEditor({
         indentWithTab,
       ]),
       language.current.of(sql({ dialect: DuckDB, schema, upperCaseKeywords: true })),
+      DuckDB.language.data.of({ autocomplete: columnCompletion(() => schemaRef.current) }),
       marks,
       theme,
       EditorView.contentAttributes.of({ "aria-label": label }),

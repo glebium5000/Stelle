@@ -34,3 +34,7 @@ desktop.ini
 # Local env files
 .env
 .env.*
+
+# Playwright
+test-results/
+playwright-report/

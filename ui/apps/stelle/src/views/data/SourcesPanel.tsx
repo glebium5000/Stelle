@@ -81,7 +81,8 @@ export function SourcesPanel({
 }) {
   const queryClient = useQueryClient();
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const [, rerender] = useState(0);
+  // Bumped when a table's columns arrive, so the tree reads the cache again.
+  const [columnsLoaded, rerender] = useState(0);
 
   const onExpandedChange = useCallback(
     (id: string, open: boolean) => {
@@ -106,7 +107,8 @@ export function SourcesPanel({
     [queryClient],
   );
 
-  // `expanded` changes when columns arrive, and the cache read has to run again then.
+  // `expanded` and `columnsLoaded` change when columns can appear, and the cache read
+  // has to run again then.
   // biome-ignore lint/correctness/useExhaustiveDependencies: see above
   const nodes = useMemo<TreeNode[]>(() => {
     if (!data) return [];
@@ -135,7 +137,7 @@ export function SourcesPanel({
     });
     for (const t of data.other_tables) list.push(tableNode(t, described(t.name)));
     return list;
-  }, [data, queryClient, expanded]);
+  }, [data, queryClient, expanded, columnsLoaded]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">

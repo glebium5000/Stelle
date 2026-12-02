@@ -64,6 +64,7 @@ export function ResultsPane({
       <div
         className="flex h-8 shrink-0 items-center gap-2 border-line border-b bg-raised px-2 text-sm"
         aria-live="polite"
+        data-testid="result-status"
       >
         {result.status === "idle" ? (
           <span className="text-muted">Run a query to see rows here.</span>

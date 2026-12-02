@@ -3,6 +3,10 @@ name: E2E
 # Manual and release-tag runs only. Never on ordinary pushes.
 on:
   workflow_dispatch:
+    inputs:
+      rows:
+        description: Rows in the transactions fixture for the Playwright tests
+        default: "50000"
   push:
     tags: ["v*"]
 
@@ -53,3 +57,34 @@ jobs:
       - name: Run database tests
         # -rs lists skipped tests, so a silent skip shows up in the log.
         run: uv run pytest -m db -rs -p no:cacheprovider
+
+  ui:
+    name: Playwright
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      STELLE_E2E_ROWS: ${{ inputs.rows || '50000' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: ui/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - name: Install Python dependencies
+        run: uv sync --all-extras --locked
+      - name: Install UI dependencies
+        run: pnpm -C ui install --frozen-lockfile
+      - name: Build the UI
+        run: pnpm -C ui build
+      - name: Install Chromium
+        run: pnpm -C ui/apps/stelle exec playwright install --with-deps chromium
+      - name: Run Playwright
+        run: pnpm -C ui e2e

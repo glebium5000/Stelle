@@ -8,6 +8,8 @@ export function Toaster({ theme }: { theme: "light" | "dark" }) {
     <Sonner
       theme={theme}
       position="bottom-right"
+      // Alt+T opens a new editor tab, so toasts take Alt+N.
+      hotkey={["altKey", "KeyN"]}
       gap={6}
       toastOptions={{
         unstyled: true,
