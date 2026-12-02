@@ -105,13 +105,14 @@
 }
 
 @theme {
-  /* System faces: native on every OS, no download, and all of them have tabular figures. */
+  /* IBM Plex, bundled so every OS draws the same letters. Its digits are all one
+     width, so numbers line up without a feature switch. System faces are the fallback. */
   --font-sans:
-    system-ui, -apple-system, "Segoe UI", "Noto Sans", Ubuntu, Cantarell, "Helvetica Neue", Arial,
-    sans-serif;
+    "IBM Plex Sans Variable", system-ui, -apple-system, "Segoe UI", "Noto Sans", Ubuntu, Cantarell,
+    "Helvetica Neue", Arial, sans-serif;
   --font-mono:
-    ui-monospace, "SF Mono", "Cascadia Mono", "Cascadia Code", Menlo, Consolas, "DejaVu Sans Mono",
-    "Liberation Mono", monospace;
+    "IBM Plex Mono", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "DejaVu Sans Mono",
+    monospace;
 
   /* Dense scale on a 13px body. Each step about 1.15x. */
   --text-2xs: 0.6875rem;
