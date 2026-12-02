@@ -14,6 +14,43 @@ An MCP client such as Claude Code reaches Stelle through `stelle mcp`. The bridg
 
 So an agent whose only tools are Stelle's can ask for a change, but only you can let it happen.
 
+## Notebooks
+
+An MCP client reads notebooks freely and changes them only through approvals.
+
+- `data_propose_cell` adds or changes a SQL cell, a chart or prose. It is a write action. The approval shows the change to the file as a diff, worked out against the file as it is when you look.
+- `data_run_notebook_cell` runs one SQL cell and the SQL cells that read it. It is a write action because it remakes the cell's view in the workspace database and refreshes cached outputs. The SQL itself can only read: a cell holds one statement, checked by the same parser guard as `data_query` and by DuckDB's own parser, and it runs in the read-only instance. The step that defines the view uses a read-write connection with file access switched off.
+- `data_propose_python_cell` and `data_run_python_cell` are destructive actions, so they ask every time, whatever you've allowed for the session. A waiting run shows the code as it stands in the notebook, and approving runs the cell as it stands at that moment.
+
+Python has its own actions because of the write allowance. If changing a Python cell were a write, a client could change one without asking while the allowance is on, and the code would run the next time you pressed Run all.
+
+An MCP client can't edit the open copy of a notebook, save it, or create, rename or delete notebooks. Those routes take the UI and CLI tokens only. It also can't run cells while the UI holds unsaved edits, because what would run isn't what's in the file it read.
+
+### What a Python cell can reach
+
+A Python cell runs in a separate process, one per notebook, as your user. It is not a sandbox. The code can do what you can do:
+
+- read and write any file you can, including the workspace, `.stelle/` and its token files;
+- use the network;
+- start other programs;
+- read your keychain, as any program you run can.
+
+What Stelle keeps from it:
+
+- The process doesn't get the workspace database. `stelle.sql` goes through the server, which runs one read-only statement the same way `data_query` does, both guards included.
+- `STELLE_SECRET_*` variables and `STELLE_SECRETS_PASSPHRASE` are taken out of its environment. Secrets the server has resolved stay in the server's memory.
+- It gets no token. It talks to the server over a pipe that only answers `stelle.sql` and `stelle.cell`.
+
+So treat a Python cell like a script and read it before you run it. The two Python actions always ask for that reason, and their approvals show the code.
+
+### What a notebook can make the browser do
+
+Opening a notebook someone else wrote shouldn't run anything or call anywhere.
+
+- Prose is rendered by micromark, which escapes raw HTML and drops `javascript:` and `data:` links. Images are replaced by their alt text, so no image is fetched. Links open in a new tab with `noopener noreferrer`.
+- Chart specs run through Vega's expression interpreter, not `eval`, with a loader that refuses every address. A spec can't load data or images from a URL or link out, and vega-embed's menu, which can post a spec to the online editor, is off.
+- Outputs are never in the file, so a notebook can't carry a result that looks like it came from your data.
+
 ## They don't stop an agent that can run shell commands as you
 
 Approvals aren't a sandbox. An agent that can also run shell commands as your user, such as Claude Code with its Bash tool, can do anything you can. For example, it can:
@@ -57,6 +94,9 @@ The UI token is swapped for the cookie on the first request and dropped from the
 | `GET`, `POST` and `DELETE /api/allowances` | Yes | Yes | 403 |
 | `GET /api/audit`, `GET /api/audit/entries`, `GET /api/audit/verify` | Yes | Yes | 403 |
 | `GET /api/data/results/{id}/pages` | Yes | Yes | 403 |
+| `POST /api/data/notebooks`, `DELETE /api/data/notebooks/{name}`, `POST /api/data/notebooks/{name}/rename` | Yes | Yes | 403 |
+| `POST /api/data/notebooks/{name}/edit`, `/save`, `/resolve`, `/cancel` and `/close` | Yes | Yes | 403 |
+| `GET /api/data/notebooks/{name}/outputs/{key}/pages`, `POST /api/data/notebooks/proposal-diff` | Yes | Yes | 403 |
 | `GET /api/workspace/files`, `GET` and `PUT /api/workspace/editor-tabs` | Yes | 403 | 403 |
 | `GET /api/secrets`, `PUT /api/secrets/{name}` | Yes | 403 | 403 |
 | `POST /api/session/ui-link`, `POST /api/server/stop` | 403 | Yes | 403 |
@@ -77,7 +117,7 @@ Other user accounts on the same machine can connect to 127.0.0.1, but without a 
 
 Secrets are stored in the OS keychain, environment variables or an encrypted file, and referred to as `secret:<name>`. The core resolves a reference only when an action uses it. Before anything leaves the core, the redactor replaces each resolved value with its reference, and values under keys such as `password`, `token` or `api_key` with `[redacted]`. That covers:
 
-- results returned to the UI, the CLI and MCP clients;
+- results returned to the UI, the CLI and MCP clients, including notebook cells and diffs sent by the notebook routes;
 - error messages;
 - the audit log and approval files;
 - the server's log.

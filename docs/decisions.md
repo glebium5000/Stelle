@@ -2,6 +2,88 @@
 
 Newest first. Each entry names the task it came from.
 
+## STL-07, 2 Dec 2026
+
+### Dependencies and checks
+
+- Python, in the `data` extra: pandas 3.1 (BSD-3-Clause), for the frames Python cells get. It brings numpy 2.5 (BSD-3-Clause, with bundled parts under 0BSD, MIT, Zlib and CC0-1.0), python-dateutil 4.0 (BSD-3-Clause) and tzdata (Apache-2.0). Dev only: Hypothesis 6.170 (MPL-2.0), with sortedcontainers (Apache-2.0). Licences checked on each project's PyPI page.
+- npm, in `ui/packages/ui`: vega 6.4, vega-lite 6.5, vega-embed 7.4 and vega-interpreter 2.3 (all BSD-3-Clause), micromark 4.0 and micromark-extension-gfm 3.0 (MIT), @codemirror/lang-python 6.2 and @codemirror/lang-json 6.0 (MIT). Licences checked on the npm registry and against the licence file in each package. They add 116 packages underneath, mostly d3 modules (ISC) and vega's own (BSD-3-Clause). The licence check passes with no exceptions.
+- Polars isn't a dependency. Cells can ask for a Polars frame if it's installed. That path wasn't run here.
+- Nothing renders charts on the server. PNG and SVG export comes from the chart drawn in the browser, so vl-convert wasn't needed.
+- Context7 wasn't available in this session. APIs were checked against the installed packages and their type declarations, and by running them: DuckDB 2.0.1 (schemas, search path, view comments, `extract_statements`, attaching), sqlglot 30.36 scopes, vega-embed 7 options, micromark 4, CodeMirror 6.
+- The built app is one 1.47 MB script (448 KB gzipped), up from 1.26 MB. Vega is a second file of 846 KB (291 KB gzipped), loaded the first time a chart is drawn.
+- `uv run poe check` passes in two minutes here: 1,043 Python tests (2 skipped, 3 slow ones left out), 160 Vitest tests and the licence check over 387 packages. The new Python tests add about 35 seconds.
+
+### File format
+
+- Cells are fenced blocks whose language is `sql`, `python` or `vega-lite`, any case. Everything else is prose, including fenced blocks in other languages. Fences are found the CommonMark way at the top level only. A fence in a block quote, or in a list item indented four spaces or more, stays prose.
+- The parser keeps each segment's exact text and joins them to write, so the round trip doesn't depend on understanding the Markdown. Bytes that aren't UTF-8 survive a save. In the UI they show as the replacement character, and editing that cell writes it.
+- Cell ids are up to 63 letters, digits and underscores, compared without case. New cells get `cell_1`, `cell_2` and so on, charts included.
+- Prose is whatever sits between two cells. Text added next to prose joins it, so there are never two prose cells in a row.
+- A cell added through Stelle gets one blank line on each side. Adding one to a file with no final newline gives its last line one.
+- If new code has a line that would close the fence, the fence gets longer. An unclosed fence at the end of a file is closed when its cell is edited.
+- Hypothesis runs 300 examples for the round-trip properties and 200 for the edit ones, with no deadline. The file takes about 7 seconds.
+
+### SQL cells
+
+- Views live in the workspace database, one schema per notebook, as the brief says. DuckDB 2.0.1 can't attach an in-memory database to a read-only instance, and a writable file attached there would have given the read-only instance something to write to. Temporary views per connection would have worked without any write, but they aren't a schema and `data_query` couldn't see them.
+- So defining a view is a write: it takes the write lock, waits for running queries, and reopens the read-only instance afterwards. One open and close took about 40 ms here. Views that are already right are left alone, so running an unchanged cell writes nothing.
+- A cell's text reaches the read-write instance only as the body of `CREATE VIEW`. Three things keep that safe: the sqlglot guard, DuckDB's own parser having to see exactly one `SELECT` (it found the second statement in `select 1; drop table t`), and a connection with file access off. `Database.write` gained `external_access=False` for it. Gleb to confirm he is happy with cell text reaching the read-write instance at all.
+- Because the views are real, `data_query` can read `nb_demo.monthly_revenue`. The schema browser doesn't list them.
+- Schema names: `nb_` plus the notebook's name when it's lower-case letters, digits and underscores, otherwise a slug with eight hex digits of a hash.
+- Dependants rerun when you run the changed cell, not as you type. Typing marks them stale at once. Running on every keystroke would start queries on half-written SQL. Gleb to confirm this reading of "when a SQL cell changes".
+- A run covers the cell and the SQL cells downstream of it, not the cells it reads. Those only need their views. A cell that fails leaves its readers stale.
+- A plain table name that is neither a cell nor in DuckDB's catalog is an error on the cell before it runs. Qualified names and file paths are left to DuckDB.
+- Each cell holds one read-only statement. `CREATE TABLE` in a cell is refused, with a pointer to `data_create_table`.
+- Cell runs aren't in the query history. They'd swamp it on every Run all.
+- `results.py`, `guard.py`, `database.py` and `engine.py` changed so cells could share the Arrow writer, the guard's wording and the locked write. All are inside `src/stelle/data/`.
+
+### Outputs and states
+
+- An output's key is a hash of the cell's language, id and source and of the keys of what it reads. Reverting an edit finds the old output again. A run id on each output is how a rerun of unchanged SQL makes its readers stale.
+- A stale cell keeps showing its last output, dimmed. Without that, typing in one cell blanked every result below it.
+- 200 outputs are kept per notebook. That isn't a setting yet.
+
+### Python cells
+
+- One process per notebook, started as a script with `-P`, talking JSON lines over its stdin and stdout. It starts in about 50 ms. The first cell that imports pandas takes about half a second more.
+- pandas by default, since `stelle.sql` has to return something and pandas is what most notebooks use. Decimals come back as floats, as DuckDB's `.df()` gives them, so a sum of a `DECIMAL` column isn't a column of Python objects.
+- The kernel never opens the database. `stelle.sql` and `stelle.cell` go through the server's read-only path, and rows travel as Arrow files in the notebook's cache folder.
+- SQL cells can't read Python cells. Making a DataFrame a table would mean writing it into the workspace database on every run. Charts and other Python cells can read them.
+- Reads are found by reading the code for `stelle.cell("...")` and `stelle.sql("...")` with literal arguments, and topped up with what the cell asked for when it ran.
+- Cancel is a real `SIGINT` on Linux and macOS and `_thread.interrupt_main()` on Windows. A cell that ignores it for three seconds has its kernel killed. Measured here: a `time.sleep(60)` cell stopped in well under a second.
+- An interrupt names the run it is for. One that arrives before the cell's code has started stops it as it starts, and one that arrives after the cell finished can't stop the next cell.
+- The kernel stops when you leave the notebook's screen, and when the server stops. There's no idle timeout: a notebook left open keeps its process.
+- `STELLE_SECRET_*` and `STELLE_SECRETS_PASSPHRASE` are taken out of the kernel's environment. It is still not a sandbox. `docs/architecture/security.md` says what it can reach.
+
+### MCP and approvals
+
+- Six actions: `data_list_notebooks`, `data_read_notebook`, `data_propose_cell`, `data_run_notebook_cell`, and two the brief's table doesn't name, `data_propose_python_cell` and `data_run_python_cell`, both destructive.
+- Running Python needed its own action because an action has one class and the dispatcher was off limits. `data_run_notebook_cell` refuses Python cells for MCP clients.
+- Proposing Python is its own destructive action too, which goes past the brief. With one write-class action, a client could change a Python cell without asking while the write allowance was on, and the code would run on your next Run all. Gleb to confirm, or to fold it back into `data_propose_cell`.
+- Proposals write the file, not the open copy. If the notebook is open with unsaved edits, you're asked which to keep. An MCP client can't run cells while there are unsaved edits.
+- A proposal can create a notebook and can add prose (`language: "markdown"`). It can't delete a cell.
+- The approval's diff isn't stored with the approval, since `core/approvals.py` was off limits. The approvals screen asks a route for it, so a waiting proposal shows the diff against the file as it is now. Once approved, the diff that was applied is in the result. `stelle approvals` in the terminal shows the arguments, as before.
+- The UI's own plumbing is routes, not actions: the open copy, save, resolve, cancel, close, create, rename, delete and output pages. As actions they would all have become MCP tools, and editing the open copy would have been a way round the Python rule. They take the UI and CLI tokens. Their results go through the redactor. Gleb to decide whether save, create, rename and delete should be actions, so they can be audited when `log_ui_and_cli` is on.
+- `core/errors.py` gained ten codes: `notebook_not_found`, `notebook_exists`, `invalid_notebook_name`, `notebook_changed`, `notebook_unsaved`, `cell_not_found`, `cell_not_runnable`, `invalid_cell`, `python_error` and `kernel_failed`. The file wasn't on the brief's list or ruled out.
+
+### UI
+
+- The server holds the open copy, so parsing and editing the format exist once, in Python. The page sends typing after 400 ms and before any run or save. Unsaved edits are in the server's memory, so they're lost if the server stops.
+- Notebooks is a second button in the rail, with its own list. The open notebook is in the address, `/notebooks/demo`.
+- A cell's editor keeps what you typed until focus leaves it, even after the server has it, so the server's tidied copy can't move the cursor.
+- Charts draw the first 5,000 rows of their cell and say so when there are more. The form's aggregation runs in the browser on those rows.
+- The chart palette was checked with a colour-blindness and contrast script, light and dark separately. `docs/design.md` lists it.
+- Markdown images show as their alt text, so opening a notebook fetches nothing.
+- Shortcuts: Ctrl+Enter (⌘↵) runs the cell, Ctrl+Shift+Enter (⌘⇧↵) runs all, Ctrl+S (⌘S) saves, Ctrl+. (⌘.) cancels.
+- The CodeMirror wrapper takes a language, can grow with its text and can follow its `value`. The Data view's editor is unchanged.
+
+### Demo and tests
+
+- `examples/demo` is a workspace with one notebook. Its data isn't committed: the README gives the one command that builds it. It uses the default keyring backend, so on a machine without a keychain, switch `stelle.toml` to `env` as the E2E server does.
+- Playwright: 27 tests pass locally with 50,000 rows, 14 existing and 13 new, in about a minute. `e2e.yml` needed no new steps, since the job already runs every spec. Its comment now mentions notebooks. Screenshots are in `docs/screenshots/stl-07/`, taken by the spec when `STELLE_SCREENSHOT_DIR` is set.
+- Not checked: Windows and macOS, Firefox and Safari, a run of the E2E workflow on GitHub, and a real Claude Code session against the MCP bridge. The MCP flow was tested with the MCP token over HTTP, in pytest and in Playwright.
+
 ## STL-08 review, 2 Dec 2026
 
 - Bernoulli sampling with an approximate sample size is fine, and so is rebuilding cached profiles once.

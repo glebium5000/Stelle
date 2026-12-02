@@ -25,6 +25,8 @@ Importing `stelle.data` registers the actions. Each workspace gets one `DataEngi
 
 `core/jobs.py` holds the job runner. Nothing in it is specific to data, so other tools can use it.
 
+`notebooks/` is a package of its own, with six more actions. See [notebooks.md](notebooks.md).
+
 ## Actions
 
 | Action | Class | Does |
@@ -87,6 +89,8 @@ Errors from guard 2 come back as `query_not_read_only` too.
 `Database` holds a readers-writer lock. Each query takes a read slot and its own cursor on the shared read-only instance. A write takes the lock exclusively and waits up to 30 seconds for running queries; after that it fails with `database_busy` and suggests cancelling. Writers waiting for the lock go first, so a stream of queries can't hold one off.
 
 `data_import_file`, `data_create_table`, `data_attach_database` and `data_remove_source` run in the read-write instance. Imports run in one transaction, so an Excel file with a bad sheet leaves nothing behind.
+
+Notebook cells define their views in the read-write instance too, through `Database.write(external_access=False)`. That connection gets the same `allowed_paths`, `enable_external_access = false` and `lock_configuration = true` as the read-only instance, so it can change the database but can't touch files.
 
 ## Jobs
 

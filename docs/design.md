@@ -83,7 +83,7 @@ Motion is limited to things you caused: a menu opening, a chevron turning. With 
 └────┴───────────────┴──────────────────────────────────────────────┘
 ```
 
-A 48px rail on the left holds the tools (only Data so far), then Approvals with its count, the audit log and the theme switch. Everything is left-aligned. The panels resize and the UI works from 1280px wide up.
+A 48px rail on the left holds Data and Notebooks, then Approvals with its count, the audit log and the theme switch. Everything is left-aligned. The panels resize and the UI works from 1280px wide up.
 
 ## Profile and explain
 
@@ -93,9 +93,56 @@ Each column in a profile is a block: name and type, a 20-bar histogram, then nul
 
 Explain lists the statement in reading order: CTEs, tables, joins, filters, grouping, order and limit, outputs. Parts of a CTE or a subquery are indented under it. Pointing at a part lights up its text in the editor in the selection blue with an underline; clicking selects it. Warnings get an amber wavy underline in the editor, parse errors a red one. Once the SQL changes, the panel says so and stops highlighting until you explain again.
 
+## Notebooks
+
+Notebooks has its own button in the rail, under Data. The screen has the list of notebooks on the left and the open one on the right.
+
+```
+┌────┬────────────┬─────────────────────────────────────────────────┐
+│Data│ Notebooks +│ demo  ● Unsaved changes        Save   Run all ⌘⇧↵│
+│Note│ demo       │ # Card payments            prose, as Markdown    │
+│    │ scratch  ● ├─────────────────────────────────────────────────┤
+│    │            │▌SQL  card_payments  ● Fresh  read by …     Run ⋯ │
+│    │            │▌select txn_id, ts, amount from transactions      │
+│    │            │▌39,748 rows in 0.03 s                            │
+│    │            │▌┌─┬────────┬───────┐  the same banded grid       │
+│ ✓  │            │▌└─┴────────┴───────┘                             │
+└────┴────────────┴─────────────────────────────────────────────────┘
+```
+
+A notebook reads top to bottom like a printout with notes in the margin. Prose sits straight on the canvas, set as text, with no frame. Each code cell is a flat white band across the page with a 2px rule down its left edge in the colour of its state: green for fresh, amber for stale, blue for running, red for an error. The same word and a dot sit in the cell's header, so the state never rests on colour alone.
+
+The header of a cell holds, left to right: what it is (SQL, Python, Chart), its id in a small field you can type in, its state, the cells it reads and the cells that read it as small buttons that jump there, then Run and a menu. Under the editor comes what the cell produced: an error in red with its code, printed text in mono, and a table in the results grid, ten rows tall, with the row count and time above it. A stale cell keeps its last output, dimmed, with a line saying it is from before the last change.
+
+Editors in cells grow with their text and the page scrolls, so a notebook has one scrollbar. Clicking prose turns it into its Markdown. Leaving it, Escape or Ctrl+Enter shows it rendered again.
+
+Add buttons for SQL, Python and Text sit between cells and show when you point there. The last one always shows.
+
+## Charts
+
+A chart cell has the form on one row (chart, x, y, colour, aggregation, title), the chart under it, and the spec behind a Spec button for editing by hand.
+
+Charts take their colours from the tokens, so they follow the theme:
+
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `chart-1` | `#1f56b3` | `#6f9bf0` | The first series, and any chart with one |
+| `chart-2` | `#e0661f` | `#e76624` | Second series |
+| `chart-3` | `#00997b` | `#00a888` | Third |
+| `chart-4` | `#b98300` | `#d28e05` | Fourth |
+| `chart-5` | `#d2488a` | `#e24d8b` | Fifth |
+| `chart-6` | `#6a4ce2` | `#9887ef` | Sixth |
+| `chart-low`, `chart-high` | `#dfe9fa`, `#173f85` | `#26334d`, `#a9c4f7` | The two ends of a heatmap |
+
+The first series is the pen blue. The six are used in this order and never cycled, and each pair of neighbours stays apart for the common kinds of colour blindness and has at least 3:1 contrast with the surface. Dark mode has its own steps of the same hues, since the light ones are too dim on a dark surface. A heatmap runs one hue from light to dark.
+
+Axis text is the muted grey at 11px, grid lines are the panel line colour, and the chart sits on the surface colour with no frame. Bars have a sliver of surface between them. An exported PNG or SVG has the surface as its background, so it looks the same outside Stelle.
+
 ## Approvals and audit
 
 Approvals lists pending requests first, newest at the top, on white so they stand out from decided ones on the canvas grey. Each shows the action class, the tool, who asked and when, the summary, and the arguments as stored. Approve is the blue button; Reject is plain. Session allowances sit above the list as two switches, Write and Network.
+
+A proposed notebook cell shows as a diff of the file, added lines on pale green and removed lines on pale red, with the arguments folded away under it. A request to run a Python cell shows the code it would run and a line in amber saying it runs as you.
 
 The audit log is a table banded like the results grid, newest first, with the chosen entry's arguments, approval, result, file hashes and chain hashes in a panel on the right. Verify chain sits at the top right and answers in one line.
 

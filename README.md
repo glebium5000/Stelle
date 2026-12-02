@@ -8,7 +8,7 @@ Three tools share one core:
 - **API client**: send and test API requests, with collections stored as plain files.
 - **PDF toolkit**: view, edit and sign PDFs, and check documents for signs of tampering.
 
-Status: early development. The data workbench has its first screen in the browser: sources, a SQL editor, a results grid and query history. The API client and PDF toolkit don't exist yet.
+Status: early development. The data workbench runs in the browser: sources, a SQL editor, a results grid, profiles, query history, and notebooks with SQL cells, Python cells and charts. The API client and PDF toolkit don't exist yet.
 
 MIT licence.
 
@@ -37,6 +37,34 @@ stelle serve --workspace my-work
 
 To try it, copy a CSV, Excel, Parquet or JSON file into the workspace folder, click Add source and pick the file. Write SQL in the editor and press Ctrl+Enter (⌘Enter on a Mac) to run the statement under the cursor. Ctrl+K lists every command and its shortcut.
 
+## Notebooks
+
+A notebook is a Markdown file in the workspace's `notebooks/` folder. Prose is ordinary Markdown, and cells are fenced code blocks:
+
+````
+```sql {#monthly_revenue}
+select date_trunc('month', ts) as month, sum(amount) as revenue
+from transactions group by 1 order by 1
+```
+
+```python {#growth}
+df = stelle.cell("monthly_revenue")
+df.assign(change=df["revenue"].pct_change())
+```
+
+```vega-lite {#revenue_chart data=monthly_revenue}
+{"mark": "bar", "encoding": {"x": {"field": "month", "type": "temporal"}, "y": {"field": "revenue", "type": "quantitative"}}}
+```
+````
+
+Open Notebooks in the left rail to make one or open one. A SQL cell with an id can be read by other cells as a table, and when you run it the SQL cells that read it run again. Python cells run when you run them, in one Python process per notebook, and read other cells with `stelle.cell("id")`. Charts are Vega-Lite specs, built with a small form or written by hand, and export as PNG or SVG.
+
+Results are never written into the file, so it stays readable on GitHub and small in a diff. Saving a notebook you didn't edit leaves it byte for byte the same.
+
+Python cells run as you, with your files and your network. Read a cell you didn't write before you run it.
+
+`examples/demo` is a workspace with a notebook to try. Its README says how to build the data.
+
 If you closed the browser tab, or the server was started in the background by `stelle mcp`, open the UI again with:
 
 ```sh
@@ -63,9 +91,9 @@ Claude Code then has these tools:
 | `stelle_note` | Adds a line to `.stelle/notes.txt`. A demo of the approval flow | Needed |
 | `approval_status` | Returns a waiting call's status and, once it has run, its result | None |
 
-With the `data` extra installed it also has the data workbench's twelve `data_*` tools. [docs/architecture/data-engine.md](docs/architecture/data-engine.md) lists them with their approval class.
+With the `data` extra installed it also has the data workbench's `data_*` tools: sixteen for sources and queries, listed in [docs/architecture/data-engine.md](docs/architecture/data-engine.md), and six for notebooks, listed in [docs/architecture/notebooks.md](docs/architecture/notebooks.md). Claude can read notebooks and propose cells. You see each proposal as a diff before it's written, and anything that adds or runs Python asks every time.
 
-A call that needs approval doesn't run. Claude gets back `pending` and an approval id. Approve it in your own terminal:
+A call that needs approval doesn't run. Claude gets back `pending` and an approval id. Approve it on the Approvals screen in the browser, or in your own terminal:
 
 ```sh
 stelle approvals list --workspace /path/to/my-work
