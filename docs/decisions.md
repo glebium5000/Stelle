@@ -2,6 +2,17 @@
 
 Newest first. Each entry names the task it came from.
 
+## STL-07 review, 2 Dec 2026
+
+- Keep `data_propose_python_cell` as its own destructive-class action. A write allowance must never let a client plant Python that runs on the next Run all.
+- Notebook plumbing stays as routes for now. In STL-09, save, create, rename and delete write audit entries when `log_ui_and_cli` is on, without becoming MCP tools.
+- Cell SQL reaching the read-write connection inside `CREATE VIEW`, behind the sqlglot guard and with external access off, is accepted.
+- Dependants rerun when the changed cell runs; typing only marks them stale. Accepted.
+- SQL cells can't read Python cells. Accepted for stage 1.
+- The ten new error codes are fine.
+- Unsaved notebook edits should survive a server restart: STL-09 saves drafts under `.stelle/`.
+- pandas by default with decimals as floats is fine. Polars stays optional and untested.
+
 ## STL-07, 2 Dec 2026
 
 ### Dependencies and checks
