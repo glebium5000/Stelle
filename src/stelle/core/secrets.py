@@ -214,15 +214,19 @@ class FileStore(SecretStore):
         self._path = path
         self._lock = FileLock(str(path) + ".lock")
         if path.exists():
-            header = self._read_file()
-            self._salt = base64.b64decode(header.kdf.salt)
-            self._n = header.kdf.n
-            self._fernet = _fernet(passphrase, self._salt, self._n)
+            # The scrypt parameters come from the file, so changing the defaults
+            # later still opens files written with the old ones.
+            self._kdf = self._read_file().kdf
+            self._fernet = _fernet(passphrase, self._kdf)
             self._load()  # fails here on a wrong passphrase
         else:
-            self._salt = os.urandom(16)
-            self._n = self.SCRYPT_N
-            self._fernet = _fernet(passphrase, self._salt, self._n)
+            self._kdf = _Kdf(
+                n=self.SCRYPT_N,
+                r=self.SCRYPT_R,
+                p=self.SCRYPT_P,
+                salt=base64.b64encode(os.urandom(16)).decode("ascii"),
+            )
+            self._fernet = _fernet(passphrase, self._kdf)
 
     def get(self, name: str) -> str:
         check_name(name)
@@ -277,10 +281,7 @@ class FileStore(SecretStore):
 
     def _save(self, data: Mapping[str, str]) -> None:
         token = self._fernet.encrypt(json.dumps(dict(data)).encode("utf-8"))
-        payload = _SecretsFile(
-            kdf=_Kdf(n=self._n, salt=base64.b64encode(self._salt).decode("ascii")),
-            data=token.decode("ascii"),
-        )
+        payload = _SecretsFile(kdf=self._kdf, data=token.decode("ascii"))
         self._path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self._path.with_name(self._path.name + ".tmp")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -305,8 +306,9 @@ class _SecretsFile(BaseModel):
     """Fernet token holding the JSON object of names to values."""
 
 
-def _fernet(passphrase: str, salt: bytes, n: int) -> Fernet:
-    kdf = Scrypt(salt=salt, length=32, n=n, r=FileStore.SCRYPT_R, p=FileStore.SCRYPT_P)
+def _fernet(passphrase: str, params: _Kdf) -> Fernet:
+    salt = base64.b64decode(params.salt)
+    kdf = Scrypt(salt=salt, length=32, n=params.n, r=params.r, p=params.p)
     key = kdf.derive(passphrase.encode("utf-8"))
     return Fernet(base64.urlsafe_b64encode(key))
 

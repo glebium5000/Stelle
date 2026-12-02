@@ -1,3 +1,4 @@
+import json
 import os
 import stat
 from pathlib import Path
@@ -126,6 +127,29 @@ def test_file_is_private(tmp_path: Path) -> None:
     path = tmp_path / "secrets.enc"
     FileStore(path, "p").set("a", "b")
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_file_reads_scrypt_parameters_from_header(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "secrets.enc"
+    # Written with other parameters than today's defaults.
+    monkeypatch.setattr(FileStore, "SCRYPT_N", 2**14)
+    monkeypatch.setattr(FileStore, "SCRYPT_R", 4)
+    monkeypatch.setattr(FileStore, "SCRYPT_P", 2)
+    FileStore(path, "pass").set("db", SECRET_VALUE)
+    kdf = json.loads(path.read_text(encoding="utf-8"))["kdf"]
+    assert (kdf["n"], kdf["r"], kdf["p"]) == (2**14, 4, 2)
+
+    # The defaults change. The old file still opens, and keeps its parameters.
+    monkeypatch.setattr(FileStore, "SCRYPT_N", 2**15)
+    monkeypatch.setattr(FileStore, "SCRYPT_R", 8)
+    monkeypatch.setattr(FileStore, "SCRYPT_P", 1)
+    store = FileStore(path, "pass")
+    assert store.get("db") == SECRET_VALUE
+    store.set("other", "x")
+    kdf = json.loads(path.read_text(encoding="utf-8"))["kdf"]
+    assert (kdf["n"], kdf["r"], kdf["p"]) == (2**14, 4, 2)
 
 
 def test_file_not_a_secrets_file(tmp_path: Path) -> None:
