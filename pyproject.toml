@@ -19,7 +19,14 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-data = []
+data = [
+    "duckdb>=2.0.1",
+    "pyarrow>=26.0.1",
+    "python-calamine>=0.10.0",
+    "pyyaml>=6.0.4",
+    "sqlglot>=30.36.0",
+    "xlsxwriter>=3.3.5",
+]
 api = []
 pdf = []
 
@@ -30,9 +37,11 @@ stelle = "stelle.cli:main"
 dev = [
     "pip-licenses>=5.5.5",
     "poethepoet>=0.49.0",
+    "pyarrow-stubs>=20.0.0.20260819",
     "pyright>=1.1.414",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
+    "types-pyyaml>=6.0.12.20261122",
 ]
 
 [build-system]
