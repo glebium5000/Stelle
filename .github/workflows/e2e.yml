@@ -1,5 +1,6 @@
 name: E2E
 
+# Manual and release-tag runs only. Never on ordinary pushes.
 on:
   workflow_dispatch:
   push:
@@ -9,9 +10,46 @@ permissions:
   contents: read
 
 jobs:
-  e2e:
+  db:
+    name: Database attach tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Same images and test-only passwords as docker-compose.test.yml.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: stelle
+          POSTGRES_PASSWORD: stelle-test-Pg-9f3k
+          POSTGRES_DB: stelle
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U stelle"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: stelle-test-root-5d1v
+          MYSQL_USER: stelle
+          MYSQL_PASSWORD: stelle-test-My-2x7q
+          MYSQL_DATABASE: stelle
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -pstelle-test-root-5d1v"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
     steps:
-      - name: Placeholder
-        run: echo "No end-to-end tests yet."
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - name: Install Python dependencies
+        run: uv sync --all-extras --locked
+      - name: Run database tests
+        # -rs lists skipped tests, so a silent skip shows up in the log.
+        run: uv run pytest -m db -rs -p no:cacheprovider

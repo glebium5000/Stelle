@@ -51,9 +51,9 @@ def _everything_written(workspace: Workspace) -> str:
 
 def _rows(result: object) -> list[list[object]]:
     assert isinstance(result, Completed)
-    assert isinstance(result.output, QueryOut)
-    assert result.output.page is not None
-    return result.output.page.rows
+    out = QueryOut.model_validate(result.output)  # the dispatcher returns redacted JSON
+    assert out.page is not None
+    return out.page.rows
 
 
 def test_password_never_written_when_attach_fails(
