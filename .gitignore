@@ -20,6 +20,9 @@ coverage/
 # Stelle workspace state
 .stelle/
 
+# Built web UI, served by `stelle serve`
+src/stelle/server/static/
+
 # Editors and OS
 .vscode/
 .idea/
