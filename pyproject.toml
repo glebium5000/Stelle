@@ -21,6 +21,7 @@ dependencies = [
 [project.optional-dependencies]
 data = [
     "duckdb>=2.0.1",
+    "pandas>=3.1.2",
     "pyarrow>=26.0.1",
     "python-calamine>=0.10.0",
     "pyyaml>=6.0.4",
@@ -35,6 +36,7 @@ stelle = "stelle.cli:main"
 
 [dependency-groups]
 dev = [
+    "hypothesis>=6.170.27",
     "pip-licenses>=5.5.5",
     "poethepoet>=0.49.0",
     "pyarrow-stubs>=20.0.0.20260819",
