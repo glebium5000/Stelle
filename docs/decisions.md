@@ -2,6 +2,33 @@
 
 Newest first. Each entry names the task it came from.
 
+## STL-04, 2 Dec 2026
+
+- Dependencies in the `data` extra: duckdb 2.0.1 (MIT), sqlglot 30.36 (MIT), pyarrow 26.0 (Apache-2.0), python-calamine 0.10 (MIT), PyYAML 6.0 (MIT) and XlsxWriter 3.3 (BSD-2-Clause). Dev only: pyarrow-stubs (BSD-2-Clause) and types-PyYAML (Apache-2.0), because pyright runs strict and pyarrow and PyYAML ship no types. Licences checked on each project's PyPI page. The licence check passes.
+- Context7 wasn't available in this session. DuckDB 2.0, sqlglot 30 and python-calamine APIs were checked against the installed packages and by running them.
+- Read-only mechanism: one process, never two instances at once. DuckDB 2.0.1 refuses a second connection to the same file with different settings in one process, and a process holding the file read-write locks other processes out, so a separate read-only worker can't open it while the server writes. Queries run in a read-only instance with `enable_external_access = false`, `allowed_paths` limited to linked files, and `lock_configuration = true`. Writes wait for queries, close that instance, open the file read-write and close it again. A write that can't get in within 30 seconds fails with `database_busy`.
+- Guard 2 lets through `DETACH` of an attached database, `USE`, `SET search_path`, `SET VARIABLE`, `write_log`, temp tables and temp macros. They change no data and write no file, but `DETACH` hides an attachment from other queries until the instance reopens. Guard 1 refuses all of them, and the tests check that. Gleb to decide whether that's enough or whether the engine should reopen the instance after a query that changes its attachments.
+- Guard 1 also refuses functions that change state or run SQL from a string (`query`, `query_table`, `json_execute_serialized_sql`, `checkpoint`, `enable_*`, `disable_*`, `duckdb_secrets` and others). Reading a file that isn't a source is a read, so guard 1 allows it; guard 2 refuses it.
+- sqlglot parses `EXPLAIN` and most `SHOW` forms as a generic command. Guard 1 checks the statement after `EXPLAIN` itself, and accepts `SHOW` only with a plain name, `TABLES`, `ALL TABLES` or `DATABASES`. `PIVOT` as a statement and `PRAGMA` are refused even when they only read.
+- Result cache format: Arrow IPC files, zstd-compressed, batches of up to 65,536 rows, with a JSON sidecar holding the columns, total rows and batch offsets. Pages are read through a memory map, one batch at a time. Parquet was the other option; IPC reads a batch without a Parquet decoder and maps straight to what the HTTP API sends.
+- Result limits: 50 results and 24 hours by default, set with `[data] max_results` and `max_result_age_hours`.
+- History storage: SQLite at `.stelle/data/history.sqlite`, from the standard library. It's searchable and indexed, and safe with several writers. JSON Lines would have needed a full scan to search, and DuckDB would have needed its own file lock.
+- Extension handling: `INSTALL` runs only inside `data_attach_database`, which is a network action. Reopening a workspace only loads extensions, and autoinstall and autoload are off in the read-only instance. Once downloaded, extensions live in `~/.duckdb/extensions` and attaching works offline.
+- Excel writer: XlsxWriter, in constant-memory mode. DuckDB writes `.xlsx` only through its `excel` extension, which downloads at runtime. Exports to Excel stop at 1,048,575 rows with `export_too_large`.
+- Passwords for Postgres and MySQL go into a temporary DuckDB secret, so they never appear in an `ATTACH` string, and error messages are scrubbed of them. Plain-text passwords are refused with `plain_text_secret`, in actions and in `sources.yaml`.
+- MCP clients can't attach a database writable. The UI and CLI can, and it only affects the read-write instance; queries always see attachments read-only.
+- CSV encodings other than UTF-8 are copied to UTF-8 in `.stelle/cache/sources/` instead of using DuckDB's `encodings` extension, which downloads at runtime. Detection is BOM, then strict UTF-8, then cp1252, then Latin-1.
+- Bad CSV rows fail the import unless `skip_bad_rows` is set. Line numbers are the file's physical lines, worked out from DuckDB's byte offsets, so a quoted newline counts as a line.
+- Linking Excel keeps a Parquet copy of the sheet in the cache and rebuilds it when the file's size or modification time changes. DuckDB can't read `.xlsx` without the `excel` extension.
+- `data_create_table` refuses an existing name. Replacing a table means removing it first with `data_remove_source`, which is destructive.
+- `data_cancel_job` is `read`, as the brief says: it stops work and changes no data.
+- Action descriptions are the functions' docstrings. The registry has no description field, so STL-03 needs to read `spec.func.__doc__` for MCP tool descriptions. Gleb to confirm, or add a `description` field to the registry.
+- Core files touched beyond the brief's list: `errors.py` gains the data error codes, and `settings.py` gains a `[data]` section (`allowed_folders`, `max_results`, `max_result_age_hours`). Both changes only add lines. Neither is one of the three files STL-03 changes.
+- New error codes: `job_not_found`, `query_not_read_only`, `query_failed`, `query_cancelled`, `result_not_found`, `database_busy`, `source_not_found`, `source_exists`, `invalid_source_name`, `invalid_sources_file`, `path_not_allowed`, `file_not_found`, `file_exists`, `unsupported_file`, `file_has_bad_rows`, `plain_text_secret`, `attach_failed` and `export_too_large`.
+- Tests: `slow` is excluded by default (`addopts = -m "not slow"`); `db` tests run by default and skip without the databases. Fixtures are built in a session-scoped temp folder, never committed.
+- Fixture generators build data in DuckDB from hashes of the row number and seed, on one thread. Same seed, same bytes, checked by the tests. The planted patterns are labelled in a `planted_pattern` column so stage 2 can check what it finds.
+- Not run in this session: the SQLite, Postgres and MySQL attach tests. The session's network couldn't reach `extensions.duckdb.org` from DuckDB, and there's no Docker daemon. Those tests skip here and need a run on a machine with both.
+
 ## STL-03 review, 2 Dec 2026
 
 - A third credential, the CLI token in `.stelle/cli.json` (0600), is accepted. It acts as `cli` so `stelle approvals` reaches the running server.
