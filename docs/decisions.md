@@ -2,6 +2,15 @@
 
 Newest first. Each entry names the task it came from.
 
+## STL-05 review, 2 Dec 2026
+
+- Keep the fixture change. Bursts in one March week and round amounts of 100, 500 and 1,000 make the planted patterns visible in a profile.
+- Sampling limits become `[data]` settings in `stelle.toml` in STL-08, still overridable per call.
+- Sampling above 10 million rows: try `USING SAMPLE` per query instead of building a temp table, and measure above 5 million rows. STL-08.
+- `data_explain_sql` stays uncapped for now. If MCP output size becomes a problem, cap by dropping spans first.
+- Reusing `source_not_found` and `query_failed` is fine.
+- sqlglot is capped below 31 because explain's span recording uses its private parser internals. Raise the cap only after the explain corpus passes on the new version.
+
 ## STL-05, 2 Dec 2026
 
 - No new dependencies. Context7 wasn't available in this session. sqlglot 30.36 and DuckDB 2.0.1 APIs were checked against the installed packages and by running them.

@@ -24,7 +24,7 @@ data = [
     "pyarrow>=26.0.1",
     "python-calamine>=0.10.0",
     "pyyaml>=6.0.4",
-    "sqlglot>=30.36.0",
+    "sqlglot>=30.36.0,<31",  # explain relies on private parser internals; check the corpus before raising
     "xlsxwriter>=3.3.5",
 ]
 api = []

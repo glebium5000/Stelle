@@ -1315,7 +1315,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "python-calamine", marker = "extra == 'data'", specifier = ">=0.10.0" },
     { name = "pyyaml", marker = "extra == 'data'", specifier = ">=6.0.4" },
-    { name = "sqlglot", marker = "extra == 'data'", specifier = ">=30.36.0" },
+    { name = "sqlglot", marker = "extra == 'data'", specifier = ">=30.36.0,<31" },
     { name = "typer", specifier = ">=0.29.3" },
     { name = "uvicorn", specifier = ">=0.55.0" },
     { name = "xlsxwriter", marker = "extra == 'data'", specifier = ">=3.3.5" },
