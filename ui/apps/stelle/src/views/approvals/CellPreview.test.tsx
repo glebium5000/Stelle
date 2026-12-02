@@ -193,3 +193,18 @@ test("a waiting Python run shows the code it would run, and a warning", async ()
   expect(code.textContent).toBe("import os\nprint(os.getcwd())");
   expect(screen.getByText(/Approving runs this code as you/)).toBeTruthy();
 });
+
+test("a waiting SQL run shows the SQL, and a Python cell sent to the SQL action says it won't run", async () => {
+  approvals = [
+    approval("ap_000000000007", {
+      action: "data_run_notebook_cell",
+      args: { notebook: "demo", cell: "helper", scope: "cell", wait_seconds: 10 },
+      summary: "Run cell helper in notebook demo, and the SQL cells that read it",
+    }),
+  ];
+  renderWithClient(<ApprovalsView />);
+  const code = await screen.findByRole("figure", { name: "Code ap_000000000007 would run" });
+  expect(code.textContent).toBe("import os\nprint(os.getcwd())");
+  expect(screen.getByText(/Approving runs nothing/)).toBeTruthy();
+  expect(screen.queryByText(/Approving runs this code as you/)).toBeNull();
+});

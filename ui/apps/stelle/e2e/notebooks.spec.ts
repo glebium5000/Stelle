@@ -379,7 +379,11 @@ test("Claude can read notebooks, and a proposed cell shows as a diff and is writ
 test("Claude runs a SQL cell after approval, and a Python run asks even with write allowed", async () => {
   const run = await mcp("data_run_notebook_cell", { notebook: "demo", cell: "by_country" });
   expect(run.status).toBe("pending");
-  const item = page.getByRole("listitem", { name: /Run SQL cell by_country/ });
+  const item = page.getByRole("listitem", { name: /Run cell by_country/ });
+  // The request shows the SQL that would run.
+  await expect(item.getByRole("figure", { name: /would run$/ })).toContainText(
+    "from card_payments group by 1",
+  );
   await item.getByRole("button", { name: "Approve" }).click();
   await expect(item).toContainText("Approved by ui");
   const status = await mcp("approval_status", { approval_id: run.approval_id });

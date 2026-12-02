@@ -188,7 +188,7 @@ A proposal takes the cell's full new source. An id the notebook has changes that
 
 Running from an MCP client is one cell at a time, by id. The run waits up to `wait_seconds` and otherwise returns `status: "running"`.
 
-Python has its own two actions because an action has one class, and anything that puts Python into a notebook or runs it has to ask every time. `data_propose_cell` refuses Python cells and `data_run_notebook_cell` refuses to run them for MCP clients. The web UI runs any cell through `data_run_notebook_cell`.
+Python has its own two actions because an action has one class, and anything that puts Python into a notebook or runs it has to ask every time. `data_propose_cell` refuses Python cells and `data_run_notebook_cell` refuses to run them for MCP clients. That refusal comes when the action runs: without the write allowance, the request waits for approval first, the approvals screen says it names a Python cell, and approving it runs nothing. The web UI runs any cell through `data_run_notebook_cell`.
 
 ## Routes for the web UI
 

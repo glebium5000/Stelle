@@ -168,11 +168,12 @@ def _run_audit(args: object, out: RunCellOut) -> AuditResult:
     action_class="write",
     input=RunCellIn,
     output=RunCellOut,
+    # The cell's kind isn't known until the action runs, so the summary doesn't claim one.
     summary=lambda a: (
         f"Run every cell of notebook {a.notebook}"
         if a.scope == "all"
-        else f"Run SQL cell {a.cell} in notebook {a.notebook}"
-        + (" and the cells after it" if a.scope == "below" else "")
+        else f"Run cell {a.cell} in notebook {a.notebook}"
+        + (" and the cells after it" if a.scope == "below" else ", and the SQL cells that read it")
     ),
     audit=_run_audit,
 )

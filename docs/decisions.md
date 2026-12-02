@@ -12,7 +12,7 @@ Newest first. Each entry names the task it came from.
 - Nothing renders charts on the server. PNG and SVG export comes from the chart drawn in the browser, so vl-convert wasn't needed.
 - Context7 wasn't available in this session. APIs were checked against the installed packages and their type declarations, and by running them: DuckDB 2.0.1 (schemas, search path, view comments, `extract_statements`, attaching), sqlglot 30.36 scopes, vega-embed 7 options, micromark 4, CodeMirror 6.
 - The built app is one 1.47 MB script (448 KB gzipped), up from 1.26 MB. Vega is a second file of 846 KB (291 KB gzipped), loaded the first time a chart is drawn.
-- `uv run poe check` passes in two minutes here: 1,043 Python tests (2 skipped, 3 slow ones left out), 160 Vitest tests and the licence check over 387 packages. The new Python tests add about 35 seconds.
+- `uv run poe check` passes in two minutes here: 1,043 Python tests (2 skipped, 3 slow ones left out), 161 Vitest tests and the licence check over 387 packages. The new Python tests add about 35 seconds.
 
 ### File format
 
@@ -59,7 +59,8 @@ Newest first. Each entry names the task it came from.
 ### MCP and approvals
 
 - Six actions: `data_list_notebooks`, `data_read_notebook`, `data_propose_cell`, `data_run_notebook_cell`, and two the brief's table doesn't name, `data_propose_python_cell` and `data_run_python_cell`, both destructive.
-- Running Python needed its own action because an action has one class and the dispatcher was off limits. `data_run_notebook_cell` refuses Python cells for MCP clients.
+- Running Python needed its own action because an action has one class and the dispatcher was off limits. `data_run_notebook_cell` refuses Python cells for MCP clients. The dispatcher decides whether a call waits before the action sees which cell it names, so a client that sends a Python cell to `data_run_notebook_cell` gets `pending` like any write, and the refusal comes when you approve. The approvals screen says so on that request.
+- A waiting run shows the cell's code on the approvals screen, SQL as well as Python, read from the notebook as it is then.
 - Proposing Python is its own destructive action too, which goes past the brief. With one write-class action, a client could change a Python cell without asking while the write allowance was on, and the code would run on your next Run all. Gleb to confirm, or to fold it back into `data_propose_cell`.
 - Proposals write the file, not the open copy. If the notebook is open with unsaved edits, you're asked which to keep. An MCP client can't run cells while there are unsaved edits.
 - A proposal can create a notebook and can add prose (`language: "markdown"`). It can't delete a cell.
@@ -82,7 +83,8 @@ Newest first. Each entry names the task it came from.
 
 - `examples/demo` is a workspace with one notebook. Its data isn't committed: the README gives the one command that builds it. It uses the default keyring backend, so on a machine without a keychain, switch `stelle.toml` to `env` as the E2E server does.
 - Playwright: 27 tests pass locally with 50,000 rows, 14 existing and 13 new, in about a minute. `e2e.yml` needed no new steps, since the job already runs every spec. Its comment now mentions notebooks. Screenshots are in `docs/screenshots/stl-07/`, taken by the spec when `STELLE_SCREENSHOT_DIR` is set.
-- Not checked: Windows and macOS, Firefox and Safari, a run of the E2E workflow on GitHub, and a real Claude Code session against the MCP bridge. The MCP flow was tested with the MCP token over HTTP, in pytest and in Playwright.
+- The MCP flow was tested three ways: through the dispatcher as `mcp:test`, with the MCP token over HTTP in Playwright, and by hand through `stelle mcp` with the MCP SDK's own client (list, read, propose and approve, run a SQL cell after approval, a Python run left waiting). That last run isn't a test in the suite.
+- Not checked: Windows and macOS, Firefox and Safari, a run of the E2E workflow on GitHub, and Claude Code itself as the client.
 
 ## STL-08 review, 2 Dec 2026
 

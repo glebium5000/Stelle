@@ -5,10 +5,13 @@ import { type ProposalArgs, proposalDiff, readNotebook } from "../../notebooks/a
 
 export const PROPOSALS = new Set(["data_propose_cell", "data_propose_python_cell"]);
 const PYTHON_RUN = "data_run_python_cell";
+const RUNS = new Set(["data_run_notebook_cell", PYTHON_RUN]);
 
 /** Whether the approval is about a notebook cell, so it gets a preview instead of raw arguments. */
 export function hasCellPreview(approval: Approval): boolean {
-  return PROPOSALS.has(approval.action) || approval.action === PYTHON_RUN;
+  if (PROPOSALS.has(approval.action)) return true;
+  // A run of the whole notebook, which only the UI can ask for, has no one cell to show.
+  return RUNS.has(approval.action) && typeof approval.args.cell === "string";
 }
 
 const LINE: Record<string, string> = {
@@ -107,8 +110,8 @@ function PendingProposal({ approval }: { approval: Approval }) {
   );
 }
 
-/** The Python a waiting run would execute, read from the notebook as it is now. */
-function PendingPythonRun({ approval }: { approval: Approval }) {
+/** The code a waiting run would execute, read from the notebook as it is now. */
+function PendingRun({ approval }: { approval: Approval }) {
   const notebook = String(approval.args.notebook ?? "");
   const wanted = String(approval.args.cell ?? "").toLowerCase();
   const view = useQuery({
@@ -125,12 +128,25 @@ function PendingPythonRun({ approval }: { approval: Approval }) {
       </p>
     );
   }
+  const python = cell.kind === "python";
   return (
     <div className="flex flex-col gap-1">
-      <p className="max-w-[80ch] text-warning text-xs">
-        Approving runs this code as you, with your files and your network. It runs the cell as it
-        stands when you approve.
-      </p>
+      {python && approval.action === PYTHON_RUN ? (
+        <p className="max-w-[80ch] text-warning text-xs">
+          Approving runs this code as you, with your files and your network. It runs the cell as it
+          stands when you approve.
+        </p>
+      ) : python ? (
+        <p className="max-w-[80ch] text-warning text-xs">
+          This is a Python cell, and this request can only run SQL cells. Approving runs nothing:
+          the client has to ask with data_run_python_cell.
+        </p>
+      ) : (
+        <p className="max-w-[80ch] text-muted text-xs">
+          Approving runs this cell as it stands then, and the SQL cells that read it. The SQL can
+          only read.
+        </p>
+      )}
       <figure aria-label={`Code ${approval.id} would run`} className="m-0">
         <pre className="max-h-96 overflow-auto rounded-sm border border-line bg-surface px-2 py-1.5 font-mono text-xs leading-5">
           {cell.source}
@@ -144,8 +160,8 @@ function PendingPythonRun({ approval }: { approval: Approval }) {
 export function CellPreview({ approval }: { approval: Approval }) {
   const applied = approval.result?.diff;
   if (approval.status === "pending") {
-    return approval.action === PYTHON_RUN ? (
-      <PendingPythonRun approval={approval} />
+    return RUNS.has(approval.action) ? (
+      <PendingRun approval={approval} />
     ) : (
       <PendingProposal approval={approval} />
     );

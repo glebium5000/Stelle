@@ -335,7 +335,9 @@ def test_run_sql_cell_after_approval(
             "data_run_notebook_cell", {"notebook": "revenue", "cell": "monthly_revenue"}, MCP
         )
     )
-    assert waiting.summary == "Run SQL cell monthly_revenue in notebook revenue"
+    assert waiting.summary == (
+        "Run cell monthly_revenue in notebook revenue, and the SQL cells that read it"
+    )
     assert manager.sql.views("nb_revenue") == {}
 
     approval = dispatcher.approve(waiting.approval_id, "ui")
@@ -374,6 +376,18 @@ def test_write_allowance_lets_sql_cells_run_but_never_python(
         dispatcher.call("data_run_notebook_cell", {"notebook": "revenue", "cell": "greeting"}, MCP)
     assert err.value.code == "cell_not_runnable"
     assert "data_run_python_cell" in err.value.message
+
+    # Without the allowance the request waits like any write, and approving it runs nothing.
+    dispatcher.allowances.revoke("write", "ui")
+    asked = pending(
+        dispatcher.call("data_run_notebook_cell", {"notebook": "revenue", "cell": "greeting"}, MCP)
+    )
+    refused = dispatcher.approve(asked.approval_id, "ui")
+    assert refused.error is not None
+    assert refused.error.code == "cell_not_runnable"
+    read = cells(ok(dispatcher.call("data_read_notebook", {"notebook": "revenue"}, MCP)))
+    assert read["greeting"]["output"] is None
+    dispatcher.allowances.grant("write", "ui")
 
     # The destructive one always waits.
     waiting = pending(
