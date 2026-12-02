@@ -2,15 +2,18 @@
 
 Every block of 1,000 rows holds the same mix:
 
-- rows 0-19: a burst, 20 card payments by one customer 15 seconds apart;
-- rows 20-29: round amounts, whole hundreds;
+- rows 0-19: a burst, 20 card payments by one customer 15 seconds apart, all
+  bursts falling in the burst week of 2 to 9 March;
+- rows 20-29: round amounts of 100, 500 or 1,000;
 - rows 30-44: shared devices, five device ids used by many customers;
 - rows 45-54: rapid in-and-out, a transfer in followed within 30 minutes by a
   transfer out of 98% of it, by the same customer;
 - the rest: ordinary card payments and transfers.
 
 `planted_pattern` names the pattern for each planted row and is null otherwise,
-so later features can be checked against it.
+so later features can be checked against it. Bursts and round amounts also show
+up in a profile: the burst week is the busiest bin of the `ts` histogram, and the
+three round amounts are the most common values of `amount`.
 """
 
 from pathlib import Path
@@ -20,6 +23,9 @@ from fixtures._sql import connect, copy_to_parquet, h, u
 DEFAULT_ROWS = 50_000
 FULL_ROWS = 5_000_000
 COUNTRIES = ["GB", "DE", "FR", "ES", "IT", "NL", "PL", "SE", "US", "BR", "NG", "IN"]
+BURST_WEEK_START = 60 * 86_400
+"""Seconds from the start of the year to 2 March, when the burst week starts."""
+BURST_WEEK_SECONDS = 7 * 86_400
 
 
 def query(rows: int, seed: int) -> str:
@@ -52,7 +58,8 @@ shaped AS (
         END AS customer_id,
         CASE
             WHEN planted_pattern = 'burst'
-                THEN hash(block, {s}, 10) % 31000000 + (pos * 15)
+                THEN {BURST_WEEK_START} + hash(block, {s}, 10) % {BURST_WEEK_SECONDS - 300}
+                    + (pos * 15)
             WHEN planted_pattern = 'rapid_in_out'
                 THEN hash(block, (pos - 45) // 2, {s}, 12) % 31000000
                     + CASE WHEN (pos - 45) % 2 = 1
@@ -74,7 +81,8 @@ shaped AS (
             ELSE 'out'
         END AS direction,
         CASE
-            WHEN planted_pattern = 'round_amount' THEN (1 + {h(s, 3)} % 20) * 100.0
+            WHEN planted_pattern = 'round_amount'
+                THEN [100.0, 500.0, 1000.0][1 + ({h(s, 3)} % 3)::INTEGER]
             WHEN planted_pattern = 'rapid_in_out' THEN
                 (1000 + hash(block, (pos - 45) // 2, {s}, 14) % 9000)
                 * CASE WHEN (pos - 45) % 2 = 0 THEN 1.0 ELSE 0.98 END

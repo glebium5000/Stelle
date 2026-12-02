@@ -38,12 +38,19 @@ def test_transactions_planted_patterns(fixture_dir: Path) -> None:
     ).fetchall()
     assert customers == 1
     assert span.total_seconds() <= 300
-    # Round amounts are whole hundreds.
-    [(odd,)] = con.execute(
-        f"SELECT count(*) FROM '{path}' "
-        "WHERE planted_pattern = 'round_amount' AND amount % 100 <> 0"
+    # Every burst falls in the burst week, 2 to 9 March.
+    [(first, last)] = con.execute(
+        f"SELECT min(ts), max(ts) FROM '{path}' WHERE planted_pattern = 'burst'"
     ).fetchall()
-    assert odd == 0
+    assert str(first) >= "2026-03-02" and str(last) < "2026-03-09"
+    # Round amounts are 100, 500 or 1,000.
+    amounts = {
+        float(r[0])
+        for r in con.execute(
+            f"SELECT DISTINCT amount FROM '{path}' WHERE planted_pattern = 'round_amount'"
+        ).fetchall()
+    }
+    assert amounts == {100.0, 500.0, 1000.0}
     # Shared devices: five ids, many customers each.
     [(devices, customers)] = con.execute(
         f"SELECT count(DISTINCT device_id), count(DISTINCT customer_id) FROM '{path}' "
