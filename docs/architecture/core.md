@@ -21,6 +21,7 @@
 ```python
 from stelle.core.actions import ActionContext, AuditResult, action
 
+
 @action(
     "data_query",
     action_class="read",
