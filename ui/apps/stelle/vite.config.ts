@@ -12,8 +12,19 @@ export default defineConfig({
     chunkSizeWarningLimit: 2000,
   },
   server: {
-    // `pnpm dev` talks to a running `stelle serve`. Sign in on that server first.
-    proxy: { "/api": { target: "http://127.0.0.1:7240", changeOrigin: true } },
+    // `pnpm dev` talks to a running `stelle serve` on port 7240. Sign in on that server
+    // first: browsers share cookies across ports on the same host, so serve on 127.0.0.1.
+    host: "127.0.0.1",
+    proxy: {
+      "/api": {
+        target: "http://127.0.0.1:7240",
+        changeOrigin: true,
+        configure: (proxy) => {
+          // The server refuses other origins. The dev server is a different port.
+          proxy.on("proxyReq", (req) => req.removeHeader("origin"));
+        },
+      },
+    },
   },
   test: {
     environment: "happy-dom",
