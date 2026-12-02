@@ -14,7 +14,8 @@
 | `approvals.py` | `ApprovalQueue` and `SessionAllowances` |
 | `audit.py` | `AuditLog`: the hash-chained JSON Lines log, `verify()` and `read()` |
 | `secrets.py` | `SecretStore` with keyring, env and file backends, and `Secrets.resolve()` |
-| `redact.py` | `Redactor`, which scrubs secrets from anything written to disk |
+| `redact.py` | `Redactor`, which scrubs secrets from anything that leaves the core |
+| `builtin.py` | The actions every install has: `stelle_ping`, `approval_status` and the `stelle_note` demo |
 
 ## Registering an action
 
@@ -33,7 +34,9 @@ from stelle.core.actions import ActionContext, AuditResult, action
 def data_query(ctx: ActionContext, args: QueryIn) -> QueryOut: ...
 ```
 
-The function gets an `ActionContext` (workspace, settings, secrets, actor) and the validated input model, and returns the output model. `summary` is the line shown on the approvals screen. `audit` returns what the audit log keeps about the result: counts, status codes, file names and hashes. Without it, the log records only `status: ok`.
+The function gets an `ActionContext` (workspace, settings, secrets, actor, and when the dispatcher started) and the validated input model, and returns the output model. `summary` is the line shown on the approvals screen. `audit` returns what the audit log keeps about the result: counts, status codes, file names and hashes. Without it, the log records only `status: ok`. The docstring, or a `description` argument, says what the action does and returns. MCP clients see it as the tool's description.
+
+`registry.describe()` returns each action with its description, input schema and whether an MCP call needs approval. The server lists it at `GET /api/tools`, and the MCP bridge turns it into tools, so registering an action adds a tool.
 
 An action reads a secret with `ctx.secrets.resolve(value)`, at the moment it needs it.
 
@@ -50,7 +53,7 @@ An action reads a secret with `ctx.secrets.resolve(value)`, at the moment it nee
    | `mcp:*` | runs | runs if allowed for the session, else pending | runs if allowed for the session, else pending | always pending |
 
 5. A pending call is stored as `.stelle/approvals/<id>.json` and the caller gets `Pending(status="pending", approval_id, summary)`. Nothing waits for a human.
-6. A call that runs returns `Completed(status="ok", action, output)`. Errors are raised to the caller after they're audited.
+6. A call that runs returns `Completed(status="ok", action, output)`, where `output` is the output model as JSON with secrets redacted. Errors are raised to the caller after they're audited, as a `StelleError` with the message scrubbed. An exception that isn't a `StelleError` becomes `internal_error`.
 7. Every MCP call writes one audit entry, whether it ran, went pending or failed. UI and CLI calls are audited only when `[audit] log_ui_and_cli` is on.
 
 ## Approvals
@@ -71,12 +74,12 @@ Appends take a file lock (`audit.jsonl.lock`), so several processes can write at
 
 Settings pick the backend: `keyring` (default), `env` (`STELLE_SECRET_<NAME>`, read-only) or `file` (Fernet with a scrypt key, salt stored in the file). `Secrets.resolve()` turns `secret:<name>` into the value and remembers it.
 
-Before an audit entry or approval file is written, the redactor:
+Before an audit entry or approval file is written, and before a result or error is returned, the redactor:
 
 - replaces any value `resolve()` handed out with its `secret:<name>` reference;
-- replaces values under keys that look like secrets (`password`, `token`, `secret`, `authorization`, `api_key`, any case) with `[redacted]`, except references, booleans and nulls;
+- replaces values under keys that look like secrets (`password`, `passphrase`, `token`, `secret`, `authorization`, `api_key`, any case) with `[redacted]`, except references, booleans and nulls. Keys are split into words, and a key with the word `tokens`, `count`, `limit`, `max` or `min`, such as `max_tokens`, holds a number and isn't redacted;
 - scrubs those values from every other string in the record, such as a summary or an error message that quotes them.
 
 When an MCP client passes a password in plain text, the approval file holds `[redacted]` and the real arguments stay in the memory of the process that created the approval. If that process stops, approving fails with `approval_expired` and the user asks for the call again with a `secret:<name>` reference.
 
-Results returned to the caller aren't redacted. Keeping secrets out of HTTP, CLI and MCP responses is the job of those layers.
+Results go through the redactor for every caller, including the UI and the CLI. See [security.md](security.md) for what that does and doesn't protect.
