@@ -12,10 +12,10 @@ Brief: `docs/brief-data-stage1.md`.
 | STL-02 | Core: workspace, settings, errors, secrets, audit log, approvals | Done |
 | STL-03 | Server, CLI and MCP bridge | Done |
 | STL-04 | Data engine: sources, import, attach, read-only queries, paging | Done |
-| STL-05 | Profiling and explain | Planned |
-| STL-06 | UI shell, design system, Data view | Planned |
+| STL-05 | Profiling, explain and schema | Issued |
+| STL-06 | Design system, app shell and Data view | Issued |
 | STL-07 | Notebooks and charts | Planned |
-| STL-08 | MCP data tools, approvals and audit views | Planned |
+| STL-08 | Profile and explain panels, approvals and audit views, MCP polish | Planned |
 | STL-09 | Hardening and v0.1.0 release | Planned |
 
 ## Later

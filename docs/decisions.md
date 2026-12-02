@@ -2,6 +2,12 @@
 
 Newest first. Each entry names the task it came from.
 
+## Planning, 2 Dec 2026 (after STL-04)
+
+- STL-05 and STL-06 run in parallel. STL-06 builds the Data view on the STL-04 actions only; the profile and explain panels move to STL-08.
+- The E2E workflow runs the Postgres and MySQL attach tests on GitHub's runners, manual trigger only. Both passed on the first run.
+- frontend-design is vendored in `.claude/skills/frontend-design` next to humanizer.
+
 ## STL-04 review, 2 Dec 2026
 
 - Guard 1 refusing `DETACH`, `USE` and other session statements is enough. The engine doesn't need to reopen after one.
