@@ -50,6 +50,16 @@ ErrorCode = Literal[
     "plain_text_secret",
     "attach_failed",
     "export_too_large",
+    "notebook_not_found",
+    "notebook_exists",
+    "invalid_notebook_name",
+    "notebook_changed",
+    "notebook_unsaved",
+    "cell_not_found",
+    "cell_not_runnable",
+    "invalid_cell",
+    "python_error",
+    "kernel_failed",
 ]
 
 

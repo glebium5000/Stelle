@@ -352,6 +352,14 @@ class Document:
         """Read a file's bytes. Bytes that aren't UTF-8 survive a save unchanged."""
         return cls.parse(data.decode("utf-8", errors="surrogateescape"))
 
+    def reload(self, data: bytes) -> "Document":
+        """The file read again after it changed on disk. Segments that are still there keep
+        their keys."""
+        text = data.decode("utf-8", errors="surrogateescape")
+        bom = text.startswith(BOM)
+        base = replace(self, bom=bom)
+        return _keyed(base, _scan(text[1:] if bom else text), self.segments)
+
     @cached_property
     def text(self) -> str:
         return "".join(s.raw for s in self.segments)
