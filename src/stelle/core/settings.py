@@ -1,0 +1,111 @@
+"""Workspace settings stored in `stelle.toml`."""
+
+import json
+import tomllib
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, ValidationError
+
+from stelle.core.errors import StelleError
+
+SecretBackend = Literal["keyring", "env", "file"]
+
+
+class _Section(BaseModel):
+    model_config = ConfigDict(extra="forbid", validate_assignment=True)
+
+
+class SecretsSettings(_Section):
+    backend: SecretBackend = "keyring"
+    """Where secrets live: the OS keychain, environment variables or an encrypted file."""
+
+    file: str | None = None
+    """Path of the encrypted secrets file, relative to the workspace.
+
+    Only used by the `file` backend. Unset means `.stelle/secrets.enc`.
+    """
+
+
+class AuditSettings(_Section):
+    log_ui_and_cli: bool = False
+    """Also log actions taken from the web UI and the CLI. MCP calls are always logged."""
+
+
+class DuckDBSettings(_Section):
+    memory_limit: str | None = None
+    """DuckDB `memory_limit`, for example `2GB`. Unset leaves DuckDB's own default."""
+
+    temp_directory: str | None = None
+    """Where DuckDB spills to disk, relative to the workspace.
+
+    Unset means `.stelle/cache/duckdb`.
+    """
+
+
+class Settings(_Section):
+    secrets: SecretsSettings = SecretsSettings()
+    audit: AuditSettings = AuditSettings()
+    duckdb: DuckDBSettings = DuckDBSettings()
+
+    @classmethod
+    def load(cls, path: Path) -> "Settings":
+        """Read settings from a TOML file. A missing file gives the defaults."""
+        if not path.exists():
+            return cls()
+        try:
+            data = tomllib.loads(path.read_text(encoding="utf-8"))
+        except tomllib.TOMLDecodeError as exc:
+            raise StelleError(
+                "invalid_settings",
+                f"{path.name} isn't valid TOML ({exc}). Fix the file or delete it to use defaults.",
+            ) from exc
+        try:
+            return cls.model_validate(data)
+        except ValidationError as exc:
+            problems = "; ".join(
+                f"{'.'.join(str(p) for p in err['loc'])}: {err['msg']}" for err in exc.errors()
+            )
+            raise StelleError(
+                "invalid_settings",
+                f"{path.name} has settings Stelle can't use: {problems}. Fix them and try again.",
+            ) from exc
+
+    def save(self, path: Path) -> None:
+        path.write_text(to_toml(self), encoding="utf-8")
+
+
+def to_toml(settings: Settings) -> str:
+    """Write settings as TOML. Handles the value types settings use, nothing more.
+
+    Unset (`None`) values are left out, since TOML has no null.
+    """
+    lines: list[str] = []
+    data = settings.model_dump(mode="json")
+    for section, values in data.items():
+        if not isinstance(values, dict):
+            raise TypeError(f"settings field {section} must be a section")
+        if lines:
+            lines.append("")
+        lines.append(f"[{section}]")
+        section_values: dict[str, object] = values  # pyright: ignore[reportUnknownVariableType]
+        for key, value in section_values.items():
+            if value is None:
+                continue
+            lines.append(f"{key} = {_toml_value(value)}")
+    return "\n".join(lines) + "\n"
+
+
+def _toml_value(value: object) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int | float):
+        return repr(value)
+    if isinstance(value, str):
+        # JSON string escapes are valid TOML basic-string escapes. TOML also
+        # needs DEL escaped, which JSON leaves alone.
+        return json.dumps(value).replace("\x7f", "\\u007f")
+    if isinstance(value, list):
+        items: list[object] = value  # pyright: ignore[reportUnknownVariableType]
+        return "[" + ", ".join(_toml_value(v) for v in items) + "]"
+    raise TypeError(f"can't write {type(value).__name__} to TOML")

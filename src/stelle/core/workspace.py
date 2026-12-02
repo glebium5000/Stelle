@@ -1,0 +1,139 @@
+"""The workspace folder and every path inside it.
+
+Nothing else in the codebase builds these paths by hand.
+"""
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from stelle.core.errors import StelleError
+from stelle.core.settings import Settings
+
+SETTINGS_FILE = "stelle.toml"
+SOURCES_FILE = "sources.yaml"
+STATE_DIR = ".stelle"
+
+_SOURCES_TEMPLATE = """\
+# Data sources for this workspace.
+# Refer to passwords and tokens as secret:<name>, never by value.
+sources: []
+"""
+
+
+@dataclass(frozen=True)
+class Workspace:
+    root: Path
+
+    @classmethod
+    def init(cls, path: Path) -> "Workspace":
+        """Create a workspace in `path`. The folder may exist but can't be a workspace already."""
+        root = path.resolve()
+        if (root / SETTINGS_FILE).exists():
+            raise StelleError(
+                "workspace_exists",
+                f"{root} is already a Stelle workspace. Open it instead of creating it again.",
+            )
+        root.mkdir(parents=True, exist_ok=True)
+        workspace = cls(root)
+        Settings().save(workspace.settings_file)
+        if not workspace.sources_file.exists():
+            workspace.sources_file.write_text(_SOURCES_TEMPLATE, encoding="utf-8")
+        for folder in (workspace.notebooks, workspace.collections, workspace.recipes):
+            folder.mkdir(exist_ok=True)
+        workspace._ensure_state()
+        workspace._ensure_gitignore()
+        return workspace
+
+    @classmethod
+    def open(cls, path: Path) -> "Workspace":
+        """Open an existing workspace and recreate any missing machine-state folders."""
+        root = path.resolve()
+        if not root.is_dir() or not (root / SETTINGS_FILE).is_file():
+            raise StelleError(
+                "not_a_workspace",
+                f"{root} isn't a Stelle workspace: there's no {SETTINGS_FILE} in it. "
+                "Run `stelle init` there first, or open a different folder.",
+            )
+        workspace = cls(root)
+        # .stelle/ is gitignored, so a fresh clone won't have it.
+        workspace._ensure_state()
+        return workspace
+
+    def load_settings(self) -> Settings:
+        return Settings.load(self.settings_file)
+
+    # Files the user owns
+
+    @property
+    def settings_file(self) -> Path:
+        return self.root / SETTINGS_FILE
+
+    @property
+    def sources_file(self) -> Path:
+        return self.root / SOURCES_FILE
+
+    @property
+    def notebooks(self) -> Path:
+        return self.root / "notebooks"
+
+    @property
+    def collections(self) -> Path:
+        return self.root / "collections"
+
+    @property
+    def recipes(self) -> Path:
+        return self.root / "recipes"
+
+    # Machine state, gitignored
+
+    @property
+    def state(self) -> Path:
+        return self.root / STATE_DIR
+
+    @property
+    def database(self) -> Path:
+        return self.state / "workspace.duckdb"
+
+    @property
+    def cache_dir(self) -> Path:
+        return self.state / "cache"
+
+    @property
+    def audit_dir(self) -> Path:
+        return self.state / "audit"
+
+    @property
+    def audit_file(self) -> Path:
+        return self.audit_dir / "audit.jsonl"
+
+    @property
+    def approvals_dir(self) -> Path:
+        return self.state / "approvals"
+
+    def secrets_file(self, settings: Settings) -> Path:
+        """The encrypted secrets file used by the `file` backend."""
+        if settings.secrets.file:
+            return self.root / settings.secrets.file
+        return self.state / "secrets.enc"
+
+    def duckdb_temp_dir(self, settings: Settings) -> Path:
+        if settings.duckdb.temp_directory:
+            return self.root / settings.duckdb.temp_directory
+        return self.cache_dir / "duckdb"
+
+    def _ensure_state(self) -> None:
+        for folder in (self.state, self.cache_dir, self.audit_dir, self.approvals_dir):
+            folder.mkdir(exist_ok=True)
+
+    def _ensure_gitignore(self) -> None:
+        gitignore = self.root / ".gitignore"
+        entry = f"{STATE_DIR}/"
+        if gitignore.exists():
+            text = gitignore.read_text(encoding="utf-8")
+            if entry in text.splitlines():
+                return
+            if text and not text.endswith("\n"):
+                text += "\n"
+            gitignore.write_text(text + entry + "\n", encoding="utf-8")
+        else:
+            gitignore.write_text(entry + "\n", encoding="utf-8")

@@ -1,0 +1,51 @@
+import tomllib
+from pathlib import Path
+
+import pytest
+
+from stelle.core.errors import StelleError
+from stelle.core.settings import Settings, to_toml
+
+
+def test_defaults_when_file_missing(tmp_path: Path) -> None:
+    settings = Settings.load(tmp_path / "stelle.toml")
+    assert settings.secrets.backend == "keyring"
+    assert settings.audit.log_ui_and_cli is False
+    assert settings.duckdb.memory_limit is None
+
+
+def test_round_trip(tmp_path: Path) -> None:
+    path = tmp_path / "stelle.toml"
+    settings = Settings()
+    settings.secrets.backend = "file"
+    settings.secrets.file = 'odd "path"\\with\ttabs\x7f.enc'
+    settings.audit.log_ui_and_cli = True
+    settings.duckdb.memory_limit = "2GB"
+    settings.duckdb.temp_directory = "spill/ünïcode"
+    settings.save(path)
+
+    assert Settings.load(path) == settings
+
+
+def test_none_values_are_left_out() -> None:
+    text = to_toml(Settings())
+    assert "memory_limit" not in text
+    assert tomllib.loads(text)["duckdb"] == {}
+
+
+def test_invalid_toml(tmp_path: Path) -> None:
+    path = tmp_path / "stelle.toml"
+    path.write_text("[secrets\n", encoding="utf-8")
+    with pytest.raises(StelleError) as err:
+        Settings.load(path)
+    assert err.value.code == "invalid_settings"
+
+
+def test_unknown_or_wrong_values(tmp_path: Path) -> None:
+    path = tmp_path / "stelle.toml"
+    path.write_text('[secrets]\nbackend = "vault"\n[audit]\nlog_everything = true\n')
+    with pytest.raises(StelleError) as err:
+        Settings.load(path)
+    assert err.value.code == "invalid_settings"
+    assert "secrets.backend" in err.value.message
+    assert "audit.log_everything" in err.value.message
