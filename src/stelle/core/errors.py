@@ -28,6 +28,9 @@ ErrorCode = Literal[
     "secret_store_read_only",
     "wrong_passphrase",
     "audit_chain_broken",
+    "server_already_running",
+    "server_not_started",
+    "no_free_port",
     "internal_error",
 ]
 

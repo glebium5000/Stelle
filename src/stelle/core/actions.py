@@ -5,9 +5,11 @@ registered here with a name, an action class, input and output models and a
 one-line summary for the approvals screen.
 """
 
+import inspect
 import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from datetime import datetime
 from enum import StrEnum
 from typing import Any, Literal
 
@@ -79,6 +81,8 @@ class ActionContext:
     settings: Settings
     secrets: Secrets
     actor: Actor
+    started_at: datetime
+    """When this process's dispatcher started: the start of the server session."""
 
 
 type ActionFunc[I: BaseModel, O: BaseModel] = Callable[[ActionContext, I], O]
@@ -93,6 +97,8 @@ class ActionSpec[I: BaseModel, O: BaseModel]:
     func: ActionFunc[I, O]
     summarize: Callable[[I], str]
     audit: Callable[[I, O], AuditResult] | None = field(default=None)
+    description: str = ""
+    """What the action does and what it returns. MCP tools show it to the model."""
 
     def summary(self, args: I) -> str:
         return self.summarize(args)
@@ -101,6 +107,60 @@ class ActionSpec[I: BaseModel, O: BaseModel]:
         if self.audit is None:
             return AuditResult()
         return self.audit(args, output)
+
+
+NeedsApproval = Literal["never", "unless_allowed", "always"]
+
+
+class ActionInfo(BaseModel):
+    """An action as HTTP clients and MCP tools see it."""
+
+    name: str
+    action_class: ActionClass
+    description: str
+    needs_approval: NeedsApproval
+    """Whether a call from an MCP client waits for the user."""
+    input_schema: dict[str, Any]
+
+
+_APPROVAL_NOTE: dict[NeedsApproval, str] = {
+    "never": "Read-only: runs straight away.",
+    "unless_allowed": (
+        "Needs the user's approval unless they've allowed {cls} actions for this session. "
+        'When it does, the result is {{"status": "pending", "approval_id", "summary"}} and '
+        "nothing has run yet. Tell the user what you asked for, then check later with "
+        "approval_status."
+    ),
+    "always": (
+        "Destructive: always needs the user's approval. The result is "
+        '{{"status": "pending", "approval_id", "summary"}} and nothing has run yet. '
+        "Tell the user what you asked for, then check later with approval_status."
+    ),
+}
+
+
+def needs_approval(action_class: ActionClass) -> NeedsApproval:
+    match action_class:
+        case ActionClass.READ:
+            return "never"
+        case ActionClass.WRITE | ActionClass.NETWORK:
+            return "unless_allowed"
+        case ActionClass.DESTRUCTIVE:
+            return "always"
+
+
+def describe(spec: "ActionSpec[Any, Any]") -> ActionInfo:
+    """The action's description with a note on approval, and its input schema."""
+    need = needs_approval(spec.action_class)
+    note = _APPROVAL_NOTE[need].format(cls=spec.action_class.value)
+    text = f"{spec.description}\n\n{note}" if spec.description else note
+    return ActionInfo(
+        name=spec.name,
+        action_class=spec.action_class,
+        description=text,
+        needs_approval=need,
+        input_schema=spec.input_model.model_json_schema(),
+    )
 
 
 _ACTION_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
@@ -119,12 +179,15 @@ class ActionRegistry:
         output: type[O],
         summary: Callable[[I], str],
         audit: Callable[[I, O], AuditResult] | None = None,
+        description: str | None = None,
     ) -> Callable[[ActionFunc[I, O]], ActionFunc[I, O]]:
         """Register a core function. Use it as a decorator.
 
         `summary` turns the arguments into one line for the approvals screen.
         `audit` turns the arguments and result into the summary the audit log keeps;
         without it the log records only that the call succeeded.
+        `description` says what the action does and returns; without it the
+        function's docstring is used.
         """
         if not _ACTION_NAME.match(name):
             raise ValueError(f"action name {name!r} must be lower_snake_case, like data_query")
@@ -144,6 +207,7 @@ class ActionRegistry:
                 func=func,
                 summarize=summary,
                 audit=audit,
+                description=description or _unwrap(inspect.getdoc(func) or ""),
             )
             return func
 
@@ -166,6 +230,14 @@ class ActionRegistry:
 
     def names(self) -> list[str]:
         return sorted(self._actions)
+
+    def describe(self) -> list[ActionInfo]:
+        return [describe(self._actions[name]) for name in self.names()]
+
+
+def _unwrap(doc: str) -> str:
+    """Join a docstring's wrapped lines, keeping blank lines between paragraphs."""
+    return "\n\n".join(" ".join(p.split()) for p in doc.split("\n\n") if p.strip())
 
 
 def execute[I: BaseModel, O: BaseModel](spec: ActionSpec[I, O], ctx: ActionContext, args: I) -> O:

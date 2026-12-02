@@ -110,6 +110,26 @@ class Workspace:
     def approvals_dir(self) -> Path:
         return self.state / "approvals"
 
+    @property
+    def notes_file(self) -> Path:
+        """Lines written by the `stelle_note` demo action."""
+        return self.state / "notes.txt"
+
+    @property
+    def server_file(self) -> Path:
+        """Port, PID and MCP token of the running server. Read by the MCP bridge."""
+        return self.state / "server.json"
+
+    @property
+    def cli_file(self) -> Path:
+        """Port, PID and CLI token of the running server. Read by `stelle approvals`."""
+        return self.state / "cli.json"
+
+    @property
+    def server_log(self) -> Path:
+        """Output of a server started in the background by `stelle mcp`."""
+        return self.state / "server.log"
+
     def secrets_file(self, settings: Settings) -> Path:
         """The encrypted secrets file used by the `file` backend."""
         if settings.secrets.file:

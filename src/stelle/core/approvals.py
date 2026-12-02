@@ -124,10 +124,7 @@ class ApprovalQueue:
         return sorted(approvals, key=lambda a: a.created_at)
 
     def get(self, approval_id: str) -> Approval:
-        path = self._path(approval_id)
-        if not path.exists():
-            raise _not_found(approval_id)
-        return Approval.model_validate_json(path.read_text(encoding="utf-8"))
+        return read_approval(self._dir, approval_id)
 
     def approve(self, approval_id: str, decided_by: str | Actor) -> Approval:
         """Run the pending action once and store what came back."""
@@ -225,15 +222,27 @@ class ApprovalQueue:
                 return candidate
 
     def _path(self, approval_id: str) -> Path:
-        if not _ID.match(approval_id):
-            raise _not_found(approval_id)
-        return self._dir / f"{approval_id}.json"
+        return _approval_path(self._dir, approval_id)
 
     def _write(self, approval: Approval) -> None:
         path = self._path(approval.id)
         tmp = path.with_name(path.name + ".tmp")
         tmp.write_text(approval.model_dump_json(indent=2), encoding="utf-8")
         os.replace(tmp, path)
+
+
+def read_approval(approvals_dir: Path, approval_id: str) -> Approval:
+    """Read one approval from its file. Anything that isn't an approval id is not found."""
+    path = _approval_path(approvals_dir, approval_id)
+    if not path.exists():
+        raise _not_found(approval_id)
+    return Approval.model_validate_json(path.read_text(encoding="utf-8"))
+
+
+def _approval_path(approvals_dir: Path, approval_id: str) -> Path:
+    if not _ID.match(approval_id):
+        raise _not_found(approval_id)
+    return approvals_dir / f"{approval_id}.json"
 
 
 def _not_found(approval_id: str) -> StelleError:

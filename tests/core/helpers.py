@@ -7,7 +7,8 @@ from keyring.compat import properties
 from keyring.errors import PasswordDeleteError
 from pydantic import BaseModel
 
-from stelle.core.actions import ActionContext, AuditResult
+from stelle.core.actions import ActionContext, ActionRegistry, AuditResult
+from stelle.core.errors import StelleError
 
 SECRET_NAME = "db_pass"
 SECRET_VALUE = "hunter2-Zq8vX1-correct-horse"
@@ -84,3 +85,55 @@ ACTIONS = {
     "send_note": "network",
     "delete_note": "destructive",
 }
+
+
+# Actions that leak a secret on purpose, for the secret-leak tests.
+
+
+class ConnectIn(BaseModel):
+    host: str
+    password: str
+
+
+class ConnectOut(BaseModel):
+    dsn: str
+
+
+def _connect(ctx: ActionContext, args: ConnectIn) -> ConnectOut:
+    # Careless on purpose: the resolved value goes into the output.
+    return ConnectOut(dsn=f"postgres://app:{ctx.secrets.resolve(args.password)}@{args.host}")
+
+
+def _fail(ctx: ActionContext, args: ConnectIn) -> ConnectOut:
+    value = ctx.secrets.resolve(args.password)
+    raise RuntimeError(f"login failed for password {value}")
+
+
+def _fail_stelle(ctx: ActionContext, args: ConnectIn) -> ConnectOut:
+    value = ctx.secrets.resolve(args.password)
+    raise StelleError("internal_error", f"server said no to {value}")
+
+
+def _audit(args: ConnectIn, out: ConnectOut) -> AuditResult:
+    return AuditResult(summary={"dsn": out.dsn})
+
+
+def register_leaky(registry: ActionRegistry) -> None:
+    """Actions that leak the secret on purpose, one per class, plus two that fail."""
+    for name, klass, func in [
+        ("db_read", "read", _connect),
+        ("db_connect", "network", _connect),
+        ("db_write", "write", _connect),
+        ("db_drop", "destructive", _connect),
+        ("db_fail", "network", _fail),
+        ("db_fail_stelle", "read", _fail_stelle),
+    ]:
+        registry.action(
+            name,
+            action_class=klass,
+            input=ConnectIn,
+            output=ConnectOut,
+            # Careless on purpose: the summary quotes the password.
+            summary=lambda a: f"Connect to {a.host} with {a.password}",
+            audit=_audit,
+        )(func)

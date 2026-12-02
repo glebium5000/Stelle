@@ -4,11 +4,14 @@
 the action runs now or waits for approval, runs it, and writes the audit entry.
 
 What it returns has been through the redactor, for every actor, and so have the
-messages of the `StelleError`s it raises. No secret value leaves the core.
+errors it raises: an action's `StelleError` keeps its code with the message
+scrubbed, and any other exception becomes `internal_error` with a scrubbed
+message. No secret value leaves the core.
 """
 
 import logging
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, JsonValue, ValidationError
@@ -73,6 +76,7 @@ class Dispatcher:
             workspace, self.registry, self.audit, self.redactor, self._context
         )
         self.allowances = SessionAllowances(self.audit)
+        self.started_at = datetime.now(UTC)
 
     def call(self, name: str, args: Mapping[str, Any], actor: str | Actor) -> CallResult:
         who = Actor.parse(actor)
@@ -116,8 +120,7 @@ class Dispatcher:
         except Exception as exc:
             if audited:
                 self._audit_error(who, name, args_json, spec.action_class, exc, approval)
-            self._scrub(exc, args_json)
-            raise
+            raise self._scrubbed(exc, args_json) from exc
 
         if audited:
             self._audit_ok(who, spec, parsed, output, args_json, approval)
@@ -135,14 +138,19 @@ class Dispatcher:
         return self.approvals.reject(approval_id, decided_by)
 
     def error_info(self, exc: Exception) -> ErrorInfo:
-        """An error with secrets scrubbed from its message, for logs and responses."""
+        """An error with known secrets scrubbed from its message, for logs."""
         return error_info(exc, self.redactor)
 
-    def _scrub(self, exc: Exception, args: JsonValue) -> None:
-        """Redact a `StelleError`'s message in place before it's raised to the caller."""
+    def _scrubbed(self, exc: Exception, args: JsonValue) -> StelleError:
+        """The error to raise to the caller, with secrets in `args` scrubbed from it.
+
+        The original stays attached as `__cause__` for debugging. Don't print it
+        anywhere a secret mustn't go.
+        """
+        info = error_info(exc, self.redactor, args)
         if isinstance(exc, StelleError):
-            exc.message = self.redactor.redact_text(exc.message, args)
-            exc.args = (exc.message,)
+            return StelleError(exc.code, info.message)
+        return StelleError("internal_error", info.message)
 
     def _needs_approval(self, action_class: ActionClass) -> bool:
         if action_class == ActionClass.DESTRUCTIVE:
@@ -151,7 +159,11 @@ class Dispatcher:
 
     def _context(self, actor: Actor) -> ActionContext:
         return ActionContext(
-            workspace=self.workspace, settings=self.settings, secrets=self.secrets, actor=actor
+            workspace=self.workspace,
+            settings=self.settings,
+            secrets=self.secrets,
+            actor=actor,
+            started_at=self.started_at,
         )
 
     def _audit_ok(

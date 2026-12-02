@@ -13,64 +13,20 @@ from pathlib import Path
 import pytest
 from pydantic import BaseModel
 
-from stelle.core.actions import ActionContext, ActionRegistry, AuditResult
+from stelle.core.actions import ActionRegistry
 from stelle.core.approvals import Approval
 from stelle.core.dispatcher import Completed, Dispatcher, Pending
 from stelle.core.errors import StelleError
 from stelle.core.secrets import KeyringStore, Secrets
 from stelle.core.workspace import Workspace
-from tests.core.helpers import SECRET_NAME, SECRET_VALUE, InMemoryKeyring
+from tests.core.helpers import SECRET_NAME, SECRET_VALUE, InMemoryKeyring, register_leaky
 
 REF = f"secret:{SECRET_NAME}"
 
 
-class ConnectIn(BaseModel):
-    host: str
-    password: str
-
-
-class ConnectOut(BaseModel):
-    dsn: str
-
-
-def _connect(ctx: ActionContext, args: ConnectIn) -> ConnectOut:
-    # Careless on purpose: the resolved value goes into the output.
-    return ConnectOut(dsn=f"postgres://app:{ctx.secrets.resolve(args.password)}@{args.host}")
-
-
-def _fail(ctx: ActionContext, args: ConnectIn) -> ConnectOut:
-    value = ctx.secrets.resolve(args.password)
-    raise RuntimeError(f"login failed for password {value}")
-
-
-def _fail_stelle(ctx: ActionContext, args: ConnectIn) -> ConnectOut:
-    value = ctx.secrets.resolve(args.password)
-    raise StelleError("internal_error", f"server said no to {value}")
-
-
-def _audit(args: ConnectIn, out: ConnectOut) -> AuditResult:
-    return AuditResult(summary={"dsn": out.dsn})
-
-
 @pytest.fixture
 def leaky_registry(registry: ActionRegistry) -> ActionRegistry:
-    for name, klass, func in [
-        ("db_read", "read", _connect),
-        ("db_connect", "network", _connect),
-        ("db_write", "write", _connect),
-        ("db_drop", "destructive", _connect),
-        ("db_fail", "network", _fail),
-        ("db_fail_stelle", "read", _fail_stelle),
-    ]:
-        registry.action(
-            name,
-            action_class=klass,
-            input=ConnectIn,
-            output=ConnectOut,
-            # Careless on purpose: the summary quotes the password.
-            summary=lambda a: f"Connect to {a.host} with {a.password}",
-            audit=_audit,
-        )(func)
+    register_leaky(registry)
     return registry
 
 
@@ -120,10 +76,11 @@ def test_secret_never_written(
     d.allowances.grant("network", "ui")
     for args in (by_ref, by_value):
         assert isinstance(keep(d.call("db_connect", args, mcp)), Completed)
-        with pytest.raises(RuntimeError) as runtime_err:
+        with pytest.raises(StelleError) as unexpected:
             d.call("db_fail", args, mcp)
-        # Unexpected errors keep their message; layers report them through error_info().
-        returned.append(d.error_info(runtime_err.value).message)
+        assert unexpected.value.code == "internal_error"
+        assert unexpected.value.message.startswith("RuntimeError: login failed for password ")
+        returned.append(unexpected.value.message)
         with pytest.raises(StelleError) as stelle_err:
             d.call("db_fail_stelle", args, mcp)
         returned.append(str(stelle_err.value))
