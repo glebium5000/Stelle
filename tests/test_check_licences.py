@@ -2,6 +2,7 @@ import json
 
 import pytest
 from check_licences import (
+    Ecosystem,
     LicenceCheckError,
     LicenceException,
     Package,
@@ -165,3 +166,38 @@ def test_parse_pnpm_licenses() -> None:
 
 def test_parse_pnpm_licenses_empty() -> None:
     assert parse_pnpm_licenses("") == []
+
+
+# Fonts
+
+
+@pytest.mark.parametrize(
+    "name", ["@fontsource/ibm-plex-mono", "@fontsource-variable/ibm-plex-sans"]
+)
+def test_ofl_passes_for_fontsource_packages(name: str) -> None:
+    package = Package("npm", name, "5.3.0", "OFL-1.1")
+    assert find_problems([package], []) == ([], [])
+
+
+@pytest.mark.parametrize(
+    ("ecosystem", "name"),
+    [
+        ("npm", "some-font-tool"),
+        ("npm", "@fontsourcery/thing"),
+        ("npm", "fontsource-like"),
+        ("python", "fontsource"),
+    ],
+)
+def test_ofl_fails_outside_fontsource(ecosystem: Ecosystem, name: str) -> None:
+    package = Package(ecosystem, name, "1.0.0", "OFL-1.1")
+    problems, _ = find_problems([package], [])
+    assert [p.package for p in problems] == [package]
+    assert problems[0].verdict == Verdict("unknown")
+
+
+def test_font_scope_only_relaxes_ofl() -> None:
+    assert classify("OFL-1.1", font=True) == Verdict("allowed")
+    assert classify("OFL-1.1") == Verdict("unknown")
+    assert classify("GPL-3.0-only", font=True) == Verdict("denied", ("GPL",))
+    assert classify("OFL-1.1 AND MIT", font=True) == Verdict("allowed")
+    assert classify("OFL-1.1 AND CC-BY-4.0", font=True) == Verdict("unknown")

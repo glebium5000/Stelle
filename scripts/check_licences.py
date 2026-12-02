@@ -2,6 +2,7 @@
 
 Fails on GPL, AGPL, LGPL, SSPL, BSL, Commons Clause and unknown licences.
 A package can pass anyway if it has a row in docs/licence-exceptions.md.
+Font packages from Fontsource may also use the SIL Open Font Licence.
 
 Usage: uv run python scripts/check_licences.py [--exceptions PATH]
 """
@@ -74,6 +75,14 @@ DENIED: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("SSPL", re.compile(r"\bsspl|server side public")),
     ("BSL", re.compile(r"\bbusl\b|business source|\bbsl\b(?!-1\.0)")),
 )
+# The SIL Open Font Licence is allowed for fonts only: npm packages under these
+# scopes. Anywhere else it fails as unknown.
+FONT_LICENCES: dict[str, tuple[str, ...]] = {
+    "OFL-1.1": ("ofl-1.1", "ofl", "sil open font license 1.1", "sil open font license"),
+}
+FONT_SCOPES = ("@fontsource/", "@fontsource-variable/")
+_FONT_LOOKUP = {alias: name for name, aliases in FONT_LICENCES.items() for alias in aliases}
+
 COMMONS_CLAUSE = re.compile(r"commons[\s-]clause", re.IGNORECASE)
 SPDX_OPERATOR = re.compile(r"\s(?:OR|AND|WITH)\s|^\(")
 
@@ -113,8 +122,16 @@ class Problem:
 # Licence matching
 
 
-def classify(licence: str) -> Verdict:
-    """Classify a licence string as allowed, denied or unknown."""
+def is_font_package(ecosystem: Ecosystem, name: str) -> bool:
+    """A Fontsource font package, the only kind that may use the Open Font Licence."""
+    return ecosystem == "npm" and name.lower().startswith(FONT_SCOPES)
+
+
+def classify(licence: str, *, font: bool = False) -> Verdict:
+    """Classify a licence string as allowed, denied or unknown.
+
+    With `font`, the SIL Open Font Licence counts as allowed too.
+    """
     text = licence.strip()
     if not text:
         return Verdict("unknown")
@@ -123,22 +140,24 @@ def classify(licence: str) -> Verdict:
     # pip-licenses joins several classifiers with "; ". Treat them as all
     # applying at once, which is the cautious reading.
     parts = [part.strip() for part in text.split(";") if part.strip()]
-    return _all_of([_classify_expression(part) for part in parts])
+    return _all_of([_classify_expression(part, font) for part in parts])
 
 
-def _classify_expression(text: str) -> Verdict:
+def _classify_expression(text: str, font: bool) -> Verdict:
     if not SPDX_OPERATOR.search(text):
-        return _classify_term(text)
+        return _classify_term(text, font)
     tokens = re.findall(r"\(|\)|[^\s()]+", text)
-    return _SpdxParser(tokens).parse()
+    return _SpdxParser(tokens, font).parse()
 
 
-def _classify_term(term: str) -> Verdict:
+def _classify_term(term: str, font: bool) -> Verdict:
     key = " ".join(term.lower().replace("licence", "license").split())
     for family, pattern in DENIED:
         if pattern.search(key):
             return Verdict("denied", (family,))
     if key in _ALLOWED_LOOKUP:
+        return Verdict("allowed")
+    if font and key in _FONT_LOOKUP:
         return Verdict("allowed")
     return Verdict("unknown")
 
@@ -168,8 +187,9 @@ class _SpdxParser:
     atom := "(" expr ")" | licence-id ["WITH" exception-id]
     """
 
-    def __init__(self, tokens: list[str]) -> None:
+    def __init__(self, tokens: list[str], font: bool) -> None:
         self.tokens = tokens
+        self.font = font
         self.pos = 0
 
     def parse(self) -> Verdict:
@@ -209,7 +229,7 @@ class _SpdxParser:
             if self._take() != ")":
                 return Verdict("unknown")
             return verdict
-        verdict = _classify_term(token)
+        verdict = _classify_term(token, self.font)
         if self._peek() == "WITH":
             # An exception such as Classpath-exception-2.0 relaxes a licence
             # but doesn't change its family, so the base licence decides.
@@ -339,7 +359,7 @@ def find_problems(
     used: set[LicenceException] = set()
     problems: list[Problem] = []
     for package in packages:
-        verdict = classify(package.licence)
+        verdict = classify(package.licence, font=is_font_package(package.ecosystem, package.name))
         if verdict.status == "allowed":
             continue
         key = (
