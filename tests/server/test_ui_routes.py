@@ -9,6 +9,7 @@ import pytest
 
 from stelle.core import actions
 from stelle.core.actions import ActionRegistry
+from stelle.core.dispatcher import Dispatcher
 from stelle.core.workspace import Workspace
 from stelle.data.engine import close_all
 from stelle.server.app import ARROW_STREAM, TOTAL_ROWS_HEADER
@@ -229,3 +230,73 @@ def test_stop_is_cli_only(clients: Clients, who: str) -> None:
     response = clients.by_name(who).post("/api/server/stop")
     assert response.status_code == 403
     assert stopped == []
+
+
+# Secrets from the UI
+
+
+def test_ui_saves_a_secret_and_gets_only_its_reference(
+    clients: Clients, dispatcher: Dispatcher
+) -> None:
+    value = "pw-from-the-dialog-7731"
+    response = clients.ui.put("/api/secrets/crm_pg", json={"value": value})
+    assert response.status_code == 200, response.text
+    assert response.json() == {"name": "crm_pg", "reference": "secret:crm_pg"}
+    assert value not in response.text
+    assert dispatcher.secrets.store.get("crm_pg") == value
+    names = clients.ui.get("/api/secrets").json()["names"]
+    assert "crm_pg" in names
+    assert value not in clients.ui.get("/api/secrets").text
+
+
+def test_bad_secret_name_is_refused(clients: Clients) -> None:
+    response = clients.ui.put("/api/secrets/bad name!", json={"value": "x"})
+    assert response.status_code == 400
+    assert response.json()["code"] == "invalid_secret_name"
+
+
+def test_empty_secret_is_refused_without_echoing(clients: Clients) -> None:
+    response = clients.ui.put("/api/secrets/ok", json={"value": ""})
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("who", ["cli", "mcp"])
+def test_secrets_routes_are_ui_only(clients: Clients, who: str) -> None:
+    client = clients.by_name(who)
+    assert client.put("/api/secrets/x", json={"value": "v"}).status_code == 403
+    assert client.get("/api/secrets").status_code == 403
+
+
+# Editor tabs
+
+
+def test_editor_tabs_round_trip(clients: Clients, workspace: Workspace) -> None:
+    assert clients.ui.get("/api/workspace/editor-tabs").json() == {"tabs": [], "active": None}
+    tabs = {
+        "tabs": [
+            {"id": "t1", "title": "Query 1", "sql": "SELECT 1"},
+            {"id": "t2", "title": "Totals", "sql": "SELECT count(*) FROM tx"},
+        ],
+        "active": "t2",
+    }
+    assert clients.ui.put("/api/workspace/editor-tabs", json=tabs).status_code == 200
+    assert clients.ui.get("/api/workspace/editor-tabs").json() == tabs
+    assert (workspace.state / "ui" / "editor-tabs.json").is_file()
+
+
+def test_unreadable_tabs_file_gives_no_tabs(clients: Clients, workspace: Workspace) -> None:
+    path = workspace.state / "ui" / "editor-tabs.json"
+    path.parent.mkdir(parents=True)
+    path.write_text("{not json")
+    assert clients.ui.get("/api/workspace/editor-tabs").json() == {"tabs": [], "active": None}
+
+
+def test_too_many_tabs_is_refused(clients: Clients) -> None:
+    tabs = [{"id": f"t{i}", "title": "q", "sql": ""} for i in range(51)]
+    response = clients.ui.put("/api/workspace/editor-tabs", json={"tabs": tabs})
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("who", ["cli", "mcp"])
+def test_editor_tabs_are_ui_only(clients: Clients, who: str) -> None:
+    assert clients.by_name(who).get("/api/workspace/editor-tabs").status_code == 403

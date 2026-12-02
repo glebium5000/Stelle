@@ -14,7 +14,7 @@ from urllib.parse import urlencode
 from fastapi import Body, Depends, FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
-from pydantic import BaseModel, JsonValue
+from pydantic import BaseModel, Field, JsonValue
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import stelle.core.builtin  # pyright: ignore[reportUnusedImport]  (registers actions)
@@ -24,6 +24,8 @@ from stelle.core.approvals import Approval, ApprovalStatus
 from stelle.core.audit import AuditEntry, AuditFilter, VerifyResult
 from stelle.core.dispatcher import Completed, Dispatcher, Pending
 from stelle.core.errors import StelleError
+from stelle.core.redact import SECRET_REF_PREFIX
+from stelle.core.secrets import check_name
 from stelle.core.settings import Settings
 from stelle.core.workspace import Workspace
 from stelle.server.auth import (
@@ -34,6 +36,7 @@ from stelle.server.auth import (
     LoginLinks,
     cookie_name,
 )
+from stelle.server.ui_state import EditorTabs, load_editor_tabs, save_editor_tabs
 from stelle.server.workspace_files import DataFiles, list_data_files
 
 # Each tool's actions register on import. A tool whose extra isn't installed is skipped.
@@ -116,6 +119,20 @@ class LoginLink(BaseModel):
 
 class Stopping(BaseModel):
     stopping: bool = True
+
+
+class SecretValue(BaseModel):
+    value: str = Field(min_length=1, max_length=10_000)
+
+
+class SecretSaved(BaseModel):
+    name: str
+    reference: str
+    """What to put in a source or action instead of the value: `secret:<name>`."""
+
+
+class SecretNames(BaseModel):
+    names: list[str]
 
 
 def _error(status: int, code: str, message: str) -> JSONResponse:
@@ -396,6 +413,30 @@ def create_app(
     @app.get("/api/workspace/files")
     def workspace_files(caller: UICaller) -> DataFiles:  # pyright: ignore[reportUnusedFunction]
         return list_data_files(workspace)
+
+    @app.get("/api/workspace/editor-tabs")
+    def get_editor_tabs(caller: UICaller) -> EditorTabs:  # pyright: ignore[reportUnusedFunction]
+        return load_editor_tabs(workspace)
+
+    @app.put("/api/workspace/editor-tabs")
+    def put_editor_tabs(  # pyright: ignore[reportUnusedFunction]
+        tabs: EditorTabs, caller: UICaller
+    ) -> EditorTabs:
+        save_editor_tabs(workspace, tabs)
+        return tabs
+
+    @app.get("/api/secrets")
+    def secret_names(caller: UICaller) -> SecretNames:  # pyright: ignore[reportUnusedFunction]
+        return SecretNames(names=sorted(dispatcher.secrets.store.list()))
+
+    @app.put("/api/secrets/{name}")
+    def set_secret(  # pyright: ignore[reportUnusedFunction]
+        name: str, body: SecretValue, caller: UICaller
+    ) -> SecretSaved:
+        """Save a value in the secret store. The response holds only its reference."""
+        store = dispatcher.secrets.store
+        store.set(check_name(name), body.value)
+        return SecretSaved(name=name, reference=f"{SECRET_REF_PREFIX}{name}")
 
     @app.post("/api/session/ui-link")
     def ui_link(caller: CLICaller) -> LoginLink:  # pyright: ignore[reportUnusedFunction]
