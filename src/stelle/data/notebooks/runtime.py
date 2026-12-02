@@ -743,6 +743,7 @@ class NotebookSession:
             return False
         inputs = self._inputs(graph, node)
         try:
+            ticket.check()
             table = self.manager.sql.run_to_cache(
                 node.cell.source,
                 self.schema,
@@ -812,7 +813,12 @@ class NotebookSession:
         frame = self.cache.temp_path(".arrows")
         ticket.on_interrupt(kernel.interrupt)
         try:
-            result = kernel.run(node.cell.source, label=node.label, table_path=frame)
+            result = kernel.run(
+                node.cell.source,
+                label=node.label,
+                table_path=frame,
+                cancelled=lambda: ticket.cancelled,
+            )
         except KernelDied as exc:
             tail = kernel.log_tail()
             self._drop_kernel()

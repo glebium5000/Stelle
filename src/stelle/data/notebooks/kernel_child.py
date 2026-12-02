@@ -36,8 +36,13 @@ class Channel:
         self._writer = writer
         self._lock = threading.Lock()
         self.inbox: queue.Queue[dict[str, Any]] = queue.Queue()
-        self.running = False
         self._main = threading.main_thread().ident
+        # Which run the main thread has, whether its code has started, and runs to stop
+        # the moment they start. An interrupt can arrive before the code does.
+        self._state = threading.Lock()
+        self._current: str | None = None
+        self._running = False
+        self._stop: set[str] = set()
 
     def send(self, message: dict[str, Any]) -> None:
         # The blank line first means a line cut short by an interrupt can't run into this one.
@@ -61,7 +66,7 @@ class Channel:
                     continue
                 kind = message.get("type")
                 if kind == "interrupt":
-                    self._interrupt()
+                    self._interrupt(str(message.get("run") or ""))
                 elif kind == "shutdown":
                     break
                 else:
@@ -69,9 +74,42 @@ class Channel:
         finally:
             os._exit(0)
 
-    def _interrupt(self) -> None:
-        if not self.running:
-            return
+    def take(self, run: str) -> bool:
+        """The main thread has this run. False if it was already told to stop."""
+        with self._state:
+            self._current = run
+            if run in self._stop:
+                self._stop.discard(run)
+                return False
+            return True
+
+    def code_starts(self) -> None:
+        """Called right before a cell's code runs. Raises if the run was stopped meanwhile."""
+        with self._state:
+            if self._current is not None and self._current in self._stop:
+                self._stop.discard(self._current)
+                raise KeyboardInterrupt
+            self._running = True
+
+    def code_ends(self) -> None:
+        with self._state:
+            self._running = False
+
+    def done(self, run: str) -> None:
+        with self._state:
+            self._current = None
+            self._running = False
+            self._stop.discard(run)
+            if len(self._stop) > 100:
+                self._stop.clear()
+
+    def _interrupt(self, run: str) -> None:
+        with self._state:
+            if self._current != run or not self._running:
+                # Not started yet, or over already. Remembered, so a run that is about to
+                # start stops at once. One that is over never matches again.
+                self._stop.add(run)
+                return
         if hasattr(signal, "pthread_kill") and self._main is not None:
             # A real signal, so a sleep or a blocking read is woken up too.
             signal.pthread_kill(self._main, signal.SIGINT)
@@ -237,8 +275,8 @@ def execute(message: dict[str, Any], namespace: dict[str, Any], channel: Channel
     stdout, stderr = sys.stdout, sys.stderr
     try:
         sys.stdout = sys.stderr = cast(Any, capture)
-        channel.running = True
         try:
+            channel.code_starts()
             tree = ast.parse(source, filename, "exec")
             last: ast.Expression | None = None
             if tree.body and isinstance(tree.body[-1], ast.Expr):
@@ -247,7 +285,7 @@ def execute(message: dict[str, Any], namespace: dict[str, Any], channel: Channel
             if last is not None:
                 value = eval(compile(last, filename, "eval"), namespace)
         finally:
-            channel.running = False
+            channel.code_ends()
             sys.stdout, sys.stderr = stdout, stderr
     except KeyboardInterrupt:
         result["status"] = "interrupted"
@@ -322,17 +360,20 @@ def main() -> None:
             continue
         if message.get("type") != "run":
             continue
+        run = str(message.get("run") or "")
+        stopped: dict[str, Any] = {
+            "type": "done",
+            "run": run,
+            "status": "interrupted",
+            "text": "",
+            "truncated": False,
+        }
         try:
-            result = execute(message, namespace, channel)
+            result = execute(message, namespace, channel) if channel.take(run) else stopped
         except KeyboardInterrupt:
-            channel.running = False
-            result = {
-                "type": "done",
-                "run": message.get("run"),
-                "status": "interrupted",
-                "text": "",
-                "truncated": False,
-            }
+            channel.code_ends()
+            result = stopped
+        channel.done(run)
         channel.send(result)
 
 

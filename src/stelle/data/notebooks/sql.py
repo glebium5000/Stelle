@@ -77,9 +77,14 @@ class NotebookSql:
     # What exists
 
     def known_tables(self) -> frozenset[str]:
-        """Every table and view name DuckDB can resolve, lower case. Cached for two seconds."""
+        """Every table and view name DuckDB can resolve, lower case. Cached for two seconds.
+
+        While a write is running or waiting, the last answer is given again, so
+        showing a notebook never queues behind it.
+        """
         with self._known_lock:
-            if self._known is not None and time.monotonic() - self._known_at < _KNOWN_TTL:
+            fresh = time.monotonic() - self._known_at < _KNOWN_TTL
+            if self._known is not None and (fresh or self.engine.db.write_pending):
                 return self._known
         with self.engine.db.read() as cur:
             # Other notebooks' views only resolve with their schema in front, so a bare

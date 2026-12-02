@@ -125,8 +125,19 @@ class Kernel:
                 "The Python kernel didn't start. " + self._log_hint(),
             )
 
-    def run(self, source: str, *, label: str, table_path: Path) -> KernelResult:
-        """Run a cell's code and wait for it. Raises `KernelDied` if the process ends first."""
+    def run(
+        self,
+        source: str,
+        *,
+        label: str,
+        table_path: Path,
+        cancelled: Callable[[], bool] = lambda: False,
+    ) -> KernelResult:
+        """Run a cell's code and wait for it. Raises `KernelDied` if the process ends first.
+
+        `cancelled` is asked once the run has been sent, for a cancel that came
+        in before there was a run to interrupt.
+        """
         with self._run_lock:
             if not self.alive:
                 raise KernelDied(self._exit_code())
@@ -144,6 +155,8 @@ class Kernel:
                         "table_path": str(table_path),
                     }
                 )
+                if cancelled():
+                    self.interrupt()
                 self._done.wait()
                 result = self._result
             finally:
@@ -169,7 +182,8 @@ class Kernel:
         if run_id is None or not self.alive:
             return
         with contextlib.suppress(KernelDied):
-            self._send({"type": "interrupt"})
+            # The kernel is told which run, so a late interrupt can't stop the next cell.
+            self._send({"type": "interrupt", "run": run_id})
 
         def enforce() -> None:
             if not self._done.wait(grace) and self._run_id == run_id:

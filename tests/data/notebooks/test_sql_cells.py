@@ -365,6 +365,23 @@ def test_edits_while_a_run_is_going_do_not_mix_up_outputs(
     assert by_id(session.view(), "base").state == "stale"
 
 
+def test_showing_a_notebook_does_not_wait_behind_a_write(
+    manager: NotebookManager, write_notebook: WriteNotebook
+) -> None:
+    write_notebook("chain", CHAIN)
+    session = manager.session("chain")
+    session.view()
+    with manager.engine.db.write():
+        assert manager.engine.db.write_pending
+        # The table names are a few seconds old by now, and still good enough to show cells.
+        manager.sql._known_at = 0.0  # pyright: ignore[reportPrivateUsage]
+        started = time.monotonic()
+        view = session.view()
+        assert time.monotonic() - started < 1
+    assert set(states(view).values()) == {"stale"}
+    assert not manager.engine.db.write_pending
+
+
 def test_view_for_mcp_has_previews_and_stays_under_the_cap(
     loaded: Dispatcher, manager: NotebookManager, write_notebook: WriteNotebook
 ) -> None:

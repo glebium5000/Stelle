@@ -374,6 +374,27 @@ def test_kernel_that_ignores_an_interrupt_is_killed(kernel: Kernel, tmp_path: Pa
     kernel.stop()
 
 
+def test_an_interrupt_sent_before_the_code_starts_still_stops_it(
+    kernel: Kernel, tmp_path: Path
+) -> None:
+    kernel.start()
+    started = time.monotonic()
+    # Cancelled before the run was even sent: the kernel is told as soon as it has been.
+    result = kernel.run(
+        "import time\ntime.sleep(60)",
+        label="sleeper",
+        table_path=tmp_path / "t.arrows",
+        cancelled=lambda: True,
+    )
+    assert result.status == "interrupted"
+    assert time.monotonic() - started < 1
+    # A late interrupt for that run doesn't stop the next one.
+    kernel._send({"type": "interrupt", "run": "gone"})  # pyright: ignore[reportPrivateUsage]
+    after = kernel.run("21 * 2", label="after", table_path=tmp_path / "t.arrows")
+    assert (after.status, after.text) == ("ok", "42\n")
+    kernel.stop()
+
+
 def test_printing_cannot_break_the_protocol(kernel: Kernel, tmp_path: Path) -> None:
     kernel.start()
     source = (

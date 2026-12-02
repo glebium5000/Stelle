@@ -84,6 +84,12 @@ class _ReadWriteLock:
             self._writer = False
             self._cond.notify_all()
 
+    @property
+    def write_pending(self) -> bool:
+        """A write is running or waiting, so a new read would have to wait for it."""
+        with self._cond:
+            return self._writer or self._waiting_writers > 0
+
 
 class Database:
     def __init__(
@@ -161,6 +167,12 @@ class Database:
                 con.close()
         finally:
             self._lock.release_write()
+
+    @property
+    def write_pending(self) -> bool:
+        """True while a write is running or waiting for queries to finish. A read started
+        now would wait behind it."""
+        return self._lock.write_pending
 
     def close(self) -> None:
         if self._lock.acquire_write(self.write_timeout):
