@@ -153,7 +153,9 @@ export function AppShell() {
 
   const screens: Record<Route, ReactNode> = {
     data: <DataScreen />,
-    notebooks: <NotebooksScreen open={rest} onOpen={(name) => go("notebooks", name)} />,
+    notebooks: (
+      <NotebooksScreen open={rest} onOpen={(name) => go("notebooks", name)} theme={theme} />
+    ),
     approvals: <ApprovalsView />,
     audit: <AuditView />,
   };

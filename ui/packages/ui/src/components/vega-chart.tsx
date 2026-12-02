@@ -186,7 +186,11 @@ export function VegaChart({ spec, rows, theme, label, className, ref, onError }:
 
   return (
     <div className={cn("w-full", className)}>
-      <div ref={host} role="img" aria-label={label} className="w-full" hidden={failed !== null} />
+      {/* Vega puts its own role and label on the element it draws in, so the name goes
+          on a wrapper it doesn't touch. */}
+      <div role="img" aria-label={label} className="w-full" hidden={failed !== null}>
+        <div ref={host} className="w-full" />
+      </div>
       {failed !== null ? (
         <p role="alert" className="text-danger text-sm">
           This chart can't be drawn: {failed}

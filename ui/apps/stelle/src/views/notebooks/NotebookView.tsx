@@ -5,9 +5,9 @@ import {
   Save,
   type SQLNamespace,
   Square,
+  type Theme,
   Tooltip,
   toast,
-  useTheme,
 } from "@stelle/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useMemo, useState } from "react";
@@ -70,10 +70,9 @@ function Conflict({ session }: { session: NotebookSession }) {
   );
 }
 
-export function NotebookView({ name }: { name: string }) {
+export function NotebookView({ name, theme = "light" }: { name: string; theme?: Theme }) {
   const { session, state } = useNotebookSession(name);
   const queryClient = useQueryClient();
-  const { theme } = useTheme();
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const view = state.view;
   const cells = useMemo(() => view?.cells ?? [], [view?.cells]);
