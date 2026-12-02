@@ -14,7 +14,7 @@ Brief: `docs/brief-data-stage1.md`.
 | STL-04 | Data engine: sources, import, attach, read-only queries, paging | Done |
 | STL-05 | Profiling, explain and schema | Done |
 | STL-06 | Design system, app shell and Data view | Done |
-| STL-07 | Notebooks and charts | Planned |
+| STL-07 | Notebooks and charts | Issued |
 | STL-08 | Profile and explain panels, approvals and audit views, MCP polish | Done |
 | STL-09 | Hardening and v0.1.0 release | Planned |
 
