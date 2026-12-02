@@ -86,6 +86,7 @@ STATUS: dict[str, int] = {
 ARROW_STREAM = "application/vnd.apache.arrow.stream"
 TOTAL_ROWS_HEADER = "X-Stelle-Total-Rows"
 MAX_PAGE_ROWS = 10_000
+MAX_AUDIT_PAGE = 500
 
 INTERNAL_ERROR = (
     "Something went wrong inside Stelle. The details are in the server's log. "
@@ -133,6 +134,21 @@ class SecretSaved(BaseModel):
 
 class SecretNames(BaseModel):
     names: list[str]
+
+
+class AuditPage(BaseModel):
+    """One page of the audit log, newest first."""
+
+    total: int
+    """Entries that match the filters, across all pages."""
+
+    offset: int
+    entries: list[AuditEntry]
+    tools: list[str]
+    """Every tool in the log, for filtering. Ignores the filters."""
+
+    actors: list[str]
+    """Every actor in the log, for filtering. Ignores the filters."""
 
 
 def _error(status: int, code: str, message: str) -> JSONResponse:
@@ -384,6 +400,28 @@ def create_app(
             AuditFilter(since=since, until=until, tool=tool, actor=actor)
         )
         return entries[-limit:] if limit else entries
+
+    @app.get("/api/audit/entries")
+    def audit_page(  # pyright: ignore[reportUnusedFunction]
+        caller: UserCaller,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        tool: str | None = None,
+        actor: str | None = None,
+        offset: Annotated[int, Query(ge=0)] = 0,
+        limit: Annotated[int, Query(ge=1, le=MAX_AUDIT_PAGE)] = 50,
+    ) -> AuditPage:
+        """Audit entries newest first, a page at a time, for the audit screen."""
+        everything = dispatcher.audit.read()
+        wanted = AuditFilter(since=since, until=until, tool=tool, actor=actor)
+        matching = [e for e in reversed(everything) if wanted.matches(e)]
+        return AuditPage(
+            total=len(matching),
+            offset=offset,
+            entries=matching[offset : offset + limit],
+            tools=sorted({e.tool for e in everything}),
+            actors=sorted({e.actor for e in everything}),
+        )
 
     @app.get("/api/audit/verify")
     def verify(caller: UserCaller) -> VerifyResult:  # pyright: ignore[reportUnusedFunction]

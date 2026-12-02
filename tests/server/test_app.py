@@ -25,6 +25,7 @@ USER_ONLY: list[Endpoint] = [
     ("POST", "/api/allowances", {"action_class": "write"}),
     ("DELETE", "/api/allowances?action_class=write", None),
     ("GET", "/api/audit", None),
+    ("GET", "/api/audit/entries", None),
     ("GET", "/api/audit/verify", None),
 ]
 
@@ -291,6 +292,61 @@ def test_audit_filters_and_verify(clients: Clients) -> None:
         "line": None,
         "reason": None,
     }
+
+
+def test_audit_pages_newest_first(clients: Clients) -> None:
+    for _ in range(3):
+        clients.mcp.post("/api/actions/stelle_ping", json={})
+    approval_id = _pending(clients)
+    clients.ui.post(f"/api/approvals/{approval_id}/reject")
+
+    page = clients.ui.get("/api/audit/entries", params={"limit": 2}).json()
+    assert page["total"] == 5
+    assert page["offset"] == 0
+    assert [e["tool"] for e in page["entries"]] == ["stelle_note", "stelle_note"]
+    assert page["entries"][0]["actor"] == "ui"
+    assert page["entries"][0]["approval"]["decision"] == "rejected"
+    assert page["tools"] == ["stelle_note", "stelle_ping"]
+    assert page["actors"] == ["mcp:claude-code", "ui"]
+
+    rest = clients.ui.get("/api/audit/entries", params={"offset": 2, "limit": 10}).json()
+    assert [e["tool"] for e in rest["entries"]] == ["stelle_ping"] * 3
+    stamps = [e["ts"] for e in page["entries"] + rest["entries"]]
+    assert stamps == sorted(stamps, reverse=True)
+
+    pings = clients.cli.get(
+        "/api/audit/entries", params={"tool": "stelle_ping", "actor": "mcp"}
+    ).json()
+    assert pings["total"] == 3
+    assert pings["tools"] == ["stelle_note", "stelle_ping"]
+    future = clients.ui.get("/api/audit/entries", params={"since": "2999-01-01T00:00:00Z"})
+    assert future.json()["total"] == 0
+    assert future.json()["entries"] == []
+    assert clients.ui.get("/api/audit/entries", params={"limit": 501}).status_code == 422
+
+
+def test_allowance_grant_is_in_the_audit_log(clients: Clients) -> None:
+    clients.ui.post("/api/allowances", json={"action_class": "write"})
+    ran = clients.mcp.post("/api/actions/stelle_note", json={"text": "allowed"})
+    assert ran.json()["status"] == "ok"
+    entries = clients.ui.get("/api/audit/entries").json()["entries"]
+    assert [e["tool"] for e in entries] == ["stelle_note", "session_allow"]
+    assert entries[0]["approval"] == {"decision": "allowed_for_session"}
+    assert entries[1]["actor"] == "ui"
+    assert entries[1]["approval"]["decision"] == "granted"
+
+
+def test_verify_names_an_edited_line(clients: Clients, workspace: Workspace) -> None:
+    for _ in range(3):
+        clients.mcp.post("/api/actions/stelle_ping", json={})
+    assert clients.ui.get("/api/audit/verify").json()["ok"] is True
+    lines = workspace.audit_file.read_text(encoding="utf-8").splitlines()
+    lines[1] = lines[1].replace('"stelle_ping"', '"stelle_pong"')
+    workspace.audit_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    result = clients.ui.get("/api/audit/verify").json()
+    assert result["ok"] is False
+    assert result["line"] == 2
+    assert "changed" in result["reason"]
 
 
 def test_list_approvals_by_status(clients: Clients) -> None:
