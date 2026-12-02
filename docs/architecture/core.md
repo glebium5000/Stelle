@@ -77,7 +77,7 @@ Settings pick the backend: `keyring` (default), `env` (`STELLE_SECRET_<NAME>`, r
 Before an audit entry or approval file is written, and before a result or error is returned, the redactor:
 
 - replaces any value `resolve()` handed out with its `secret:<name>` reference;
-- replaces values under keys that look like secrets (`password`, `passphrase`, `token`, `secret`, `authorization`, `api_key`, any case) with `[redacted]`, except references, booleans and nulls. Keys are split into words, and a key with the word `tokens`, `count`, `limit`, `max` or `min`, such as `max_tokens`, holds a number and isn't redacted;
+- replaces values under keys that look like secrets (`password`, `passphrase`, `token`, `secret`, `authorization`, `api_key`, any case) with `[redacted]`, except references, booleans and nulls. Keys are split into words, and a key with the word `count`, `limit`, `max` or `min`, such as `max_tokens`, holds a number and isn't redacted. The word `tokens` counts as a credential only after a word like `access`, `refresh`, `id` or `oauth`, so `access_tokens` is redacted and `prompt_tokens` isn't;
 - scrubs those values from every other string in the record, such as a summary or an error message that quotes them.
 
 When an MCP client passes a password in plain text, the approval file holds `[redacted]` and the real arguments stay in the memory of the process that created the approval. If that process stops, approving fails with `approval_expired` and the user asks for the call again with a `secret:<name>` reference.

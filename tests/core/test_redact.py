@@ -9,12 +9,16 @@ SECRET_KEYS = [
     "id_token", "HTTPToken", "bearer_token", "secret", "secrets", "client_secret",
     "clientSecret", "Authorization", "authorisation", "proxy-authorization", "api_key",
     "apiKey", "APIKey", "X-Api-Key", "apikey", "terminal_token", "secret_tokens",
+    # Plural credential names (STL-05).
+    "access_tokens", "refresh_tokens", "id_tokens", "api_keys", "passwords", "secrets",
+    "client_secrets", "accessTokens", "oauth_tokens", "bearer-tokens", "session_tokens",
 ]  # fmt: skip
 
 NOT_SECRET_KEYS = [
     "text", "path", "user", "sql", "url", "host", "max_tokens", "maxTokens", "max-tokens",
     "tokens", "tokens_used", "num_tokens", "prompt_tokens", "completion_tokens",
-    "outputTokens", "access_tokens", "token_count", "tokenCount", "token_limit",
+    "outputTokens", "token_count", "tokenCount", "token_limit", "total_tokens",
+    "input_tokens", "cached_tokens", "reasoning_tokens", "tokens_per_second",
     "rate_limit_tokens", "min_tokens", "password_min_length", "max_password_age",
     "secret_count", "api_key_limit", "maximum_token_age", "keys", "key", "passenger",
 ]  # fmt: skip
@@ -36,11 +40,19 @@ def test_enough_keys_either_way() -> None:
 
 
 def test_counts_keep_their_values() -> None:
-    data: JsonValue = {"max_tokens": 4096, "tokens_used": 12, "access_token": "abcd-1234"}
+    data: JsonValue = {
+        "max_tokens": 4096,
+        "tokens_used": 12,
+        "total_tokens": 99,
+        "access_token": "abcd-1234",
+        "refresh_tokens": ["rt-12345678"],
+    }
     assert Redactor().redact(data) == {
         "max_tokens": 4096,
         "tokens_used": 12,
+        "total_tokens": 99,
         "access_token": REDACTED,
+        "refresh_tokens": REDACTED,
     }
 
 

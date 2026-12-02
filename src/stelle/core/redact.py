@@ -8,8 +8,10 @@ Two rules, applied together:
    unless it is a `secret:<name>` reference, a boolean or null. The replaced value is also scrubbed
    from every other string in the same record, such as a summary that quotes it.
 
-Counts aren't secrets: a key with the word `tokens`, `count`, `limit`, `max` or
-`min` in it, such as `max_tokens` or `token_count`, doesn't match.
+Counts aren't secrets: a key with the word `count`, `limit`, `max` or `min` in it,
+such as `max_tokens` or `token_count`, doesn't match. The word `tokens` means a count
+of model tokens (`tokens_used`, `prompt_tokens`) unless the word before it names a
+kind of credential, as in `access_tokens` or `refresh_tokens`.
 """
 
 import re
@@ -31,7 +33,15 @@ NOT_SECRET_WORDS = frozenset(
 """A key with one of these words holds a number about secrets, not a secret."""
 
 PLURAL_TOKENS = "tokens"
-"""`tokens` on its own means a count of model tokens, as in `tokens_used`. It's ignored."""
+"""`tokens` usually means a count of model tokens, as in `tokens_used`, and is ignored."""
+
+CREDENTIAL_TOKEN_KINDS = frozenset(
+    {
+        "access", "api", "app", "auth", "bearer", "client", "csrf", "id", "jwt", "oauth",
+        "personal", "refresh", "session", "xsrf",
+    }
+)  # fmt: skip
+"""Words that make the next word `tokens` mean credentials: `access_tokens`, `id_tokens`."""
 
 _WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
 
@@ -51,8 +61,13 @@ def is_secret_key(key: str) -> bool:
     words = key_words(key)
     if any(w in NOT_SECRET_WORDS for w in words):
         return False
-    joined = "_".join(w for w in words if w != PLURAL_TOKENS)
-    return SECRET_KEY.search(joined) is not None
+    kept: list[str] = []
+    for i, word in enumerate(words):
+        if word != PLURAL_TOKENS:
+            kept.append(word)
+        elif i > 0 and words[i - 1] in CREDENTIAL_TOKEN_KINDS:
+            kept.append("token")
+    return SECRET_KEY.search("_".join(kept)) is not None
 
 
 def is_secret_ref(value: object) -> bool:
