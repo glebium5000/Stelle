@@ -1,0 +1,178 @@
+import {
+  Badge,
+  CheckSquare,
+  cn,
+  Monitor,
+  Moon,
+  Sun,
+  Table2,
+  type ThemeChoice,
+  Toaster,
+  Tooltip,
+  TooltipProvider,
+  useTheme,
+} from "@stelle/ui";
+import { useQuery } from "@tanstack/react-query";
+import { type ReactNode, useMemo } from "react";
+import { getJson } from "../api/client";
+import type { Approval, Health } from "../api/types";
+import { ApprovalsView } from "../views/ApprovalsView";
+import { DataScreen } from "../views/data/DataScreen";
+import { CommandPalette } from "./CommandPalette";
+import { type AppCommand, useCommandRegistry, useCommands, useShortcutListener } from "./commands";
+import { type Route, useRoute } from "./route";
+
+const THEME_NEXT: Record<ThemeChoice, ThemeChoice> = {
+  system: "light",
+  light: "dark",
+  dark: "system",
+};
+const THEME_LABEL: Record<ThemeChoice, string> = {
+  system: "Theme follows the system",
+  light: "Light theme",
+  dark: "Dark theme",
+};
+
+export function usePendingApprovals() {
+  return useQuery({
+    queryKey: ["approvals", "pending"],
+    queryFn: ({ signal }) => getJson<Approval[]>("/api/approvals?status=pending", signal),
+    refetchInterval: 5000,
+  });
+}
+
+function RailButton({
+  label,
+  active,
+  onClick,
+  children,
+  badge,
+}: {
+  label: string;
+  active: boolean;
+  onClick: () => void;
+  children: ReactNode;
+  badge?: number;
+}) {
+  return (
+    <Tooltip content={label} side="right">
+      <button
+        type="button"
+        aria-label={badge ? `${label}, ${badge} waiting` : label}
+        aria-current={active ? "page" : undefined}
+        onClick={onClick}
+        className={cn(
+          "relative flex size-9 items-center justify-center rounded-sm text-muted hover:bg-sunken hover:text-fg [&_svg]:size-4.5",
+          active && "bg-accent-soft text-accent hover:bg-accent-soft hover:text-accent",
+        )}
+      >
+        {children}
+        {badge ? (
+          <Badge tone="accent" className="absolute -top-0.5 -right-0.5 h-4 min-w-4 px-1">
+            {badge > 99 ? "99+" : badge}
+          </Badge>
+        ) : null}
+      </button>
+    </Tooltip>
+  );
+}
+
+export function AppShell() {
+  const [route, go] = useRoute();
+  const { choice, theme, setChoice } = useTheme();
+  const pending = usePendingApprovals();
+  const health = useQuery({
+    queryKey: ["health"],
+    queryFn: ({ signal }) => getJson<Health>("/api/health", signal),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const setPaletteOpen = useCommandRegistry((s) => s.setPaletteOpen);
+  useShortcutListener();
+
+  const commands = useMemo<AppCommand[]>(
+    () => [
+      {
+        id: "palette.open",
+        label: "Show commands",
+        group: "General",
+        shortcut: { mod: true, code: "KeyK" },
+        run: () => setPaletteOpen(!useCommandRegistry.getState().paletteOpen),
+      },
+      { id: "go.data", label: "Go to Data", group: "General", run: () => go("data") },
+      {
+        id: "go.approvals",
+        label: "Go to Approvals",
+        group: "General",
+        run: () => go("approvals"),
+      },
+      {
+        id: "theme.system",
+        label: "Theme: follow the system",
+        group: "General",
+        run: () => setChoice("system"),
+      },
+      { id: "theme.light", label: "Theme: light", group: "General", run: () => setChoice("light") },
+      { id: "theme.dark", label: "Theme: dark", group: "General", run: () => setChoice("dark") },
+    ],
+    [setPaletteOpen, setChoice, go],
+  );
+  useCommands(commands);
+
+  const count = pending.data?.length ?? 0;
+  const screens: Record<Route, ReactNode> = {
+    data: <DataScreen />,
+    approvals: (
+      <ApprovalsView
+        approvals={pending.data ?? []}
+        loading={pending.isPending}
+        error={pending.error}
+      />
+    ),
+  };
+
+  return (
+    <TooltipProvider>
+      <div className="flex h-full min-w-[1280px] bg-canvas text-fg">
+        <nav
+          aria-label="Tools"
+          className="flex w-12 shrink-0 flex-col items-center gap-1 border-line border-r bg-raised py-2"
+        >
+          <RailButton label="Data" active={route === "data"} onClick={() => go("data")}>
+            <Table2 aria-hidden />
+          </RailButton>
+          <div className="mt-auto flex flex-col items-center gap-1">
+            <RailButton
+              label="Approvals"
+              active={route === "approvals"}
+              onClick={() => go("approvals")}
+              badge={count}
+            >
+              <CheckSquare aria-hidden />
+            </RailButton>
+            <RailButton
+              label={`${THEME_LABEL[choice]}. Click to change.`}
+              active={false}
+              onClick={() => setChoice(THEME_NEXT[choice])}
+            >
+              {choice === "system" ? (
+                <Monitor aria-hidden />
+              ) : choice === "light" ? (
+                <Sun aria-hidden />
+              ) : (
+                <Moon aria-hidden />
+              )}
+            </RailButton>
+          </div>
+        </nav>
+        <main
+          className="flex min-w-0 flex-1 flex-col"
+          aria-label={health.data?.workspace ?? "Stelle"}
+        >
+          {screens[route]}
+        </main>
+      </div>
+      <CommandPalette />
+      <Toaster theme={theme} />
+    </TooltipProvider>
+  );
+}

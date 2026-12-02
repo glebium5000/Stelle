@@ -1,8 +1,17 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useState } from "react";
+import { AppShell } from "./shell/AppShell";
+
 export function App() {
+  const [client] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
+      }),
+  );
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-2">
-      <h1 className="text-3xl font-semibold">Stelle</h1>
-      <p className="text-neutral-500">Local tools for data, APIs and PDFs.</p>
-    </main>
+    <QueryClientProvider client={client}>
+      <AppShell />
+    </QueryClientProvider>
   );
 }
