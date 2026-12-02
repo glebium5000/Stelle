@@ -2,6 +2,54 @@
 
 Newest first. Each entry names the task it came from.
 
+## STL-06, 2 Dec 2026
+
+### Design direction
+
+- The direction is in `docs/design.md`. The grid is banded like green-bar printout paper, three rows plain and three tinted, so the eye can follow a wide row. The rest is flat panels, 1px lines, cool grey-green neutrals and a ballpoint-blue accent.
+- System fonts, with tabular figures for numbers. The web fonts worth using are under the SIL Open Font Licence, which isn't on the licence list. Gleb to decide whether to allow OFL fonts and pick one.
+- Body text is 13px and grid rows 24px. Numeric columns are right-aligned, nulls show as a faint italic `null` and negative numbers are red.
+
+### Components and dependencies
+
+- In `ui/packages/ui`: radix-ui 1.8 (MIT), cmdk 1.1 (MIT), @tanstack/react-table 9.3 (MIT), @tanstack/react-virtual 3.14 (MIT), react-resizable-panels 4.27 (MIT), the CodeMirror 6 packages (MIT) with @lezer/highlight (MIT), class-variance-authority 0.7 (Apache-2.0), clsx 2.1 (MIT), tailwind-merge 3.7 (MIT), lucide-react 1.85 (ISC) and sonner 2.0 (MIT). In the app: @tanstack/react-query 5.108 (MIT), zustand 5.1 (MIT) and apache-arrow 21.2 (Apache-2.0). Dev only: @playwright/test 1.65 (Apache-2.0). Licences checked on the npm registry's metadata for each package and by `pnpm licenses list`. The licence check passes.
+- Context7 wasn't available in this session. APIs were checked against the installed type declarations, the docs TanStack Table ships in its package, and by running them. TanStack Table 9, react-resizable-panels 4 and lucide-react 1 all changed their APIs from the versions most examples use.
+- The components follow shadcn/ui's structure (Radix underneath, `cva` variants, a `cn` helper) and were written for these tokens rather than copied in with the shadcn CLI. The toast is sonner, as in current shadcn.
+- Icons are re-exported from `@stelle/ui`, so the app imports UI pieces from that package only.
+- The data grid uses TanStack Table for columns only: sizes, resizing, visibility and sort state. Rows never go through the table. TanStack Virtual draws the visible rows straight from the page cache. Past 8 million pixels of rows (about 333,000 rows) the scroll area is capped and the scroll position is stretched over the real rows, because browsers cap an element's height near 33 million pixels in Chrome and 18 million in Firefox.
+- The SQL editor uses PostgreSQL's CodeMirror dialect with DuckDB's extra keywords. CodeMirror's SQL completion only offers columns after `table.`, so a second completion source offers the columns of every table the current statement names after `FROM` or `JOIN`.
+
+### Data view
+
+- Pages are 2,000 rows of Arrow IPC. The cache keeps at most three and drops the least recently used. It cancels requests for pages that scrolled out of view.
+- A query starts with `data_query` (`limit: 0`, `wait_seconds: 0.3`), then polls `data_job_status` every 200 ms. Column types come from one `data_get_page` row, since Arrow types aren't DuckDB's type names.
+- Sorting wraps the query as `SELECT * FROM (<query>) AS q ORDER BY 3 DESC`, by column position, so duplicate column names still sort. Filters use quoted names and quoted values. Each sorted or filtered run is a new query, so it shows in history as its own entry. `DESCRIBE`, `SHOW`, `SUMMARIZE` and `EXPLAIN` results can't be sorted or filtered.
+- Editor tabs are saved in `.stelle/ui/editor-tabs.json` through `GET` and `PUT /api/workspace/editor-tabs` (UI token only). Browser storage is kept per port, and the port can change between launches.
+- The database dialog saves a typed password with `PUT /api/secrets/{name}` (UI token only), which answers with the reference only, then calls `data_attach_database` with `secret:<name>`. `GET /api/secrets` lists names for the "saved secret" choice. A workspace on the `env` backend can't save secrets this way, since that store is read-only.
+- The approvals screen lists pending approvals without buttons. Approving still happens with `stelle approvals`. STL-08 adds the buttons.
+- The UI's API types are written by hand in `ui/apps/stelle/src/api/types.ts`, not generated with `@hey-api/openapi-ts` as spec section 8 says. Action outputs are a plain object in the OpenAPI schema, so a generated client would type them as `unknown`. Gleb to decide whether to give each action route its own response model and generate the client later.
+
+### Server and CLI
+
+- New routes: `GET /api/data/results/{id}/pages` (UI and CLI tokens), `GET /api/workspace/files` (UI), `POST /api/session/ui-link` (CLI) and `POST /api/server/stop` (CLI). The secrets and editor-tab routes above are also new. The brief didn't list them. Gleb to confirm.
+- The pages route sends `X-Stelle-Total-Rows` with the page.
+- The workspace file listing is in `server/workspace_files.py`, because the brief kept this task out of `core/`. It skips `.stelle/`, hidden folders and symlinked folders, and stops at 2,000 files. Gleb to decide whether it moves to the core.
+- `stelle open` gets a one-time code that works for five minutes and is kept in the server's memory. Opening it sets the same UI cookie as the launch link. With `--no-browser`, or when no browser opens, it prints the link.
+- `stelle stop` asks the server to stop through the API with the CLI token, the same graceful shutdown as Ctrl+C, and waits up to 15 seconds. Without `cli.json` it sends SIGTERM to the PID in `server.json`. On Windows that fallback isn't available and it says so.
+- The security page doesn't mention the one-time links or the secrets route yet, since this task's brief didn't cover that file. Worth a line in STL-08 or STL-09.
+
+### Packaging
+
+- `pnpm -C ui build` writes to `src/stelle/server/static`. uv_build includes that folder in both the wheel and the sdist although it's gitignored. Checked by building both. A wheel built before the UI is built serves the "UI isn't built" page. `release.yml` doesn't build the UI yet; that's STL-09.
+- The built app is one 1.26 MB script (380 KB gzipped). It loads from 127.0.0.1, so it isn't split.
+
+### Tests
+
+- Vitest: 20 tests in `ui/packages/ui` and 40 in the app, run by `uv run poe check`.
+- Playwright: 8 tests in `ui/apps/stelle/e2e`, run with `pnpm -C ui e2e` and by the `ui` job in `e2e.yml`, which takes a `rows` input for the fixture size. They passed here with 50,000 and with 5,000,000 rows. With 5 million rows the grid reached the last row, never held more than three pages, sorted the whole result correctly and the JS heap was 37 MB. That's the heap reported by Chrome's DevTools protocol; total process memory wasn't measured.
+- The database dialog test intercepts the secrets and attach calls in the browser and checks the action call carries `secret:<name>` and never the password. A real Postgres attach from the dialog wasn't run.
+- Not checked: Windows and macOS, Firefox and Safari, and a run of the E2E workflow on GitHub.
+
 ## Planning, 2 Dec 2026 (after STL-04)
 
 - STL-05 and STL-06 run in parallel. STL-06 builds the Data view on the STL-04 actions only; the profile and explain panels move to STL-08.
