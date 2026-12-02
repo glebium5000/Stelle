@@ -9,8 +9,8 @@ Brief: `docs/brief-data-stage1.md`.
 | ID | Task | Status |
 | --- | --- | --- |
 | STL-01 | Repo scaffold, tooling, lean CI, licence check | Done |
-| STL-02 | Core: workspace, settings, errors, secrets, audit log, approvals | In review |
-| STL-03 | Server, CLI and MCP skeleton | Planned |
+| STL-02 | Core: workspace, settings, errors, secrets, audit log, approvals | Done |
+| STL-03 | Server, CLI and MCP bridge | Issued |
 | STL-04 | Data engine: sources, import, attach, read-only queries, paging | Planned |
 | STL-05 | Profiling and explain | Planned |
 | STL-06 | UI shell, design system, Data view | Planned |

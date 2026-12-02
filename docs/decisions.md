@@ -2,6 +2,14 @@
 
 Newest first. Each entry names the task it came from.
 
+## STL-02 review, 2 Dec 2026
+
+- Plain-text passwords from MCP clients: keep the STL-02 behaviour (redacted on disk, held in memory, `approval_expired` after a restart) rather than refusing the call.
+- The core redacts returned results as well as what it writes to disk. Moved to STL-03.
+- The secret-key pattern is too broad: counts such as `max_tokens` get redacted, and an approval holding one can expire. Narrowed in STL-03.
+- `FileStore` should read scrypt `r` and `p` from the file header. Fixed in STL-03.
+- Accepted as built: per-entry `hash` with `prev_hash` linking and `head.json`, filelock, `ap_` ids, passphrase supplied by the caller.
+
 ## STL-02, 2 Dec 2026
 
 - Dependencies: pydantic 2.14 (MIT), keyring 25.7 (MIT), cryptography 51 (Apache-2.0 or BSD-3-Clause) and filelock 4.3 (MIT). Licences checked on each project's PyPI page. keyring pulls in jaraco.classes, jaraco.context, jaraco.functools, more-itertools (MIT), SecretStorage (BSD-3-Clause) and jeepney (MIT); cryptography pulls in cffi (MIT-0) and pycparser (BSD-3-Clause). The licence check passes.
