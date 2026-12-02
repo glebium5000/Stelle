@@ -42,6 +42,33 @@ The server refuses any request whose `Host` isn't `127.0.0.1:<port>` or `localho
 
 The UI token is swapped for the cookie on the first request and dropped from the address bar. It stays valid until the server stops, so you can open the printed link again. The access log is off, so the token isn't written to the server's output. A server started in the background by `stelle mcp` doesn't print the link at all.
 
+### One-time sign-in links
+
+`stelle open` asks the running server for a sign-in link with the CLI token (`POST /api/session/ui-link`). The link carries a random one-time code, not the UI token. The server keeps the code in memory for five minutes. The first request with it gets the UI cookie and a redirect that drops the code from the address bar; after that, or after five minutes, the code is refused with 401 and the page says to run `stelle open` again. With `--no-browser`, or when no browser opens, the command prints the link instead.
+
+### What each token can call
+
+| Route | UI | CLI | MCP |
+| --- | --- | --- | --- |
+| `GET /api/health`, `GET /api/tools` | Yes | Yes | Yes |
+| `POST /api/actions/{name}` | Runs | Runs | Read runs; write and network wait for approval unless allowed; destructive always waits |
+| `GET /api/approvals/{id}` | Yes | Yes | Yes |
+| `GET /api/approvals`, `POST /api/approvals/{id}/approve` and `/reject` | Yes | Yes | 403 |
+| `GET`, `POST` and `DELETE /api/allowances` | Yes | Yes | 403 |
+| `GET /api/audit`, `GET /api/audit/entries`, `GET /api/audit/verify` | Yes | Yes | 403 |
+| `GET /api/data/results/{id}/pages` | Yes | Yes | 403 |
+| `GET /api/workspace/files`, `GET` and `PUT /api/workspace/editor-tabs` | Yes | 403 | 403 |
+| `GET /api/secrets`, `PUT /api/secrets/{name}` | Yes | 403 | 403 |
+| `POST /api/session/ui-link`, `POST /api/server/stop` | 403 | Yes | 403 |
+
+The UI and CLI act as you, so they can do the same things, except where a route only makes sense for one of them. The server tests check each row against all three tokens.
+
+### The secrets route
+
+The database dialog in the UI saves a typed password with `PUT /api/secrets/{name}`. The value goes straight into the workspace's secret store and the response holds only the reference, `secret:<name>`. The dialog then sends that reference to `data_attach_database`, so the password never appears in an action call, the approval queue or the audit log. `GET /api/secrets` lists the names, never the values. Both routes take the UI token only. A workspace on the `env` backend can't save secrets this way, since that store is read-only.
+
+### Cookies and ports
+
 Browsers don't separate cookies by port. Any other program serving pages on 127.0.0.1 that your browser visits receives the cookie, and with it the UI token. The cookie's name includes the port, so two Stelle servers don't overwrite each other's.
 
 Other user accounts on the same machine can connect to 127.0.0.1, but without a token they get 401. The token files are readable by you only.

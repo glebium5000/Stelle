@@ -2,6 +2,61 @@
 
 Newest first. Each entry names the task it came from.
 
+## STL-08, 2 Dec 2026
+
+### Dependencies and checks
+
+- New: `@fontsource-variable/ibm-plex-sans` 5.3 and `@fontsource/ibm-plex-mono` 5.3, both OFL-1.1, in `ui/packages/ui`. Licence checked on the npm registry's metadata, the LICENSE file in each package and IBM's own licence file in the Plex repository. No new Python dependencies.
+- The licence check allows OFL-1.1 only for npm packages under `@fontsource/` and `@fontsource-variable/`. OFL anywhere else, including a Python package, still fails as unknown. Tests cover both.
+- Context7 wasn't available in this session. APIs were checked against the installed type declarations (CodeMirror, Radix, lucide-react, sonner, TanStack Query) and by running them. lucide-react 1.85 names the warning triangle `TriangleExclamationPoint`.
+- `uv run poe check` passes: 851 Python tests (2 skipped, 3 slow ones left out), 101 Vitest tests and the licence check, in about a minute and a half. Playwright, run separately: 14 tests pass locally with 50,000 rows (8 existing, 6 new). The E2E workflow wasn't run on GitHub from this session.
+
+### Typeface
+
+- IBM Plex Sans (variable) for the interface and IBM Plex Mono for SQL, JSON and hashes. Plex Sans digits are all 600 units wide by default, so columns of numbers line up without a feature switch. It's legible at 13px and has distinct `1`, `l` and `I`. The reasoning is in `docs/design.md`.
+- Only the weights the UI uses are bundled: the sans variable file (normal and italic) and mono 400, 400 italic and 500. That's 27 font files, 544 KB, each script loaded only when a page needs it.
+
+### Sampling
+
+- The brief asked to try `USING SAMPLE` in every profile query instead of a temp table. It lost. Kept instead: a seeded Bernoulli sample copied once into a temp table, replacing the reservoir sample. Sample size is now about `sample_rows`, not exact. Gleb to confirm.
+- Timings on 4 cores and 15 GB, DuckDB's default memory limit, a Parquet view over the transactions fixture, `sample_rows` 1,000,000, mean of two runs:
+
+  | Method | 5M rows | 20M rows |
+  | --- | --- | --- |
+  | Every row, no sampling | 4.3 s | 22.4 s |
+  | Temp table, reservoir (before) | 9.1 s | 16.5 s |
+  | Temp table, Bernoulli (kept) | 2.9 s | 4.7 s |
+  | `USING SAMPLE` in every query, reservoir | 66 s | 110 s |
+  | `USING SAMPLE` in every query, Bernoulli | 6.7 s | 16.0 s |
+  | `USING SAMPLE` in every query, system | 4.8 s | 10.1 s |
+
+- Accuracy at 20M, kept method against every row: 1,000,592 rows profiled; top values of `amount` 100, 500 and 1,000 in both; mean 159.33 against 159.80; quartiles within 1%; the busiest `ts` bin is the burst week in both; null rates within 0.0005. At 5M the top values and the busiest bin match too.
+- Per-query reservoir rescans the whole table for every query. Per-query Bernoulli repeats the scan more often than one copy costs. System sampling is fast but keeps whole blocks of 2,048 rows, and on the clustered fixture it moved the busiest `ts` bin from the burst week to another one.
+- Seeded Bernoulli gave the same rows over 16 repeated queries, with 1 and 4 threads, on Parquet and on a native table.
+- `PROFILE_VERSION` is 2, so every cached profile is rebuilt once.
+- `tests/data/test_sampling_slow.py` (marked `slow`) runs the comparison at 20M rows and took 103 s.
+- Under the 1,000,000-row exact distinct threshold, profiling 5M rows whole (4.3 s) beat the old reservoir sample (9.1 s). With the default `sample_above` of 10M that case doesn't come up.
+
+### Back end
+
+- `[data] sample_above` and `sample_rows` are settings. `ProfileIn`'s two fields are now optional and fall back to them, and so does the profile an import starts. `models.py` and `engine.py` weren't in the brief's list; both changes were needed for the import's profile to use the settings.
+- Explain for MCP callers over 20,000 characters: positions go first (`start` and `end` null, column `references` empty), then column reads, then the last item of the longest list, repeatedly. `ExplainOut.note` says what was left out. This made `start` and `end` optional in `models.py`, and `explain.py` got two `or 0` fallbacks for pyright.
+- All sixteen data action docstrings were rewritten to say when to use the action, what it returns and whether it needs approval.
+- New route `GET /api/audit/entries` (UI and CLI tokens): newest first, with `offset`, `limit` up to 500, the total, and every tool and actor in the log for the filters. `GET /api/audit` stays as it was for scripts.
+- Found, not fixed: `explain_sql` hits Python's recursion limit on about 1,000 chained `OR`s and comes back as `internal_error`, and a statement with 300 or more output columns didn't finish in several minutes (150 took under a second). Worth an issue.
+
+### UI
+
+- The schema tree and autocomplete use one `data_schema` call. The tree no longer says whether a file is linked or imported, since `data_schema` doesn't return the mode. Gleb to decide whether `SchemaSource` should carry it.
+- The profile panel calls `data_profile_table` with `wait_seconds` 0.5 and checks a running profile every second. Refresh passes `refresh: true` once, then checks without it, so it doesn't restart its own job. After an import the panel opens on the first new source and shows its background profile when it finishes.
+- Profile from a result lists the workspace tables its SQL reads, found with `data_explain_sql` when the menu opens. CTEs and table functions aren't listed.
+- Explain works on the statement under the cursor, or the selection, like Run. Explain's offsets count code points and the editor counts UTF-16 units, so the UI converts them; the tests use SQL with an emoji. When the SQL changes after an explain, the panel says so and stops highlighting rather than guessing where things moved.
+- Format formats the selection, or the whole editor. The change is one undo step. If the editor changed while the request was out, nothing is replaced.
+- Shortcuts: Ctrl+Shift+E (⌘⇧E) explains, Ctrl+Shift+F (⌘⇧F) formats, Alt+P opens the profile panel. In Firefox, Ctrl+Shift+E also opens the network monitor when DevTools has focus.
+- Approvals poll every two seconds and the rail count comes from the same list. A request that arrives while the app is open gets a toast with a Review button; ones already waiting when it opens only show in the count.
+- The audit filter's dates are whole days in the browser's time zone, sent as UTC instants.
+- Failed E2E runs upload Playwright's output for seven days (`actions/upload-artifact@v7`), only on failure.
+
 ## STL-05 review, 2 Dec 2026
 
 - Keep the fixture change. Bursts in one March week and round amounts of 100, 500 and 1,000 make the planted patterns visible in a profile.

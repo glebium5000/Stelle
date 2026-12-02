@@ -48,7 +48,7 @@ Importing `stelle.data` registers the actions. Each workspace gets one `DataEngi
 
 Results returned to an MCP caller are capped at 200 rows and 20,000 characters of row JSON. Cells longer than 2,000 characters are cut. When the cap trims a page, the page is marked `truncated` and the note gives the next offset for `data_get_page`. UI and CLI callers get up to 10,000 rows per page.
 
-`data_schema` and `data_profile_table` keep their MCP results under 20,000 characters too. The schema leaves out columns for tables at the end and says to call `data_describe_table` for them. A profile drops its histograms first, then columns from the end, and says to pass `columns` for the rest.
+`data_schema`, `data_profile_table` and `data_explain_sql` keep their MCP results under 20,000 characters too. The schema leaves out columns for tables at the end and says to call `data_describe_table` for them. A profile drops its histograms first, then columns from the end, and says to pass `columns` for the rest. Explain drops positions first (`start` and `end` become null and column `references` empty), then the column reads, then the last items of the longest lists, and says what it left out in `note`. The UI and CLI always get everything.
 
 ## The read-only path
 
@@ -209,7 +209,11 @@ Each flag has a code and a one-line reason.
 
 ### Sampling
 
-Tables with more than `sample_above` rows (10,000,000 by default) are profiled on a reservoir sample of `sample_rows` rows (1,000,000 by default). The sample goes into a temporary table on the job's cursor and is dropped afterwards. The profile says `sampled: true`, gives `row_count` and `profiled_rows`, and the note says how big the sample was. Both limits are arguments of the action. `stelle.toml` has no setting for them.
+Tables with more than `[data] sample_above` rows (10,000,000 by default) are profiled on a random sample of about `[data] sample_rows` rows (1,000,000 by default). A call can pass its own `sample_above` and `sample_rows`. The background profile after an import uses the settings, so it shares its cache entry and its running job with a profile the UI asks for.
+
+The sample is Bernoulli with a fixed seed: each row is kept with probability `sample_rows / rows`, so the size is close to `sample_rows` but not exact, and the same table gives the same sample. It is copied once into a temporary table on the job's cursor, profiled there and dropped afterwards. The profile says `sampled: true`, gives `row_count` and `profiled_rows`, and the note says how big the sample was.
+
+This was measured against the old reservoir sample and against `USING SAMPLE` in every profile query; the timings are in `docs/decisions.md` under STL-08.
 
 ### Cache
 
@@ -276,7 +280,7 @@ The example shows two of the ten top values and one of the twenty bins. Each bin
 
 sqlglot records positions on identifiers and literals only. Stelle parses with a subclass of DuckDB's parser that also records, for every node a `_parse_*` method returns, the characters that method consumed. A node's span is that range joined with its children's, trimmed of parentheses that wrap the whole thing, and widened until its brackets balance, so `count(*` becomes `count(*)`.
 
-Every item has `start` and `end` offsets into the original SQL and the `text` between them: `sql[start:end] == text`.
+Every item has `start` and `end` offsets into the original SQL and the `text` between them: `sql[start:end] == text`. They count Unicode code points, as Python does, so the web UI converts them to UTF-16 positions for the editor. In a result capped for an MCP client they are null.
 
 ### Names
 
@@ -340,7 +344,7 @@ DuckDB downloads the `postgres`, `mysql` and `sqlite` extensions from `extension
 
 - The default run uses the 50,000-row transactions fixture and small files, and takes under a minute.
 - `tests/data/explain_corpus/` holds 35 statements, each with a reviewed snapshot of its `ExplainOut`. A test checks every item's span against the SQL. After a deliberate change, rewrite the snapshots with `STELLE_UPDATE_SNAPSHOTS=1 uv run pytest tests/data/test_explain.py` and review the diff.
-- `uv run pytest -m slow` runs the 5-million-row test with `memory_limit = 512MB`. It never runs in CI.
+- `uv run pytest -m slow` runs the 5-million-row test with `memory_limit = 512MB`, and the sampling comparison at 20 million rows (about two minutes). Neither runs in CI.
 - `uv run pytest -m db` runs the Postgres and MySQL tests against `docker-compose.test.yml`. They skip when the databases or extensions aren't there.
 
 ## Fixtures

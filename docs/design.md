@@ -39,7 +39,15 @@ The theme follows the system setting. The button at the bottom of the left rail 
 
 ## Type
 
-System fonts: Segoe UI on Windows, San Francisco on macOS, the desktop's sans on Linux, and the platform's monospace in the editor. They need no download and all of them have tabular figures. Web fonts were the other option; the good ones are under the SIL Open Font Licence, which isn't on the project's licence list.
+IBM Plex Sans for the interface and IBM Plex Mono for SQL, JSON and hashes. They're one superfamily, self-hosted through Fontsource (`@fontsource-variable/ibm-plex-sans` and `@fontsource/ibm-plex-mono`, OFL-1.1), so the UI looks the same on Windows, macOS and Linux.
+
+Why Plex:
+
+- Every digit in Plex Sans is the same width (600 units) by default, so numbers line up in a column without turning on a font feature. The `tabular` utility still sets `tnum` for the system fallback.
+- It holds up at 13px: a tall x-height, open shapes, and `1`, `l` and `I` that don't look alike.
+- It comes from IBM, whose line printers produced the green-bar paper the grid copies.
+
+The sans is the variable version, so weights 400, 500 and 600 come from one file per script. The mono has 400, 400 italic and 500. Each script is its own file, and the browser only downloads the ones a page uses. System faces are the fallback while the fonts load.
 
 The body size is 13px. The scale steps by about 1.15: 11, 12, 13, 14, 16 and 20px. Headings are rare, and the largest text in the Data view is 14px.
 
@@ -75,7 +83,21 @@ Motion is limited to things you caused: a menu opening, a chevron turning. With 
 └────┴───────────────┴──────────────────────────────────────────────┘
 ```
 
-A 48px rail on the left holds the tools (only Data so far), the approvals count and the theme switch. Everything is left-aligned. The panels resize and the UI works from 1280px wide up.
+A 48px rail on the left holds the tools (only Data so far), then Approvals with its count, the audit log and the theme switch. Everything is left-aligned. The panels resize and the UI works from 1280px wide up.
+
+## Profile and explain
+
+A panel on the right of the Data view holds a table's profile or the breakdown of a statement. It opens from the chart button next to a table in Sources, from Profile above a result, from Explain (Ctrl+Shift+E, or ⌘⇧E) or by itself after an import.
+
+Each column in a profile is a block: name and type, a 20-bar histogram, then null rate, distinct count, min and max, and any flags in amber with their reasons. The busiest bar is ink blue and the rest grey, so a spike like a burst week stands out. Top values open under the column, each with a pale bar for its share of rows.
+
+Explain lists the statement in reading order: CTEs, tables, joins, filters, grouping, order and limit, outputs. Parts of a CTE or a subquery are indented under it. Pointing at a part lights up its text in the editor in the selection blue with an underline; clicking selects it. Warnings get an amber wavy underline in the editor, parse errors a red one. Once the SQL changes, the panel says so and stops highlighting until you explain again.
+
+## Approvals and audit
+
+Approvals lists pending requests first, newest at the top, on white so they stand out from decided ones on the canvas grey. Each shows the action class, the tool, who asked and when, the summary, and the arguments as stored. Approve is the blue button; Reject is plain. Session allowances sit above the list as two switches, Write and Network.
+
+The audit log is a table banded like the results grid, newest first, with the chosen entry's arguments, approval, result, file hashes and chain hashes in a panel on the right. Verify chain sits at the top right and answers in one line.
 
 ## Writing in the UI
 
