@@ -1,8 +1,9 @@
 """The data engine: one per open workspace.
 
 It owns the workspace database, the sources from `sources.yaml`, query jobs,
-the result cache and the history. Actions in `actions.py` call it; nothing
-else should build SQL against the workspace database.
+the result cache and the history. Actions in `actions.py` call it. The only
+other code that builds SQL against the workspace database is `notebooks/sql.py`,
+which defines and reads the views behind notebook cells.
 """
 
 import base64
@@ -166,6 +167,7 @@ class DataEngine:
         self._profile_jobs: dict[str, str] = {}
         self._profile_lock = threading.Lock()
         self._state_lock = threading.Lock()
+        self._on_close: list[Callable[[], None]] = []
         self._state = self._load_state()
         self._sources = SourcesFile()
         self._errors: dict[str, str] = {}
@@ -193,8 +195,18 @@ class DataEngine:
         self._save_state()
 
     def close(self) -> None:
+        for callback in reversed(self._on_close):
+            try:
+                callback()
+            except Exception:
+                log.exception("a close callback failed")
+        self._on_close.clear()
         self.jobs.shutdown()
         self.db.close()
+
+    def on_close(self, callback: Callable[[], None]) -> None:
+        """Run `callback` when the engine closes, before its database does."""
+        self._on_close.append(callback)
 
     # Instance setup
 
@@ -1138,6 +1150,10 @@ class DataEngine:
             )
         except Exception:
             log.exception("couldn't write query history")
+
+    def query_error(self, exc: BaseException) -> StelleError:
+        """A DuckDB error as a `StelleError`, with secrets scrubbed from its message."""
+        return self._query_error(exc)
 
     def _query_error(self, exc: BaseException) -> StelleError:
         message = self._scrub(_first_line(exc))

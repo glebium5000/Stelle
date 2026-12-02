@@ -89,10 +89,29 @@ def not_read_only(reason: str) -> StelleError:
     )
 
 
-def check_read_only(sql: str) -> None:
-    """Raise `query_not_read_only` unless `sql` is one read-only statement."""
-    statement = _single_statement(sql)
-    _check_statement(statement)
+_ONE_STATEMENT = "data_query runs one statement per call"
+_CELL_WORDING = (
+    ("data_query only runs statements", "SQL cells only run statements"),
+    (_ONE_STATEMENT, "A SQL cell holds one statement"),
+    ("Send them one at a time.", "Put each in its own cell."),
+)
+
+
+def check_read_only(sql: str, *, in_cell: bool = False) -> None:
+    """Raise `query_not_read_only` unless `sql` is one read-only statement.
+
+    With `in_cell` the message talks about notebook cells instead of data_query.
+    """
+    try:
+        statement = _single_statement(sql)
+        _check_statement(statement)
+    except StelleError as exc:
+        if not in_cell:
+            raise
+        message = exc.message
+        for said, instead in _CELL_WORDING:
+            message = message.replace(said, instead)
+        raise StelleError(exc.code, message) from None
 
 
 def statement_kind(sql: str) -> str:
@@ -118,8 +137,7 @@ def _single_statement(sql: str) -> exp.Expr:
     if len(statements) > 1:
         raise StelleError(
             "query_not_read_only",
-            f"data_query runs one statement per call, and this has {len(statements)}. "
-            "Send them one at a time.",
+            f"{_ONE_STATEMENT}, and this has {len(statements)}. Send them one at a time.",
         )
     return statements[0]
 

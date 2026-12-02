@@ -134,8 +134,15 @@ class Database:
             self._lock.release_read()
 
     @contextmanager
-    def write(self, timeout: float | None = None) -> Generator[duckdb.DuckDBPyConnection]:
-        """The workspace database opened read-write, while no query is running."""
+    def write(
+        self, timeout: float | None = None, *, external_access: bool = True
+    ) -> Generator[duckdb.DuckDBPyConnection]:
+        """The workspace database opened read-write, while no query is running.
+
+        With `external_access` off the connection can change the database but
+        reads only the files linked sources point at, and can't write files,
+        attach or load anything. Notebook views are defined that way.
+        """
         if not self._lock.acquire_write(self.write_timeout if timeout is None else timeout):
             raise StelleError(
                 "database_busy",
@@ -147,6 +154,8 @@ class Database:
             con = duckdb.connect(str(self.path), config=self._config(read_only=False))
             try:
                 self._setup(con, False)
+                if not external_access:
+                    self._lock_down(con)
                 yield con
             finally:
                 con.close()
@@ -170,15 +179,19 @@ class Database:
         con = duckdb.connect(str(self.path), config=self._config(read_only=True))
         try:
             self._setup(con, True)
-            paths = [str(p) for p in self._allowed_paths()]
-            if paths:
-                con.execute(f"SET allowed_paths = [{', '.join(sql_str(p) for p in paths)}]")
-            con.execute("SET enable_external_access = false")
-            con.execute("SET lock_configuration = true")
+            self._lock_down(con)
         except BaseException:
             con.close()
             raise
         return con
+
+    def _lock_down(self, con: duckdb.DuckDBPyConnection) -> None:
+        """Limit file access to linked sources and freeze the configuration."""
+        paths = [str(p) for p in self._allowed_paths()]
+        if paths:
+            con.execute(f"SET allowed_paths = [{', '.join(sql_str(p) for p in paths)}]")
+        con.execute("SET enable_external_access = false")
+        con.execute("SET lock_configuration = true")
 
     def _close_read_only(self) -> None:
         with self._open_lock:

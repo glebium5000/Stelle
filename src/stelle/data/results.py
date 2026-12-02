@@ -45,6 +45,63 @@ def result_not_found(result_id: str) -> StelleError:
     )
 
 
+def write_arrow_file(
+    path: Path, reader: pa.RecordBatchReader, check: Callable[[], None] = lambda: None
+) -> tuple[int, list[int]]:
+    """Stream batches into an Arrow IPC file. Returns the row count and where each batch starts.
+
+    `check` runs between batches and may raise to stop. A file that isn't
+    finished is removed.
+    """
+    starts: list[int] = []
+    total = 0
+    options = pa.ipc.IpcWriteOptions(compression="zstd")
+    try:
+        with (
+            pa.OSFile(str(path), "wb") as sink,
+            pa.ipc.new_file(sink, reader.schema, options=options) as writer,
+        ):
+            for batch in reader:
+                check()
+                if batch.num_rows == 0:
+                    continue
+                starts.append(total)
+                writer.write_batch(batch)  # pyright: ignore[reportUnknownMemberType]
+                total += batch.num_rows
+        check()
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+    return total, starts
+
+
+def read_arrow_page(
+    path: Path, batch_starts: list[int], total_rows: int, offset: int, limit: int
+) -> pa.Table:
+    """Rows `offset` to `offset + limit` of a file written by `write_arrow_file`."""
+    if offset < 0 or limit < 0:
+        raise ValueError("offset and limit can't be negative")
+    end = min(offset + limit, total_rows)
+    with pa.memory_map(str(path), "r") as source:
+        reader = pa.ipc.open_file(source)
+        if offset >= end:
+            return reader.schema.empty_table()
+        first = bisect.bisect_right(batch_starts, offset) - 1
+        last = bisect.bisect_right(batch_starts, end - 1) - 1
+        batches = [reader.get_batch(i) for i in range(first, last + 1)]
+        table = pa.Table.from_batches(batches, schema=reader.schema)
+        # Decompressed batches live in Python memory, so this copy is the page only.
+        return table.slice(offset - batch_starts[first], end - offset).combine_chunks()
+
+
+def table_to_ipc(table: pa.Table) -> bytes:
+    """A table as Arrow IPC stream bytes, the format the HTTP API sends to the UI."""
+    sink = pa.BufferOutputStream()
+    with pa.ipc.new_stream(sink, table.schema) as writer:
+        writer.write_table(table)
+    return sink.getvalue().to_pybytes()
+
+
 class ResultStore:
     def __init__(self, folder: Path, *, max_results: int, max_age_hours: float) -> None:
         self.folder = folder
@@ -65,25 +122,7 @@ class ResultStore:
         result_id = f"res_{secrets.token_hex(6)}"
         data = self._data(result_id)
         tmp = data.with_suffix(".arrow.tmp")
-        starts: list[int] = []
-        total = 0
-        options = pa.ipc.IpcWriteOptions(compression="zstd")
-        try:
-            with (
-                pa.OSFile(str(tmp), "wb") as sink,
-                pa.ipc.new_file(sink, reader.schema, options=options) as writer,
-            ):
-                for batch in reader:
-                    check()
-                    if batch.num_rows == 0:
-                        continue
-                    starts.append(total)
-                    writer.write_batch(batch)  # pyright: ignore[reportUnknownMemberType]
-                    total += batch.num_rows
-            check()
-        except BaseException:
-            tmp.unlink(missing_ok=True)
-            raise
+        total, starts = write_arrow_file(tmp, reader, check)
         with self._lock:
             tmp.replace(data)
             info = self._finish(result_id, columns, total, starts)
@@ -116,27 +155,13 @@ class ResultStore:
     def page(self, result_id: str, offset: int, limit: int) -> pa.Table:
         """Rows `offset` to `offset + limit` as an Arrow table."""
         info = self.info(result_id)
-        if offset < 0 or limit < 0:
-            raise ValueError("offset and limit can't be negative")
-        end = min(offset + limit, info.total_rows)
-        with pa.memory_map(str(self._data(result_id)), "r") as source:
-            reader = pa.ipc.open_file(source)
-            if offset >= end:
-                return reader.schema.empty_table()
-            first = bisect.bisect_right(info.batch_starts, offset) - 1
-            last = bisect.bisect_right(info.batch_starts, end - 1) - 1
-            batches = [reader.get_batch(i) for i in range(first, last + 1)]
-            table = pa.Table.from_batches(batches, schema=reader.schema)
-            # Decompressed batches live in Python memory, so this copy is the page only.
-            return table.slice(offset - info.batch_starts[first], end - offset).combine_chunks()
+        return read_arrow_page(
+            self._data(result_id), info.batch_starts, info.total_rows, offset, limit
+        )
 
     def page_ipc(self, result_id: str, offset: int, limit: int) -> bytes:
         """A page as Arrow IPC stream bytes, the format the HTTP API sends to the UI."""
-        table = self.page(result_id, offset, limit)
-        sink = pa.BufferOutputStream()
-        with pa.ipc.new_stream(sink, table.schema) as writer:
-            writer.write_table(table)
-        return sink.getvalue().to_pybytes()
+        return table_to_ipc(self.page(result_id, offset, limit))
 
     def batches(self, result_id: str) -> Iterator[pa.RecordBatch]:
         """Every batch in order, one at a time. For exports."""
