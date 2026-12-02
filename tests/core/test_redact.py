@@ -3,19 +3,45 @@ from pydantic import JsonValue
 
 from stelle.core.redact import REDACTED, Redactor, is_secret_key
 
+SECRET_KEYS = [
+    "password", "PASSWORD", "db_password", "dbPassword", "passwd", "passphrase",
+    "admin_password", "token", "Token", "access_token", "refresh_token", "accessToken",
+    "id_token", "HTTPToken", "bearer_token", "secret", "secrets", "client_secret",
+    "clientSecret", "Authorization", "authorisation", "proxy-authorization", "api_key",
+    "apiKey", "APIKey", "X-Api-Key", "apikey", "terminal_token", "secret_tokens",
+]  # fmt: skip
 
-@pytest.mark.parametrize(
-    "key",
-    ["password", "PASSWORD", "db_password", "passwd", "token", "access_token", "secret",
-     "client_secret", "Authorization", "api_key", "X-Api-Key", "apikey"],
-)  # fmt: skip
+NOT_SECRET_KEYS = [
+    "text", "path", "user", "sql", "url", "host", "max_tokens", "maxTokens", "max-tokens",
+    "tokens", "tokens_used", "num_tokens", "prompt_tokens", "completion_tokens",
+    "outputTokens", "access_tokens", "token_count", "tokenCount", "token_limit",
+    "rate_limit_tokens", "min_tokens", "password_min_length", "max_password_age",
+    "secret_count", "api_key_limit", "maximum_token_age", "keys", "key", "passenger",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("key", SECRET_KEYS)
 def test_secret_keys(key: str) -> None:
     assert is_secret_key(key)
 
 
-@pytest.mark.parametrize("key", ["text", "path", "user", "sql", "url", "host"])
+@pytest.mark.parametrize("key", NOT_SECRET_KEYS)
 def test_ordinary_keys(key: str) -> None:
     assert not is_secret_key(key)
+
+
+def test_enough_keys_either_way() -> None:
+    assert len(SECRET_KEYS) >= 20
+    assert len(NOT_SECRET_KEYS) >= 20
+
+
+def test_counts_keep_their_values() -> None:
+    data: JsonValue = {"max_tokens": 4096, "tokens_used": 12, "access_token": "abcd-1234"}
+    assert Redactor().redact(data) == {
+        "max_tokens": 4096,
+        "tokens_used": 12,
+        "access_token": REDACTED,
+    }
 
 
 def test_redacts_values_under_secret_keys() -> None:

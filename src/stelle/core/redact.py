@@ -7,6 +7,9 @@ Two rules, applied together:
    `authorization`, `api_key` and so on, any case) is replaced by `[redacted]`,
    unless it is a `secret:<name>` reference, a boolean or null. The replaced value is also scrubbed
    from every other string in the same record, such as a summary that quotes it.
+
+Counts aren't secrets: a key with the word `tokens`, `count`, `limit`, `max` or
+`min` in it, such as `max_tokens` or `token_count`, doesn't match.
 """
 
 import re
@@ -17,8 +20,20 @@ from pydantic import JsonValue
 REDACTED = "[redacted]"
 SECRET_REF_PREFIX = "secret:"
 
-SECRET_KEY = re.compile(r"pass(word|wd)|token|secret|authori[sz]ation|api[-_]?key", re.IGNORECASE)
-"""Keys whose values are treated as secrets."""
+SECRET_KEY = re.compile(
+    r"pass(word|wd|phrase)|token|secret|authori[sz]ation|api_?key", re.IGNORECASE
+)
+"""Keys whose values are treated as secrets, matched against the key's words joined by `_`."""
+
+NOT_SECRET_WORDS = frozenset(
+    {"count", "counts", "limit", "limits", "max", "maximum", "min", "minimum"}
+)
+"""A key with one of these words holds a number about secrets, not a secret."""
+
+PLURAL_TOKENS = "tokens"
+"""`tokens` on its own means a count of model tokens, as in `tokens_used`. It's ignored."""
+
+_WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
 
 MIN_SCRUB_LENGTH = 4
 """Shorter values are still redacted under their key but not searched for in other strings.
@@ -27,8 +42,17 @@ Searching for a one-letter password would mangle every string that contains that
 """
 
 
+def key_words(key: str) -> list[str]:
+    """Split a key into lower-case words: `maxTokens` and `max-tokens` both give max, tokens."""
+    return [w.lower() for w in _WORD.findall(key)]
+
+
 def is_secret_key(key: str) -> bool:
-    return SECRET_KEY.search(key) is not None
+    words = key_words(key)
+    if any(w in NOT_SECRET_WORDS for w in words):
+        return False
+    joined = "_".join(w for w in words if w != PLURAL_TOKENS)
+    return SECRET_KEY.search(joined) is not None
 
 
 def is_secret_ref(value: object) -> bool:
