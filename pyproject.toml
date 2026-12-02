@@ -64,7 +64,11 @@ extraPaths = ["scripts"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["scripts"]
-addopts = ["--strict-markers"]
+addopts = ["--strict-markers", "-m", "not slow"]
+markers = [
+    "slow: large-data tests, never in CI; run with `uv run pytest -m slow`",
+    "db: needs the Postgres and MySQL containers from docker-compose.test.yml; skipped when they aren't running",
+]
 
 [tool.poe.tasks]
 py-lint = "ruff check"
