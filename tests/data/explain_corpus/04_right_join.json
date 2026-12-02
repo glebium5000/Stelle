@@ -1,0 +1,165 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 99,
+    "sentence": "Reads `transactions` and `merchants`, joins them and returns 2 columns.",
+    "target": null,
+    "query": {
+      "kind": "select",
+      "start": 0,
+      "end": 99,
+      "sentence": "Reads `transactions` and `merchants`, joins them and returns 2 columns.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [
+        {
+          "start": 29,
+          "end": 43,
+          "text": "transactions t",
+          "sentence": "Reads `transactions` as `t`, the linked Parquet file data/transactions.parquet.",
+          "name": "transactions",
+          "alias": "t",
+          "qualified": "transactions",
+          "source": "transactions",
+          "source_kind": "parquet",
+          "columns": [
+            "merchant_id",
+            "txn_id"
+          ]
+        },
+        {
+          "start": 55,
+          "end": 66,
+          "text": "merchants m",
+          "sentence": "Reads `merchants` as `m`, imported from the Excel file data/merchants.xlsx.",
+          "name": "merchants",
+          "alias": "m",
+          "qualified": "merchants",
+          "source": "merchants",
+          "source_kind": "excel",
+          "columns": [
+            "merchant_id",
+            "name"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "start": 7,
+          "end": 13,
+          "text": "m.name",
+          "sentence": "Reads the column `name` of `m`.",
+          "table": "m",
+          "column": "name",
+          "references": [
+            {
+              "start": 7,
+              "end": 13
+            }
+          ]
+        },
+        {
+          "start": 15,
+          "end": 23,
+          "text": "t.txn_id",
+          "sentence": "Reads the column `txn_id` of `t`.",
+          "table": "t",
+          "column": "txn_id",
+          "references": [
+            {
+              "start": 15,
+              "end": 23
+            }
+          ]
+        },
+        {
+          "start": 70,
+          "end": 83,
+          "text": "m.merchant_id",
+          "sentence": "Reads the column `merchant_id` of `m`.",
+          "table": "m",
+          "column": "merchant_id",
+          "references": [
+            {
+              "start": 70,
+              "end": 83
+            }
+          ]
+        },
+        {
+          "start": 86,
+          "end": 99,
+          "text": "t.merchant_id",
+          "sentence": "Reads the column `merchant_id` of `t`.",
+          "table": "t",
+          "column": "merchant_id",
+          "references": [
+            {
+              "start": 86,
+              "end": 99
+            }
+          ]
+        }
+      ],
+      "joins": [
+        {
+          "start": 44,
+          "end": 99,
+          "text": "RIGHT JOIN merchants m ON m.merchant_id = t.merchant_id",
+          "sentence": "Keeps every row of `m` and adds the rows of `t` where `m.merchant_id = t.merchant_id`. Rows without a match get nulls.",
+          "join_type": "right",
+          "left": [
+            "t"
+          ],
+          "right": "m",
+          "condition": "m.merchant_id = t.merchant_id",
+          "using": [],
+          "keys": [
+            {
+              "left": "t.merchant_id",
+              "right": "m.merchant_id"
+            }
+          ]
+        }
+      ],
+      "filters": [],
+      "group_by": [],
+      "aggregates": [],
+      "windows": [],
+      "order_by": [],
+      "limit": null,
+      "offset": null,
+      "set_operations": [],
+      "branches": [],
+      "subqueries": [],
+      "outputs": [
+        {
+          "start": 7,
+          "end": 13,
+          "text": "m.name",
+          "sentence": "Returns `m.name`.",
+          "name": "name",
+          "expression": "m.name",
+          "sources": [
+            "merchants.name"
+          ]
+        },
+        {
+          "start": 15,
+          "end": 23,
+          "text": "t.txn_id",
+          "sentence": "Returns `t.txn_id`.",
+          "name": "txn_id",
+          "expression": "t.txn_id",
+          "sources": [
+            "transactions.txn_id"
+          ]
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": []
+}

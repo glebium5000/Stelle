@@ -1,0 +1,152 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 116,
+    "sentence": "Reads `transactions`, groups them, keeps groups that pass 2 filters and returns 2 columns.",
+    "target": null,
+    "query": {
+      "kind": "select",
+      "start": 0,
+      "end": 116,
+      "sentence": "Reads `transactions`, groups them, keeps groups that pass 2 filters and returns 2 columns.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [
+        {
+          "start": 5,
+          "end": 17,
+          "text": "transactions",
+          "sentence": "Reads `transactions`, the linked Parquet file data/transactions.parquet.",
+          "name": "transactions",
+          "alias": null,
+          "qualified": "transactions",
+          "source": "transactions",
+          "source_kind": "parquet",
+          "columns": [
+            "amount",
+            "customer_id"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "start": 25,
+          "end": 36,
+          "text": "customer_id",
+          "sentence": "Reads the column `customer_id` of `transactions`.",
+          "table": "transactions",
+          "column": "customer_id",
+          "references": [
+            {
+              "start": 25,
+              "end": 36
+            },
+            {
+              "start": 68,
+              "end": 79
+            }
+          ]
+        },
+        {
+          "start": 42,
+          "end": 48,
+          "text": "amount",
+          "sentence": "Reads the column `amount` of `transactions`.",
+          "table": "transactions",
+          "column": "amount",
+          "references": [
+            {
+              "start": 42,
+              "end": 48
+            }
+          ]
+        }
+      ],
+      "joins": [],
+      "filters": [
+        {
+          "start": 87,
+          "end": 98,
+          "text": "total > 100",
+          "sentence": "Keeps groups where `total` is over 100.",
+          "clause": "having"
+        },
+        {
+          "start": 103,
+          "end": 116,
+          "text": "count(*) >= 3",
+          "sentence": "Keeps groups where `count(*)` is at least 3.",
+          "clause": "having"
+        }
+      ],
+      "group_by": [
+        {
+          "start": 68,
+          "end": 79,
+          "text": "customer_id",
+          "sentence": "Groups rows by `customer_id`.",
+          "columns": []
+        }
+      ],
+      "aggregates": [
+        {
+          "start": 38,
+          "end": 49,
+          "text": "sum(amount)",
+          "sentence": "Adds up the values of `amount` for each group.",
+          "function": "sum",
+          "distinct": false,
+          "arguments": [
+            "amount"
+          ]
+        },
+        {
+          "start": 103,
+          "end": 111,
+          "text": "count(*)",
+          "sentence": "Counts rows for each group.",
+          "function": "count",
+          "distinct": false,
+          "arguments": [
+            "*"
+          ]
+        }
+      ],
+      "windows": [],
+      "order_by": [],
+      "limit": null,
+      "offset": null,
+      "set_operations": [],
+      "branches": [],
+      "subqueries": [],
+      "outputs": [
+        {
+          "start": 25,
+          "end": 36,
+          "text": "customer_id",
+          "sentence": "Returns `customer_id`.",
+          "name": "customer_id",
+          "expression": "customer_id",
+          "sources": [
+            "transactions.customer_id"
+          ]
+        },
+        {
+          "start": 38,
+          "end": 58,
+          "text": "sum(amount) AS total",
+          "sentence": "Returns `total`, worked out as `sum(amount)` for each group.",
+          "name": "total",
+          "expression": "sum(amount)",
+          "sources": [
+            "transactions.amount"
+          ]
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": []
+}

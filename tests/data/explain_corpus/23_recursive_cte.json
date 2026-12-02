@@ -1,0 +1,231 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 114,
+    "sentence": "Defines 1 named query, reads `days` and returns 1 column.",
+    "target": null,
+    "query": {
+      "kind": "select",
+      "start": 0,
+      "end": 114,
+      "sentence": "Defines 1 named query, reads `days` and returns 1 column.",
+      "distinct": false,
+      "ctes": [
+        {
+          "start": 15,
+          "end": 95,
+          "text": "days(n) AS (\n    SELECT 1\n    UNION ALL\n    SELECT n + 1 FROM days WHERE n < 7\n)",
+          "sentence": "Defines `days`, a recursive named query the rest of the statement reads like a table.",
+          "name": "days",
+          "recursive": true,
+          "query": {
+            "kind": "union",
+            "start": 32,
+            "end": 93,
+            "sentence": "Combines 2 queries with UNION ALL and returns 1 column.",
+            "distinct": false,
+            "ctes": [],
+            "tables": [],
+            "columns": [],
+            "joins": [],
+            "filters": [],
+            "group_by": [],
+            "aggregates": [],
+            "windows": [],
+            "order_by": [],
+            "limit": null,
+            "offset": null,
+            "set_operations": [
+              {
+                "start": 45,
+                "end": 54,
+                "text": "UNION ALL",
+                "sentence": "Stacks the rows of the queries on each side, keeping duplicates.",
+                "operator": "union all",
+                "by_name": false
+              }
+            ],
+            "branches": [
+              {
+                "kind": "select",
+                "start": 39,
+                "end": 40,
+                "sentence": "Returns 1 column without reading a table.",
+                "distinct": false,
+                "ctes": [],
+                "tables": [],
+                "columns": [],
+                "joins": [],
+                "filters": [],
+                "group_by": [],
+                "aggregates": [],
+                "windows": [],
+                "order_by": [],
+                "limit": null,
+                "offset": null,
+                "set_operations": [],
+                "branches": [],
+                "subqueries": [],
+                "outputs": [
+                  {
+                    "start": 39,
+                    "end": 40,
+                    "text": "1",
+                    "sentence": "Returns the constant 1.",
+                    "name": "1",
+                    "expression": "1",
+                    "sources": []
+                  }
+                ]
+              },
+              {
+                "kind": "select",
+                "start": 59,
+                "end": 93,
+                "sentence": "Reads `days`, keeps rows that pass 1 filter and returns 1 column.",
+                "distinct": false,
+                "ctes": [],
+                "tables": [
+                  {
+                    "start": 77,
+                    "end": 81,
+                    "text": "days",
+                    "sentence": "Reads `days`, the named query defined in the WITH clause.",
+                    "name": "days",
+                    "alias": null,
+                    "qualified": null,
+                    "source": null,
+                    "source_kind": "cte",
+                    "columns": [
+                      "n"
+                    ]
+                  }
+                ],
+                "columns": [
+                  {
+                    "start": 66,
+                    "end": 67,
+                    "text": "n",
+                    "sentence": "Reads the column `n` of `days`.",
+                    "table": "days",
+                    "column": "n",
+                    "references": [
+                      {
+                        "start": 66,
+                        "end": 67
+                      },
+                      {
+                        "start": 88,
+                        "end": 89
+                      }
+                    ]
+                  }
+                ],
+                "joins": [],
+                "filters": [
+                  {
+                    "start": 88,
+                    "end": 93,
+                    "text": "n < 7",
+                    "sentence": "Keeps rows where `n` is under 7.",
+                    "clause": "where"
+                  }
+                ],
+                "group_by": [],
+                "aggregates": [],
+                "windows": [],
+                "order_by": [],
+                "limit": null,
+                "offset": null,
+                "set_operations": [],
+                "branches": [],
+                "subqueries": [],
+                "outputs": [
+                  {
+                    "start": 66,
+                    "end": 71,
+                    "text": "n + 1",
+                    "sentence": "Returns `n + 1`.",
+                    "name": "n + 1",
+                    "expression": "n + 1",
+                    "sources": []
+                  }
+                ]
+              }
+            ],
+            "subqueries": [],
+            "outputs": [
+              {
+                "start": 39,
+                "end": 40,
+                "text": "1",
+                "sentence": "Returns the constant 1.",
+                "name": "1",
+                "expression": "1",
+                "sources": []
+              }
+            ]
+          }
+        }
+      ],
+      "tables": [
+        {
+          "start": 110,
+          "end": 114,
+          "text": "days",
+          "sentence": "Reads `days`, the named query defined in the WITH clause.",
+          "name": "days",
+          "alias": null,
+          "qualified": null,
+          "source": null,
+          "source_kind": "cte",
+          "columns": [
+            "n"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "start": 103,
+          "end": 104,
+          "text": "n",
+          "sentence": "Reads the column `n` of `days`.",
+          "table": "days",
+          "column": "n",
+          "references": [
+            {
+              "start": 103,
+              "end": 104
+            }
+          ]
+        }
+      ],
+      "joins": [],
+      "filters": [],
+      "group_by": [],
+      "aggregates": [],
+      "windows": [],
+      "order_by": [],
+      "limit": null,
+      "offset": null,
+      "set_operations": [],
+      "branches": [],
+      "subqueries": [],
+      "outputs": [
+        {
+          "start": 103,
+          "end": 104,
+          "text": "n",
+          "sentence": "Returns `n`.",
+          "name": "n",
+          "expression": "n",
+          "sources": []
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": []
+}

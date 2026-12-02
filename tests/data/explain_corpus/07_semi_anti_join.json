@@ -1,0 +1,191 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 142,
+    "sentence": "Reads `customers`, `transactions` and `merchants`, joins them and returns 1 column.",
+    "target": null,
+    "query": {
+      "kind": "select",
+      "start": 0,
+      "end": 142,
+      "sentence": "Reads `customers`, `transactions` and `merchants`, joins them and returns 1 column.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [
+        {
+          "start": 26,
+          "end": 37,
+          "text": "customers c",
+          "sentence": "Reads `customers` as `c`, imported from the CSV file data/customers.csv.",
+          "name": "customers",
+          "alias": "c",
+          "qualified": "customers",
+          "source": "customers",
+          "source_kind": "csv",
+          "columns": [
+            "country",
+            "customer_id"
+          ]
+        },
+        {
+          "start": 48,
+          "end": 62,
+          "text": "transactions t",
+          "sentence": "Reads `transactions` as `t`, the linked Parquet file data/transactions.parquet.",
+          "name": "transactions",
+          "alias": "t",
+          "qualified": "transactions",
+          "source": "transactions",
+          "source_kind": "parquet",
+          "columns": [
+            "customer_id"
+          ]
+        },
+        {
+          "start": 106,
+          "end": 117,
+          "text": "merchants m",
+          "sentence": "Reads `merchants` as `m`, imported from the Excel file data/merchants.xlsx.",
+          "name": "merchants",
+          "alias": "m",
+          "qualified": "merchants",
+          "source": "merchants",
+          "source_kind": "excel",
+          "columns": [
+            "country"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "start": 7,
+          "end": 20,
+          "text": "c.customer_id",
+          "sentence": "Reads the column `customer_id` of `c`.",
+          "table": "c",
+          "column": "customer_id",
+          "references": [
+            {
+              "start": 7,
+              "end": 20
+            },
+            {
+              "start": 82,
+              "end": 95
+            }
+          ]
+        },
+        {
+          "start": 66,
+          "end": 79,
+          "text": "t.customer_id",
+          "sentence": "Reads the column `customer_id` of `t`.",
+          "table": "t",
+          "column": "customer_id",
+          "references": [
+            {
+              "start": 66,
+              "end": 79
+            }
+          ]
+        },
+        {
+          "start": 121,
+          "end": 130,
+          "text": "m.country",
+          "sentence": "Reads the column `country` of `m`.",
+          "table": "m",
+          "column": "country",
+          "references": [
+            {
+              "start": 121,
+              "end": 130
+            }
+          ]
+        },
+        {
+          "start": 133,
+          "end": 142,
+          "text": "c.country",
+          "sentence": "Reads the column `country` of `c`.",
+          "table": "c",
+          "column": "country",
+          "references": [
+            {
+              "start": 133,
+              "end": 142
+            }
+          ]
+        }
+      ],
+      "joins": [
+        {
+          "start": 38,
+          "end": 95,
+          "text": "SEMI JOIN transactions t ON t.customer_id = c.customer_id",
+          "sentence": "Keeps the rows of `c` that have a match in `t` where `t.customer_id = c.customer_id`.",
+          "join_type": "semi",
+          "left": [
+            "c"
+          ],
+          "right": "t",
+          "condition": "t.customer_id = c.customer_id",
+          "using": [],
+          "keys": [
+            {
+              "left": "c.customer_id",
+              "right": "t.customer_id"
+            }
+          ]
+        },
+        {
+          "start": 96,
+          "end": 142,
+          "text": "ANTI JOIN merchants m ON m.country = c.country",
+          "sentence": "Keeps the rows of `c` and `t` that have no match in `m` where `m.country = c.country`.",
+          "join_type": "anti",
+          "left": [
+            "c",
+            "t"
+          ],
+          "right": "m",
+          "condition": "m.country = c.country",
+          "using": [],
+          "keys": [
+            {
+              "left": "c.country",
+              "right": "m.country"
+            }
+          ]
+        }
+      ],
+      "filters": [],
+      "group_by": [],
+      "aggregates": [],
+      "windows": [],
+      "order_by": [],
+      "limit": null,
+      "offset": null,
+      "set_operations": [],
+      "branches": [],
+      "subqueries": [],
+      "outputs": [
+        {
+          "start": 7,
+          "end": 20,
+          "text": "c.customer_id",
+          "sentence": "Returns `c.customer_id`.",
+          "name": "customer_id",
+          "expression": "c.customer_id",
+          "sources": [
+            "customers.customer_id"
+          ]
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": []
+}

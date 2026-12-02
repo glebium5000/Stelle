@@ -1,0 +1,211 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 129,
+    "sentence": "Reads `customers` and returns 2 columns.",
+    "target": null,
+    "query": {
+      "kind": "select",
+      "start": 0,
+      "end": 129,
+      "sentence": "Reads `customers` and returns 2 columns.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [
+        {
+          "start": 118,
+          "end": 129,
+          "text": "customers c",
+          "sentence": "Reads `customers` as `c`, imported from the CSV file data/customers.csv.",
+          "name": "customers",
+          "alias": "c",
+          "qualified": "customers",
+          "source": "customers",
+          "source_kind": "csv",
+          "columns": [
+            "customer_id",
+            "name"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "start": 11,
+          "end": 17,
+          "text": "c.name",
+          "sentence": "Reads the column `name` of `c`.",
+          "table": "c",
+          "column": "name",
+          "references": [
+            {
+              "start": 11,
+              "end": 17
+            }
+          ]
+        },
+        {
+          "start": 87,
+          "end": 100,
+          "text": "c.customer_id",
+          "sentence": "Reads the column `customer_id` of `c`.",
+          "table": "c",
+          "column": "customer_id",
+          "references": [
+            {
+              "start": 87,
+              "end": 100
+            }
+          ]
+        }
+      ],
+      "joins": [],
+      "filters": [],
+      "group_by": [],
+      "aggregates": [],
+      "windows": [],
+      "order_by": [],
+      "limit": null,
+      "offset": null,
+      "set_operations": [],
+      "branches": [],
+      "subqueries": [
+        {
+          "start": 23,
+          "end": 101,
+          "text": "(SELECT max(t.amount) FROM transactions t WHERE t.customer_id = c.customer_id)",
+          "sentence": "Works out a single value with a subquery, once for each row of the outer query.",
+          "location": "select",
+          "kind": "scalar",
+          "correlated": true,
+          "query": {
+            "kind": "select",
+            "start": 24,
+            "end": 100,
+            "sentence": "Reads `transactions`, keeps rows that pass 1 filter, aggregates all rows into one and returns 1 column.",
+            "distinct": false,
+            "ctes": [],
+            "tables": [
+              {
+                "start": 50,
+                "end": 64,
+                "text": "transactions t",
+                "sentence": "Reads `transactions` as `t`, the linked Parquet file data/transactions.parquet.",
+                "name": "transactions",
+                "alias": "t",
+                "qualified": "transactions",
+                "source": "transactions",
+                "source_kind": "parquet",
+                "columns": [
+                  "amount",
+                  "customer_id"
+                ]
+              }
+            ],
+            "columns": [
+              {
+                "start": 35,
+                "end": 43,
+                "text": "t.amount",
+                "sentence": "Reads the column `amount` of `t`.",
+                "table": "t",
+                "column": "amount",
+                "references": [
+                  {
+                    "start": 35,
+                    "end": 43
+                  }
+                ]
+              },
+              {
+                "start": 71,
+                "end": 84,
+                "text": "t.customer_id",
+                "sentence": "Reads the column `customer_id` of `t`.",
+                "table": "t",
+                "column": "customer_id",
+                "references": [
+                  {
+                    "start": 71,
+                    "end": 84
+                  }
+                ]
+              }
+            ],
+            "joins": [],
+            "filters": [
+              {
+                "start": 71,
+                "end": 100,
+                "text": "t.customer_id = c.customer_id",
+                "sentence": "Keeps rows where `t.customer_id` is the same as `c.customer_id`.",
+                "clause": "where"
+              }
+            ],
+            "group_by": [],
+            "aggregates": [
+              {
+                "start": 31,
+                "end": 44,
+                "text": "max(t.amount)",
+                "sentence": "Finds the largest `t.amount` over all rows.",
+                "function": "max",
+                "distinct": false,
+                "arguments": [
+                  "t.amount"
+                ]
+              }
+            ],
+            "windows": [],
+            "order_by": [],
+            "limit": null,
+            "offset": null,
+            "set_operations": [],
+            "branches": [],
+            "subqueries": [],
+            "outputs": [
+              {
+                "start": 31,
+                "end": 44,
+                "text": "max(t.amount)",
+                "sentence": "Returns `max(t.amount)` over all rows.",
+                "name": "max(t.amount)",
+                "expression": "max(t.amount)",
+                "sources": [
+                  "transactions.amount"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "start": 11,
+          "end": 17,
+          "text": "c.name",
+          "sentence": "Returns `c.name`.",
+          "name": "name",
+          "expression": "c.name",
+          "sources": [
+            "customers.name"
+          ]
+        },
+        {
+          "start": 23,
+          "end": 112,
+          "text": "(SELECT max(t.amount) FROM transactions t WHERE t.customer_id = c.customer_id) AS biggest",
+          "sentence": "Returns `biggest`, worked out as `(SELECT max(t.amount) FROM transactions t WHERE t.customer_…`.",
+          "name": "biggest",
+          "expression": "(SELECT max(t.amount) FROM transactions t WHERE t.customer_id = c.customer_id)",
+          "sources": [
+            "transactions.amount"
+          ]
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": []
+}

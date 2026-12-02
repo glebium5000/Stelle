@@ -1,0 +1,262 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 389,
+    "sentence": "Reads `transactions`, computes 4 window functions and returns 6 columns.",
+    "target": null,
+    "query": {
+      "kind": "select",
+      "start": 0,
+      "end": 389,
+      "sentence": "Reads `transactions`, computes 4 window functions and returns 6 columns.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [
+        {
+          "start": 326,
+          "end": 338,
+          "text": "transactions",
+          "sentence": "Reads `transactions`, the linked Parquet file data/transactions.parquet.",
+          "name": "transactions",
+          "alias": null,
+          "qualified": "transactions",
+          "source": "transactions",
+          "source_kind": "parquet",
+          "columns": [
+            "amount",
+            "customer_id",
+            "ts",
+            "txn_id"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "start": 11,
+          "end": 17,
+          "text": "txn_id",
+          "sentence": "Reads the column `txn_id` of `transactions`.",
+          "table": "transactions",
+          "column": "txn_id",
+          "references": [
+            {
+              "start": 11,
+              "end": 17
+            }
+          ]
+        },
+        {
+          "start": 23,
+          "end": 34,
+          "text": "customer_id",
+          "sentence": "Reads the column `customer_id` of `transactions`.",
+          "table": "transactions",
+          "column": "customer_id",
+          "references": [
+            {
+              "start": 23,
+              "end": 34
+            },
+            {
+              "start": 72,
+              "end": 83
+            },
+            {
+              "start": 140,
+              "end": 151
+            },
+            {
+              "start": 365,
+              "end": 376
+            }
+          ]
+        },
+        {
+          "start": 93,
+          "end": 95,
+          "text": "ts",
+          "sentence": "Reads the column `ts` of `transactions`.",
+          "table": "transactions",
+          "column": "ts",
+          "references": [
+            {
+              "start": 93,
+              "end": 95
+            },
+            {
+              "start": 161,
+              "end": 163
+            },
+            {
+              "start": 240,
+              "end": 242
+            },
+            {
+              "start": 386,
+              "end": 388
+            }
+          ]
+        },
+        {
+          "start": 113,
+          "end": 119,
+          "text": "amount",
+          "sentence": "Reads the column `amount` of `transactions`.",
+          "table": "transactions",
+          "column": "amount",
+          "references": [
+            {
+              "start": 113,
+              "end": 119
+            },
+            {
+              "start": 293,
+              "end": 299
+            }
+          ]
+        }
+      ],
+      "joins": [],
+      "filters": [],
+      "group_by": [],
+      "aggregates": [],
+      "windows": [
+        {
+          "start": 40,
+          "end": 96,
+          "text": "row_number() OVER (PARTITION BY customer_id ORDER BY ts)",
+          "sentence": "Numbers the rows 1, 2, 3 within each `customer_id`, ordered by `ts`.",
+          "function": "row_number",
+          "partition_by": [
+            "customer_id"
+          ],
+          "order_by": [
+            "ts"
+          ],
+          "frame": null
+        },
+        {
+          "start": 109,
+          "end": 213,
+          "text": "sum(amount) OVER (PARTITION BY customer_id ORDER BY ts ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)",
+          "sentence": "Keeps a running total of `amount` within each `customer_id`, ordered by `ts`, over the frame `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`.",
+          "function": "sum",
+          "partition_by": [
+            "customer_id"
+          ],
+          "order_by": [
+            "ts"
+          ],
+          "frame": "ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW"
+        },
+        {
+          "start": 236,
+          "end": 250,
+          "text": "lag(ts) OVER w",
+          "sentence": "Takes `ts` from the row before within each `customer_id`, ordered by `ts`, using the window `w`.",
+          "function": "lag",
+          "partition_by": [
+            "customer_id"
+          ],
+          "order_by": [
+            "ts"
+          ],
+          "frame": null
+        },
+        {
+          "start": 271,
+          "end": 305,
+          "text": "rank() OVER (ORDER BY amount DESC)",
+          "sentence": "Ranks the rows, leaving gaps after ties, ordered by `amount DESC`.",
+          "function": "rank",
+          "partition_by": [],
+          "order_by": [
+            "amount DESC"
+          ],
+          "frame": null
+        }
+      ],
+      "order_by": [],
+      "limit": null,
+      "offset": null,
+      "set_operations": [],
+      "branches": [],
+      "subqueries": [],
+      "outputs": [
+        {
+          "start": 11,
+          "end": 17,
+          "text": "txn_id",
+          "sentence": "Returns `txn_id`.",
+          "name": "txn_id",
+          "expression": "txn_id",
+          "sources": [
+            "transactions.txn_id"
+          ]
+        },
+        {
+          "start": 23,
+          "end": 34,
+          "text": "customer_id",
+          "sentence": "Returns `customer_id`.",
+          "name": "customer_id",
+          "expression": "customer_id",
+          "sources": [
+            "transactions.customer_id"
+          ]
+        },
+        {
+          "start": 40,
+          "end": 103,
+          "text": "row_number() OVER (PARTITION BY customer_id ORDER BY ts) AS nth",
+          "sentence": "Returns `nth`, worked out by the window function `row_number() OVER (PARTITION BY customer_id ORDER BY ts)`.",
+          "name": "nth",
+          "expression": "row_number() OVER (PARTITION BY customer_id ORDER BY ts)",
+          "sources": [
+            "transactions.customer_id",
+            "transactions.ts"
+          ]
+        },
+        {
+          "start": 109,
+          "end": 230,
+          "text": "sum(amount) OVER (PARTITION BY customer_id ORDER BY ts ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running_total",
+          "sentence": "Returns `running_total`, worked out by the window function `sum(amount) OVER (PARTITION BY customer_id ORDER BY ts ROWS…`.",
+          "name": "running_total",
+          "expression": "sum(amount) OVER (PARTITION BY customer_id ORDER BY ts ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)",
+          "sources": [
+            "transactions.amount",
+            "transactions.customer_id",
+            "transactions.ts"
+          ]
+        },
+        {
+          "start": 236,
+          "end": 265,
+          "text": "lag(ts) OVER w AS previous_ts",
+          "sentence": "Returns `previous_ts`, worked out by the window function `lag(ts) OVER w`.",
+          "name": "previous_ts",
+          "expression": "lag(ts) OVER w",
+          "sources": [
+            "transactions.ts"
+          ]
+        },
+        {
+          "start": 271,
+          "end": 320,
+          "text": "rank() OVER (ORDER BY amount DESC) AS amount_rank",
+          "sentence": "Returns `amount_rank`, worked out by the window function `rank() OVER (ORDER BY amount DESC)`.",
+          "name": "amount_rank",
+          "expression": "rank() OVER (ORDER BY amount DESC)",
+          "sources": [
+            "transactions.amount"
+          ]
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": []
+}

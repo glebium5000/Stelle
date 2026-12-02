@@ -1,0 +1,114 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 59,
+    "sentence": "Reads `transactions`, keeps rows that pass 1 filter and returns 2 columns.",
+    "target": null,
+    "query": {
+      "kind": "select",
+      "start": 0,
+      "end": 59,
+      "sentence": "Reads `transactions`, keeps rows that pass 1 filter and returns 2 columns.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [
+        {
+          "start": 27,
+          "end": 39,
+          "text": "transactions",
+          "sentence": "Reads `transactions`, the linked Parquet file data/transactions.parquet.",
+          "name": "transactions",
+          "alias": null,
+          "qualified": "transactions",
+          "source": "transactions",
+          "source_kind": "parquet",
+          "columns": [
+            "amount",
+            "txn_id"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "start": 7,
+          "end": 13,
+          "text": "txn_id",
+          "sentence": "Reads the column `txn_id` of `transactions`.",
+          "table": "transactions",
+          "column": "txn_id",
+          "references": [
+            {
+              "start": 7,
+              "end": 13
+            }
+          ]
+        },
+        {
+          "start": 15,
+          "end": 21,
+          "text": "amount",
+          "sentence": "Reads the column `amount` of `transactions`.",
+          "table": "transactions",
+          "column": "amount",
+          "references": [
+            {
+              "start": 15,
+              "end": 21
+            },
+            {
+              "start": 46,
+              "end": 52
+            }
+          ]
+        }
+      ],
+      "joins": [],
+      "filters": [
+        {
+          "start": 46,
+          "end": 59,
+          "text": "amount > 1000",
+          "sentence": "Keeps rows where `amount` is over 1000.",
+          "clause": "where"
+        }
+      ],
+      "group_by": [],
+      "aggregates": [],
+      "windows": [],
+      "order_by": [],
+      "limit": null,
+      "offset": null,
+      "set_operations": [],
+      "branches": [],
+      "subqueries": [],
+      "outputs": [
+        {
+          "start": 7,
+          "end": 13,
+          "text": "txn_id",
+          "sentence": "Returns `txn_id`.",
+          "name": "txn_id",
+          "expression": "txn_id",
+          "sources": [
+            "transactions.txn_id"
+          ]
+        },
+        {
+          "start": 15,
+          "end": 21,
+          "text": "amount",
+          "sentence": "Returns `amount`.",
+          "name": "amount",
+          "expression": "amount",
+          "sources": [
+            "transactions.amount"
+          ]
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": []
+}

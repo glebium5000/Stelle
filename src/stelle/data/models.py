@@ -290,3 +290,254 @@ class RemoveSourceOut(BaseModel):
     name: str
     removed: list[str]
     """What was dropped: the view or table, cached copies, the attachment."""
+
+
+# Schema
+
+
+class SchemaIn(BaseModel):
+    pass
+
+
+class SchemaTable(BaseModel):
+    name: str
+    """The name to use in SQL, qualified for attached databases (`crm.public.users`)."""
+
+    type: Literal["table", "view"]
+    row_count: int | None
+    columns: list[Column] | None = None
+    """Null when the size cap for MCP callers left them out; use data_describe_table."""
+
+
+class SchemaSource(BaseModel):
+    name: str
+    kind: str
+    status: Literal["ok", "unavailable"] = "ok"
+    error: str | None = None
+    tables: list[SchemaTable] = []
+
+
+class SchemaOut(BaseModel):
+    sources: list[SchemaSource]
+    other_tables: list[SchemaTable] = []
+    """Tables in the workspace database that no source owns."""
+
+    truncated: bool = False
+    note: str | None = None
+
+
+# Formatting
+
+
+class FormatSqlIn(BaseModel):
+    sql: str = Field(min_length=1, max_length=200_000)
+
+
+class FormatSqlOut(BaseModel):
+    sql: str
+    """The formatted SQL, or the original when it couldn't be formatted safely."""
+
+    changed: bool
+    note: str | None = None
+    """Why the SQL is unchanged, when it is."""
+
+
+# Explain
+
+
+class ExplainIn(BaseModel):
+    sql: str = Field(min_length=1, max_length=200_000, description="The SQL to explain.")
+
+
+class ExplainItem(BaseModel):
+    """One part of a statement. `sql[start:end]` of the original SQL is `text`."""
+
+    start: int
+    """Offset of the first character in the original SQL."""
+
+    end: int
+    """Offset just past the last character, so `sql[start:end]` is the part."""
+
+    text: str
+    """The part of the SQL this item covers."""
+
+    sentence: str
+    """What the part does, in plain English."""
+
+
+class Span(BaseModel):
+    start: int
+    end: int
+
+
+class TableRead(ExplainItem):
+    name: str
+    """The table as written in the SQL."""
+
+    alias: str | None = None
+    qualified: str | None = None
+    """The catalog name it resolves to, such as `transactions` or `crm.public.users`."""
+
+    source: str | None = None
+    """The workspace source it comes from."""
+
+    source_kind: str | None = None
+    columns: list[str] = []
+    """Columns the statement reads from it."""
+
+
+class ColumnRead(ExplainItem):
+    table: str
+    """The table the column belongs to, as `qualified` in `tables`."""
+
+    column: str
+    references: list[Span]
+    """Every place the column is mentioned. `start`, `end` and `text` are the first."""
+
+
+class JoinKey(BaseModel):
+    left: str
+    right: str
+
+
+class JoinItem(ExplainItem):
+    join_type: str
+    """inner, left, right, full, cross, semi, anti, asof, positional or natural."""
+
+    left: list[str]
+    """Tables joined before this one."""
+
+    right: str
+    """The table this join adds, by alias if it has one."""
+
+    condition: str | None = None
+    using: list[str] = []
+    keys: list[JoinKey] = []
+    """Pairs of columns compared with `=` in the condition."""
+
+
+class FilterItem(ExplainItem):
+    clause: Literal["where", "having", "qualify"]
+
+
+class GroupItem(ExplainItem):
+    columns: list[str] = []
+    """For GROUP BY ALL, the expressions it groups by."""
+
+
+class AggregateItem(ExplainItem):
+    function: str
+    distinct: bool = False
+    arguments: list[str] = []
+
+
+class WindowItem(ExplainItem):
+    function: str
+    partition_by: list[str] = []
+    order_by: list[str] = []
+    frame: str | None = None
+
+
+class OrderItem(ExplainItem):
+    expression: str
+    descending: bool = False
+
+
+class LimitItem(ExplainItem):
+    value: str
+
+
+class SetOperationItem(ExplainItem):
+    operator: str
+    """union, union all, intersect, except, and so on."""
+
+    by_name: bool = False
+
+
+class OutputItem(ExplainItem):
+    name: str
+    expression: str
+    sources: list[str] = []
+    """The input columns the output comes from, as table.column (sqlglot lineage)."""
+
+
+class SubqueryItem(ExplainItem):
+    location: str
+    """Where it sits: select, from, join, where, having, qualify or another clause."""
+
+    kind: Literal["scalar", "exists", "in", "table", "other"]
+    correlated: bool = False
+    """True when it refers to columns of the outer query, so it runs once per outer row."""
+
+    query: "QueryExplain"
+
+
+class CTEItem(ExplainItem):
+    name: str
+    recursive: bool = False
+    query: "QueryExplain"
+
+
+class QueryExplain(BaseModel):
+    """The breakdown of one query: a SELECT, a set operation, or the body of a CTE."""
+
+    kind: str
+    """select, union, intersect, except or values."""
+
+    start: int
+    end: int
+    sentence: str
+    distinct: bool = False
+    ctes: list[CTEItem] = []
+    tables: list[TableRead] = []
+    columns: list[ColumnRead] = []
+    joins: list[JoinItem] = []
+    filters: list[FilterItem] = []
+    group_by: list[GroupItem] = []
+    aggregates: list[AggregateItem] = []
+    windows: list[WindowItem] = []
+    order_by: list[OrderItem] = []
+    limit: LimitItem | None = None
+    offset: LimitItem | None = None
+    set_operations: list[SetOperationItem] = []
+    branches: list["QueryExplain"] = []
+    """The queries a set operation combines, in order."""
+
+    subqueries: list[SubqueryItem] = []
+    outputs: list[OutputItem] = []
+
+
+class StatementExplain(BaseModel):
+    type: str
+    """select, insert, update, delete, create_table, create_view, drop, describe and so on."""
+
+    start: int
+    end: int
+    sentence: str
+    target: str | None = None
+    """The table or view the statement creates, changes or drops."""
+
+    query: QueryExplain | None = None
+    """The query inside the statement, if it has one."""
+
+
+class ExplainProblem(BaseModel):
+    message: str
+    start: int | None = None
+    end: int | None = None
+    line: int | None = None
+    column: int | None = None
+
+
+class ExplainOut(BaseModel):
+    ok: bool
+    """False when the SQL doesn't parse; `error` says why."""
+
+    statement: StatementExplain | None = None
+    error: ExplainProblem | None = None
+    warnings: list[ExplainProblem] = []
+    """Unknown tables and columns, and anything else that kept a name from resolving."""
+
+
+SubqueryItem.model_rebuild()
+CTEItem.model_rebuild()

@@ -1,0 +1,180 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 118,
+    "sentence": "Reads `customers` and `transactions`, joins them and returns 2 columns.",
+    "target": null,
+    "query": {
+      "kind": "select",
+      "start": 0,
+      "end": 118,
+      "sentence": "Reads `customers` and `transactions`, joins them and returns 2 columns.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [
+        {
+          "start": 29,
+          "end": 40,
+          "text": "customers c",
+          "sentence": "Reads `customers` as `c`, imported from the CSV file data/customers.csv.",
+          "name": "customers",
+          "alias": "c",
+          "qualified": "customers",
+          "source": "customers",
+          "source_kind": "csv",
+          "columns": [
+            "customer_id",
+            "name"
+          ]
+        },
+        {
+          "start": 51,
+          "end": 65,
+          "text": "transactions t",
+          "sentence": "Reads `transactions` as `t`, the linked Parquet file data/transactions.parquet.",
+          "name": "transactions",
+          "alias": "t",
+          "qualified": "transactions",
+          "source": "transactions",
+          "source_kind": "parquet",
+          "columns": [
+            "amount",
+            "customer_id",
+            "txn_id"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "start": 7,
+          "end": 13,
+          "text": "c.name",
+          "sentence": "Reads the column `name` of `c`.",
+          "table": "c",
+          "column": "name",
+          "references": [
+            {
+              "start": 7,
+              "end": 13
+            }
+          ]
+        },
+        {
+          "start": 15,
+          "end": 23,
+          "text": "t.txn_id",
+          "sentence": "Reads the column `txn_id` of `t`.",
+          "table": "t",
+          "column": "txn_id",
+          "references": [
+            {
+              "start": 15,
+              "end": 23
+            }
+          ]
+        },
+        {
+          "start": 69,
+          "end": 82,
+          "text": "t.customer_id",
+          "sentence": "Reads the column `customer_id` of `t`.",
+          "table": "t",
+          "column": "customer_id",
+          "references": [
+            {
+              "start": 69,
+              "end": 82
+            }
+          ]
+        },
+        {
+          "start": 85,
+          "end": 98,
+          "text": "c.customer_id",
+          "sentence": "Reads the column `customer_id` of `c`.",
+          "table": "c",
+          "column": "customer_id",
+          "references": [
+            {
+              "start": 85,
+              "end": 98
+            }
+          ]
+        },
+        {
+          "start": 103,
+          "end": 111,
+          "text": "t.amount",
+          "sentence": "Reads the column `amount` of `t`.",
+          "table": "t",
+          "column": "amount",
+          "references": [
+            {
+              "start": 103,
+              "end": 111
+            }
+          ]
+        }
+      ],
+      "joins": [
+        {
+          "start": 41,
+          "end": 118,
+          "text": "LEFT JOIN transactions t ON t.customer_id = c.customer_id AND t.amount >= 500",
+          "sentence": "Keeps every row of `c` and adds the rows of `t` where `t.customer_id = c.customer_id AND t.amount >= 500`. Rows without a match get nulls.",
+          "join_type": "left",
+          "left": [
+            "c"
+          ],
+          "right": "t",
+          "condition": "t.customer_id = c.customer_id AND t.amount >= 500",
+          "using": [],
+          "keys": [
+            {
+              "left": "c.customer_id",
+              "right": "t.customer_id"
+            }
+          ]
+        }
+      ],
+      "filters": [],
+      "group_by": [],
+      "aggregates": [],
+      "windows": [],
+      "order_by": [],
+      "limit": null,
+      "offset": null,
+      "set_operations": [],
+      "branches": [],
+      "subqueries": [],
+      "outputs": [
+        {
+          "start": 7,
+          "end": 13,
+          "text": "c.name",
+          "sentence": "Returns `c.name`.",
+          "name": "name",
+          "expression": "c.name",
+          "sources": [
+            "customers.name"
+          ]
+        },
+        {
+          "start": 15,
+          "end": 23,
+          "text": "t.txn_id",
+          "sentence": "Returns `t.txn_id`.",
+          "name": "txn_id",
+          "expression": "t.txn_id",
+          "sources": [
+            "transactions.txn_id"
+          ]
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": []
+}

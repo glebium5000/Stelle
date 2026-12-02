@@ -1,0 +1,204 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 111,
+    "sentence": "Reads `transactions` and `missing_table`, joins them, keeps rows that pass 1 filter and returns 3 columns.",
+    "target": null,
+    "query": {
+      "kind": "select",
+      "start": 0,
+      "end": 111,
+      "sentence": "Reads `transactions` and `missing_table`, joins them, keeps rows that pass 1 filter and returns 3 columns.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [
+        {
+          "start": 34,
+          "end": 48,
+          "text": "transactions t",
+          "sentence": "Reads `transactions` as `t`, the linked Parquet file data/transactions.parquet.",
+          "name": "transactions",
+          "alias": "t",
+          "qualified": "transactions",
+          "source": "transactions",
+          "source_kind": "parquet",
+          "columns": [
+            "amount",
+            "customer_id",
+            "nope"
+          ]
+        },
+        {
+          "start": 54,
+          "end": 69,
+          "text": "missing_table m",
+          "sentence": "Reads `missing_table` as `m`.",
+          "name": "missing_table",
+          "alias": "m",
+          "qualified": null,
+          "source": null,
+          "source_kind": null,
+          "columns": [
+            "id"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "start": 7,
+          "end": 15,
+          "text": "t.amount",
+          "sentence": "Reads the column `amount` of `t`.",
+          "table": "t",
+          "column": "amount",
+          "references": [
+            {
+              "start": 7,
+              "end": 15
+            }
+          ]
+        },
+        {
+          "start": 17,
+          "end": 23,
+          "text": "t.nope",
+          "sentence": "Reads the column `nope` of `t`.",
+          "table": "t",
+          "column": "nope",
+          "references": [
+            {
+              "start": 17,
+              "end": 23
+            }
+          ]
+        },
+        {
+          "start": 73,
+          "end": 77,
+          "text": "m.id",
+          "sentence": "Reads the column `id` of `m`.",
+          "table": "m",
+          "column": "id",
+          "references": [
+            {
+              "start": 73,
+              "end": 77
+            }
+          ]
+        },
+        {
+          "start": 80,
+          "end": 93,
+          "text": "t.customer_id",
+          "sentence": "Reads the column `customer_id` of `t`.",
+          "table": "t",
+          "column": "customer_id",
+          "references": [
+            {
+              "start": 80,
+              "end": 93
+            }
+          ]
+        }
+      ],
+      "joins": [
+        {
+          "start": 49,
+          "end": 93,
+          "text": "JOIN missing_table m ON m.id = t.customer_id",
+          "sentence": "Joins `m` to `t` where `m.id = t.customer_id`. Rows without a match on both sides are dropped.",
+          "join_type": "inner",
+          "left": [
+            "t"
+          ],
+          "right": "m",
+          "condition": "m.id = t.customer_id",
+          "using": [],
+          "keys": [
+            {
+              "left": "t.customer_id",
+              "right": "m.id"
+            }
+          ]
+        }
+      ],
+      "filters": [
+        {
+          "start": 100,
+          "end": 111,
+          "text": "mystery > 1",
+          "sentence": "Keeps rows where `mystery` is over 1.",
+          "clause": "where"
+        }
+      ],
+      "group_by": [],
+      "aggregates": [],
+      "windows": [],
+      "order_by": [],
+      "limit": null,
+      "offset": null,
+      "set_operations": [],
+      "branches": [],
+      "subqueries": [],
+      "outputs": [
+        {
+          "start": 7,
+          "end": 15,
+          "text": "t.amount",
+          "sentence": "Returns `t.amount`.",
+          "name": "amount",
+          "expression": "t.amount",
+          "sources": [
+            "transactions.amount"
+          ]
+        },
+        {
+          "start": 17,
+          "end": 23,
+          "text": "t.nope",
+          "sentence": "Returns `t.nope`.",
+          "name": "nope",
+          "expression": "t.nope",
+          "sources": [
+            "transactions.nope"
+          ]
+        },
+        {
+          "start": 25,
+          "end": 28,
+          "text": "x.y",
+          "sentence": "Returns `x.y`.",
+          "name": "y",
+          "expression": "x.y",
+          "sources": []
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": [
+    {
+      "message": "`transactions` has no column `nope`.",
+      "start": 17,
+      "end": 23,
+      "line": null,
+      "column": null
+    },
+    {
+      "message": "`x.y` refers to `x`, which isn't a table in this query.",
+      "start": 25,
+      "end": 28,
+      "line": null,
+      "column": null
+    },
+    {
+      "message": "There's no table or view called `missing_table`.",
+      "start": 54,
+      "end": 69,
+      "line": null,
+      "column": null
+    }
+  ]
+}

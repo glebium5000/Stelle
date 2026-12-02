@@ -1,0 +1,128 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 23,
+    "sentence": "Reads `customers` and returns 3 columns.",
+    "target": null,
+    "query": {
+      "kind": "select",
+      "start": 0,
+      "end": 23,
+      "sentence": "Reads `customers` and returns 3 columns.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [
+        {
+          "start": 14,
+          "end": 23,
+          "text": "customers",
+          "sentence": "Reads `customers`, imported from the CSV file data/customers.csv.",
+          "name": "customers",
+          "alias": null,
+          "qualified": "customers",
+          "source": "customers",
+          "source_kind": "csv",
+          "columns": [
+            "country",
+            "customer_id",
+            "name"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "start": 7,
+          "end": 8,
+          "text": "*",
+          "sentence": "Reads the column `country` of `customers`.",
+          "table": "customers",
+          "column": "country",
+          "references": [
+            {
+              "start": 7,
+              "end": 8
+            }
+          ]
+        },
+        {
+          "start": 7,
+          "end": 8,
+          "text": "*",
+          "sentence": "Reads the column `customer_id` of `customers`.",
+          "table": "customers",
+          "column": "customer_id",
+          "references": [
+            {
+              "start": 7,
+              "end": 8
+            }
+          ]
+        },
+        {
+          "start": 7,
+          "end": 8,
+          "text": "*",
+          "sentence": "Reads the column `name` of `customers`.",
+          "table": "customers",
+          "column": "name",
+          "references": [
+            {
+              "start": 7,
+              "end": 8
+            }
+          ]
+        }
+      ],
+      "joins": [],
+      "filters": [],
+      "group_by": [],
+      "aggregates": [],
+      "windows": [],
+      "order_by": [],
+      "limit": null,
+      "offset": null,
+      "set_operations": [],
+      "branches": [],
+      "subqueries": [],
+      "outputs": [
+        {
+          "start": 7,
+          "end": 8,
+          "text": "*",
+          "sentence": "Returns `customer_id` from `customers`, one of the columns `*` stands for.",
+          "name": "customer_id",
+          "expression": "customers.customer_id",
+          "sources": [
+            "customers.customer_id"
+          ]
+        },
+        {
+          "start": 7,
+          "end": 8,
+          "text": "*",
+          "sentence": "Returns `name` from `customers`, one of the columns `*` stands for.",
+          "name": "name",
+          "expression": "customers.name",
+          "sources": [
+            "customers.name"
+          ]
+        },
+        {
+          "start": 7,
+          "end": 8,
+          "text": "*",
+          "sentence": "Returns `country` from `customers`, one of the columns `*` stands for.",
+          "name": "country",
+          "expression": "customers.country",
+          "sources": [
+            "customers.country"
+          ]
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": []
+}

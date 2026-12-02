@@ -1,0 +1,294 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 179,
+    "sentence": "Combines 2 queries with UNION and returns 3 columns.",
+    "target": null,
+    "query": {
+      "kind": "union",
+      "start": 0,
+      "end": 179,
+      "sentence": "Combines 2 queries with UNION and returns 3 columns.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [],
+      "columns": [],
+      "joins": [],
+      "filters": [],
+      "group_by": [],
+      "aggregates": [],
+      "windows": [],
+      "order_by": [],
+      "limit": null,
+      "offset": null,
+      "set_operations": [
+        {
+          "start": 107,
+          "end": 120,
+          "text": "UNION BY NAME",
+          "sentence": "Stacks the rows of the queries on each side and removes duplicates. Columns are matched by name, not position.",
+          "operator": "union",
+          "by_name": true
+        }
+      ],
+      "branches": [
+        {
+          "kind": "select",
+          "start": 1,
+          "end": 105,
+          "sentence": "Reads `transactions`, removes duplicate rows, sorts the result and returns 3 columns.",
+          "distinct": true,
+          "ctes": [],
+          "tables": [
+            {
+              "start": 63,
+              "end": 75,
+              "text": "transactions",
+              "sentence": "Reads `transactions`, the linked Parquet file data/transactions.parquet.",
+              "name": "transactions",
+              "alias": null,
+              "qualified": "transactions",
+              "source": "transactions",
+              "source_kind": "parquet",
+              "columns": [
+                "amount",
+                "customer_id",
+                "ts"
+              ]
+            }
+          ],
+          "columns": [
+            {
+              "start": 34,
+              "end": 45,
+              "text": "customer_id",
+              "sentence": "Reads the column `customer_id` of `transactions`.",
+              "table": "transactions",
+              "column": "customer_id",
+              "references": [
+                {
+                  "start": 34,
+                  "end": 45
+                }
+              ]
+            },
+            {
+              "start": 47,
+              "end": 49,
+              "text": "ts",
+              "sentence": "Reads the column `ts` of `transactions`.",
+              "table": "transactions",
+              "column": "ts",
+              "references": [
+                {
+                  "start": 47,
+                  "end": 49
+                }
+              ]
+            },
+            {
+              "start": 51,
+              "end": 57,
+              "text": "amount",
+              "sentence": "Reads the column `amount` of `transactions`.",
+              "table": "transactions",
+              "column": "amount",
+              "references": [
+                {
+                  "start": 51,
+                  "end": 57
+                }
+              ]
+            }
+          ],
+          "joins": [],
+          "filters": [],
+          "group_by": [],
+          "aggregates": [],
+          "windows": [],
+          "order_by": [
+            {
+              "start": 85,
+              "end": 96,
+              "text": "customer_id",
+              "sentence": "Sorts by `customer_id`, smallest first.",
+              "expression": "customer_id",
+              "descending": false
+            },
+            {
+              "start": 98,
+              "end": 105,
+              "text": "ts DESC",
+              "sentence": "Then by `ts`, largest first.",
+              "expression": "ts",
+              "descending": true
+            }
+          ],
+          "limit": null,
+          "offset": null,
+          "set_operations": [],
+          "branches": [],
+          "subqueries": [],
+          "outputs": [
+            {
+              "start": 34,
+              "end": 45,
+              "text": "customer_id",
+              "sentence": "Returns `customer_id`.",
+              "name": "customer_id",
+              "expression": "customer_id",
+              "sources": [
+                "transactions.customer_id"
+              ]
+            },
+            {
+              "start": 47,
+              "end": 49,
+              "text": "ts",
+              "sentence": "Returns `ts`.",
+              "name": "ts",
+              "expression": "ts",
+              "sources": [
+                "transactions.ts"
+              ]
+            },
+            {
+              "start": 51,
+              "end": 57,
+              "text": "amount",
+              "sentence": "Returns `amount`.",
+              "name": "amount",
+              "expression": "amount",
+              "sources": [
+                "transactions.amount"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "select",
+          "start": 121,
+          "end": 179,
+          "sentence": "Reads `customers` and returns 3 columns.",
+          "distinct": false,
+          "ctes": [],
+          "tables": [
+            {
+              "start": 170,
+              "end": 179,
+              "text": "customers",
+              "sentence": "Reads `customers`, imported from the CSV file data/customers.csv.",
+              "name": "customers",
+              "alias": null,
+              "qualified": "customers",
+              "source": "customers",
+              "source_kind": "csv",
+              "columns": [
+                "customer_id"
+              ]
+            }
+          ],
+          "columns": [
+            {
+              "start": 128,
+              "end": 139,
+              "text": "customer_id",
+              "sentence": "Reads the column `customer_id` of `customers`.",
+              "table": "customers",
+              "column": "customer_id",
+              "references": [
+                {
+                  "start": 128,
+                  "end": 139
+                }
+              ]
+            }
+          ],
+          "joins": [],
+          "filters": [],
+          "group_by": [],
+          "aggregates": [],
+          "windows": [],
+          "order_by": [],
+          "limit": null,
+          "offset": null,
+          "set_operations": [],
+          "branches": [],
+          "subqueries": [],
+          "outputs": [
+            {
+              "start": 128,
+              "end": 139,
+              "text": "customer_id",
+              "sentence": "Returns `customer_id`.",
+              "name": "customer_id",
+              "expression": "customer_id",
+              "sources": [
+                "customers.customer_id"
+              ]
+            },
+            {
+              "start": 141,
+              "end": 151,
+              "text": "NULL AS ts",
+              "sentence": "Returns the constant NULL as `ts`.",
+              "name": "ts",
+              "expression": "NULL",
+              "sources": []
+            },
+            {
+              "start": 153,
+              "end": 164,
+              "text": "0 AS amount",
+              "sentence": "Returns the constant 0 as `amount`.",
+              "name": "amount",
+              "expression": "0",
+              "sources": []
+            }
+          ]
+        }
+      ],
+      "subqueries": [],
+      "outputs": [
+        {
+          "start": 34,
+          "end": 45,
+          "text": "customer_id",
+          "sentence": "Returns `customer_id`.",
+          "name": "customer_id",
+          "expression": "customer_id",
+          "sources": [
+            "customers.customer_id",
+            "transactions.customer_id"
+          ]
+        },
+        {
+          "start": 47,
+          "end": 49,
+          "text": "ts",
+          "sentence": "Returns `ts`.",
+          "name": "ts",
+          "expression": "ts",
+          "sources": [
+            "transactions.ts"
+          ]
+        },
+        {
+          "start": 51,
+          "end": 57,
+          "text": "amount",
+          "sentence": "Returns `amount`.",
+          "name": "amount",
+          "expression": "amount",
+          "sources": [
+            "transactions.amount"
+          ]
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": []
+}

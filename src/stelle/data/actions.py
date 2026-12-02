@@ -9,6 +9,8 @@ from typing import cast
 from stelle.core.actions import ActionContext, AuditResult, action
 from stelle.core.jobs import JobStatus
 from stelle.data.engine import engine_for, job_error
+from stelle.data.explain import explain_sql
+from stelle.data.formatting import format_sql
 from stelle.data.models import (
     MCP_MAX_CHARS,
     MCP_MAX_ROWS,
@@ -18,8 +20,12 @@ from stelle.data.models import (
     CreateTableOut,
     DescribeTableIn,
     DescribeTableOut,
+    ExplainIn,
+    ExplainOut,
     ExportResultIn,
     ExportResultOut,
+    FormatSqlIn,
+    FormatSqlOut,
     GetPageIn,
     GetPageOut,
     HistoryIn,
@@ -35,6 +41,8 @@ from stelle.data.models import (
     QueryOut,
     RemoveSourceIn,
     RemoveSourceOut,
+    SchemaIn,
+    SchemaOut,
 )
 from stelle.data.results import ResultInfo
 
@@ -331,3 +339,70 @@ def data_remove_source(ctx: ActionContext, args: RemoveSourceIn) -> RemoveSource
     Linked and imported files on disk are never deleted. Returns what was removed.
     """
     return engine_for(ctx).remove_source(args.name)
+
+
+@action(
+    "data_schema",
+    action_class="read",
+    input=SchemaIn,
+    output=SchemaOut,
+    summary=lambda a: "Read the workspace schema",
+    audit=lambda a, out: AuditResult(
+        summary={"sources": len(out.sources), "truncated": out.truncated}
+    ),
+)
+def data_schema(ctx: ActionContext, args: SchemaIn) -> SchemaOut:
+    """Every source, table and column in the workspace, with types and row counts. Read-only.
+
+    One call gives the whole schema, so use it before writing SQL across several
+    tables. For MCP clients the result stays under 20,000 characters: if it would
+    be bigger, columns are left out for some tables and the note says which call
+    gets them.
+    """
+    return engine_for(ctx).schema(mcp=_mcp(ctx))
+
+
+@action(
+    "data_format_sql",
+    action_class="read",
+    input=FormatSqlIn,
+    output=FormatSqlOut,
+    summary=lambda a: "Format SQL",
+    audit=lambda a, out: AuditResult(summary={"changed": out.changed}),
+)
+def data_format_sql(ctx: ActionContext, args: FormatSqlIn) -> FormatSqlOut:
+    """Pretty-print SQL in DuckDB's dialect. Read-only; runs nothing.
+
+    Returns the formatted SQL. If formatting would drop a comment or change the
+    statement, or the SQL doesn't parse, the SQL comes back unchanged with a note
+    saying why.
+    """
+    return format_sql(args.sql)
+
+
+@action(
+    "data_explain_sql",
+    action_class="read",
+    input=ExplainIn,
+    output=ExplainOut,
+    summary=lambda a: f"Explain: {a.sql[:80]}",
+    audit=lambda a, out: AuditResult(
+        summary={
+            "ok": out.ok,
+            "type": out.statement.type if out.statement else None,
+            "warnings": len(out.warnings),
+        }
+    ),
+)
+def data_explain_sql(ctx: ActionContext, args: ExplainIn) -> ExplainOut:
+    """Break a SQL statement into its parts without running it. Read-only, for any statement.
+
+    Returns the statement type and, for queries, the CTEs, tables read (with the
+    source each comes from), columns read per table, joins with their keys,
+    filters, grouping, aggregates, window functions, ordering, limits, set
+    operations, subqueries and output columns with the input columns they come
+    from. Each part has its start and end offset in the SQL and a plain-English
+    sentence. Unknown tables or columns come back as warnings; SQL that doesn't
+    parse comes back with ok false and the parser's message and position.
+    """
+    return explain_sql(args.sql, engine_for(ctx).catalog())

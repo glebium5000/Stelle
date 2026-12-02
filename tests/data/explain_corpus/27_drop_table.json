@@ -1,0 +1,13 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "drop",
+    "start": 0,
+    "end": 30,
+    "sentence": "Drops the table `customers` if it exists. The data in it is gone for good.",
+    "target": "customers",
+    "query": null
+  },
+  "error": null,
+  "warnings": []
+}

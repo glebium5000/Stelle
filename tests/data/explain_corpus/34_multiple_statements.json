@@ -1,0 +1,52 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 8,
+    "sentence": "Returns 1 column without reading a table.",
+    "target": null,
+    "query": {
+      "kind": "select",
+      "start": 0,
+      "end": 8,
+      "sentence": "Returns 1 column without reading a table.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [],
+      "columns": [],
+      "joins": [],
+      "filters": [],
+      "group_by": [],
+      "aggregates": [],
+      "windows": [],
+      "order_by": [],
+      "limit": null,
+      "offset": null,
+      "set_operations": [],
+      "branches": [],
+      "subqueries": [],
+      "outputs": [
+        {
+          "start": 7,
+          "end": 8,
+          "text": "1",
+          "sentence": "Returns the constant 1.",
+          "name": "1",
+          "expression": "1",
+          "sources": []
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": [
+    {
+      "message": "Only the first of 2 statements is explained. Explain the others one at a time.",
+      "start": null,
+      "end": null,
+      "line": null,
+      "column": null
+    }
+  ]
+}

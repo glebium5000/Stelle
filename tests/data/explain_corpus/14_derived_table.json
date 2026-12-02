@@ -1,0 +1,198 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 167,
+    "sentence": "Reads `s`, keeps rows that pass 1 filter, sorts the result and returns 2 columns.",
+    "target": null,
+    "query": {
+      "kind": "select",
+      "start": 0,
+      "end": 167,
+      "sentence": "Reads `s`, keeps rows that pass 1 filter, sorts the result and returns 2 columns.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [],
+      "columns": [],
+      "joins": [],
+      "filters": [
+        {
+          "start": 130,
+          "end": 145,
+          "text": "s.total > 10000",
+          "sentence": "Keeps rows where `s.total` is over 10000.",
+          "clause": "where"
+        }
+      ],
+      "group_by": [],
+      "aggregates": [],
+      "windows": [],
+      "order_by": [
+        {
+          "start": 155,
+          "end": 167,
+          "text": "s.total DESC",
+          "sentence": "Sorts by `s.total`, largest first.",
+          "expression": "s.total",
+          "descending": true
+        }
+      ],
+      "limit": null,
+      "offset": null,
+      "set_operations": [],
+      "branches": [],
+      "subqueries": [
+        {
+          "start": 31,
+          "end": 123,
+          "text": "(\n    SELECT country, sum(amount) AS total\n    FROM transactions\n    GROUP BY country\n) AS s",
+          "sentence": "Runs a subquery and reads its rows as `s`.",
+          "location": "from",
+          "kind": "table",
+          "correlated": false,
+          "query": {
+            "kind": "select",
+            "start": 37,
+            "end": 116,
+            "sentence": "Reads `transactions`, groups them and returns 2 columns.",
+            "distinct": false,
+            "ctes": [],
+            "tables": [
+              {
+                "start": 83,
+                "end": 95,
+                "text": "transactions",
+                "sentence": "Reads `transactions`, the linked Parquet file data/transactions.parquet.",
+                "name": "transactions",
+                "alias": null,
+                "qualified": "transactions",
+                "source": "transactions",
+                "source_kind": "parquet",
+                "columns": [
+                  "amount",
+                  "country"
+                ]
+              }
+            ],
+            "columns": [
+              {
+                "start": 44,
+                "end": 51,
+                "text": "country",
+                "sentence": "Reads the column `country` of `transactions`.",
+                "table": "transactions",
+                "column": "country",
+                "references": [
+                  {
+                    "start": 44,
+                    "end": 51
+                  },
+                  {
+                    "start": 109,
+                    "end": 116
+                  }
+                ]
+              },
+              {
+                "start": 57,
+                "end": 63,
+                "text": "amount",
+                "sentence": "Reads the column `amount` of `transactions`.",
+                "table": "transactions",
+                "column": "amount",
+                "references": [
+                  {
+                    "start": 57,
+                    "end": 63
+                  }
+                ]
+              }
+            ],
+            "joins": [],
+            "filters": [],
+            "group_by": [
+              {
+                "start": 109,
+                "end": 116,
+                "text": "country",
+                "sentence": "Groups rows by `country`.",
+                "columns": []
+              }
+            ],
+            "aggregates": [
+              {
+                "start": 53,
+                "end": 64,
+                "text": "sum(amount)",
+                "sentence": "Adds up the values of `amount` for each group.",
+                "function": "sum",
+                "distinct": false,
+                "arguments": [
+                  "amount"
+                ]
+              }
+            ],
+            "windows": [],
+            "order_by": [],
+            "limit": null,
+            "offset": null,
+            "set_operations": [],
+            "branches": [],
+            "subqueries": [],
+            "outputs": [
+              {
+                "start": 44,
+                "end": 51,
+                "text": "country",
+                "sentence": "Returns `country`.",
+                "name": "country",
+                "expression": "country",
+                "sources": [
+                  "transactions.country"
+                ]
+              },
+              {
+                "start": 53,
+                "end": 73,
+                "text": "sum(amount) AS total",
+                "sentence": "Returns `total`, worked out as `sum(amount)` for each group.",
+                "name": "total",
+                "expression": "sum(amount)",
+                "sources": [
+                  "transactions.amount"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "start": 7,
+          "end": 16,
+          "text": "s.country",
+          "sentence": "Returns `s.country`.",
+          "name": "country",
+          "expression": "s.country",
+          "sources": [
+            "transactions.country"
+          ]
+        },
+        {
+          "start": 18,
+          "end": 25,
+          "text": "s.total",
+          "sentence": "Returns `s.total`.",
+          "name": "total",
+          "expression": "s.total",
+          "sources": [
+            "transactions.amount"
+          ]
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": []
+}

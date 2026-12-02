@@ -1,0 +1,212 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 156,
+    "sentence": "Reads `crm.public.users` and `transactions`, joins them, groups them, keeps groups that pass 1 filter and returns 2 columns.",
+    "target": null,
+    "query": {
+      "kind": "select",
+      "start": 0,
+      "end": 156,
+      "sentence": "Reads `crm.public.users` and `transactions`, joins them, groups them, keeps groups that pass 1 filter and returns 2 columns.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [
+        {
+          "start": 45,
+          "end": 63,
+          "text": "crm.public.users u",
+          "sentence": "Reads `crm.public.users` as `u`, in the attached Postgres database crm.",
+          "name": "crm.public.users",
+          "alias": "u",
+          "qualified": "crm.public.users",
+          "source": "crm",
+          "source_kind": "postgres",
+          "columns": [
+            "email",
+            "id"
+          ]
+        },
+        {
+          "start": 74,
+          "end": 88,
+          "text": "transactions t",
+          "sentence": "Reads `transactions` as `t`, the linked Parquet file data/transactions.parquet.",
+          "name": "transactions",
+          "alias": "t",
+          "qualified": "transactions",
+          "source": "transactions",
+          "source_kind": "parquet",
+          "columns": [
+            "customer_id",
+            "txn_id"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "start": 7,
+          "end": 14,
+          "text": "u.email",
+          "sentence": "Reads the column `email` of `u`.",
+          "table": "u",
+          "column": "email",
+          "references": [
+            {
+              "start": 7,
+              "end": 14
+            },
+            {
+              "start": 122,
+              "end": 129
+            }
+          ]
+        },
+        {
+          "start": 22,
+          "end": 30,
+          "text": "t.txn_id",
+          "sentence": "Reads the column `txn_id` of `t`.",
+          "table": "t",
+          "column": "txn_id",
+          "references": [
+            {
+              "start": 22,
+              "end": 30
+            },
+            {
+              "start": 143,
+              "end": 151
+            }
+          ]
+        },
+        {
+          "start": 92,
+          "end": 105,
+          "text": "t.customer_id",
+          "sentence": "Reads the column `customer_id` of `t`.",
+          "table": "t",
+          "column": "customer_id",
+          "references": [
+            {
+              "start": 92,
+              "end": 105
+            }
+          ]
+        },
+        {
+          "start": 108,
+          "end": 112,
+          "text": "u.id",
+          "sentence": "Reads the column `id` of `u`.",
+          "table": "u",
+          "column": "id",
+          "references": [
+            {
+              "start": 108,
+              "end": 112
+            }
+          ]
+        }
+      ],
+      "joins": [
+        {
+          "start": 64,
+          "end": 112,
+          "text": "LEFT JOIN transactions t ON t.customer_id = u.id",
+          "sentence": "Keeps every row of `u` and adds the rows of `t` where `t.customer_id = u.id`. Rows without a match get nulls.",
+          "join_type": "left",
+          "left": [
+            "u"
+          ],
+          "right": "t",
+          "condition": "t.customer_id = u.id",
+          "using": [],
+          "keys": [
+            {
+              "left": "u.id",
+              "right": "t.customer_id"
+            }
+          ]
+        }
+      ],
+      "filters": [
+        {
+          "start": 137,
+          "end": 156,
+          "text": "count(t.txn_id) = 0",
+          "sentence": "Keeps groups where `count(t.txn_id)` is 0.",
+          "clause": "having"
+        }
+      ],
+      "group_by": [
+        {
+          "start": 122,
+          "end": 129,
+          "text": "u.email",
+          "sentence": "Groups rows by `u.email`.",
+          "columns": []
+        }
+      ],
+      "aggregates": [
+        {
+          "start": 16,
+          "end": 31,
+          "text": "count(t.txn_id)",
+          "sentence": "Counts the values of `t.txn_id` that aren't null for each group.",
+          "function": "count",
+          "distinct": false,
+          "arguments": [
+            "t.txn_id"
+          ]
+        },
+        {
+          "start": 137,
+          "end": 152,
+          "text": "count(t.txn_id)",
+          "sentence": "Counts the values of `t.txn_id` that aren't null for each group.",
+          "function": "count",
+          "distinct": false,
+          "arguments": [
+            "t.txn_id"
+          ]
+        }
+      ],
+      "windows": [],
+      "order_by": [],
+      "limit": null,
+      "offset": null,
+      "set_operations": [],
+      "branches": [],
+      "subqueries": [],
+      "outputs": [
+        {
+          "start": 7,
+          "end": 14,
+          "text": "u.email",
+          "sentence": "Returns `u.email`.",
+          "name": "email",
+          "expression": "u.email",
+          "sources": [
+            "crm.public.users.email"
+          ]
+        },
+        {
+          "start": 16,
+          "end": 39,
+          "text": "count(t.txn_id) AS txns",
+          "sentence": "Returns `txns`, worked out as `count(t.txn_id)` for each group.",
+          "name": "txns",
+          "expression": "count(t.txn_id)",
+          "sources": [
+            "transactions.txn_id"
+          ]
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": []
+}

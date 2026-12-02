@@ -1,0 +1,225 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 113,
+    "sentence": "Reads `customers`, `merchants` and `k`, joins them, keeps rows that pass 1 filter and returns 2 columns.",
+    "target": null,
+    "query": {
+      "kind": "select",
+      "start": 0,
+      "end": 113,
+      "sentence": "Reads `customers`, `merchants` and `k`, joins them, keeps rows that pass 1 filter and returns 2 columns.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [
+        {
+          "start": 27,
+          "end": 38,
+          "text": "customers c",
+          "sentence": "Reads `customers` as `c`, imported from the CSV file data/customers.csv.",
+          "name": "customers",
+          "alias": "c",
+          "qualified": "customers",
+          "source": "customers",
+          "source_kind": "csv",
+          "columns": [
+            "country",
+            "name"
+          ]
+        },
+        {
+          "start": 50,
+          "end": 61,
+          "text": "merchants m",
+          "sentence": "Reads `merchants` as `m`, imported from the Excel file data/merchants.xlsx.",
+          "name": "merchants",
+          "alias": "m",
+          "qualified": "merchants",
+          "source": "merchants",
+          "source_kind": "excel",
+          "columns": [
+            "country",
+            "name"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "start": 7,
+          "end": 13,
+          "text": "c.name",
+          "sentence": "Reads the column `name` of `c`.",
+          "table": "c",
+          "column": "name",
+          "references": [
+            {
+              "start": 7,
+              "end": 13
+            }
+          ]
+        },
+        {
+          "start": 15,
+          "end": 21,
+          "text": "m.name",
+          "sentence": "Reads the column `name` of `m`.",
+          "table": "m",
+          "column": "name",
+          "references": [
+            {
+              "start": 15,
+              "end": 21
+            }
+          ]
+        },
+        {
+          "start": 92,
+          "end": 101,
+          "text": "c.country",
+          "sentence": "Reads the column `country` of `c`.",
+          "table": "c",
+          "column": "country",
+          "references": [
+            {
+              "start": 92,
+              "end": 101
+            }
+          ]
+        },
+        {
+          "start": 104,
+          "end": 113,
+          "text": "m.country",
+          "sentence": "Reads the column `country` of `m`.",
+          "table": "m",
+          "column": "country",
+          "references": [
+            {
+              "start": 104,
+              "end": 113
+            }
+          ]
+        }
+      ],
+      "joins": [
+        {
+          "start": 39,
+          "end": 61,
+          "text": "CROSS JOIN merchants m",
+          "sentence": "Pairs every row of `c` with every row of `m`.",
+          "join_type": "cross",
+          "left": [
+            "c"
+          ],
+          "right": "m",
+          "condition": null,
+          "using": [],
+          "keys": []
+        },
+        {
+          "start": 61,
+          "end": 85,
+          "text": ", (SELECT 1 AS one) AS k",
+          "sentence": "Pairs every row of `c` and `m` with every row of `k`.",
+          "join_type": "cross",
+          "left": [
+            "c",
+            "m"
+          ],
+          "right": "k",
+          "condition": null,
+          "using": [],
+          "keys": []
+        }
+      ],
+      "filters": [
+        {
+          "start": 92,
+          "end": 113,
+          "text": "c.country = m.country",
+          "sentence": "Keeps rows where `c.country` is the same as `m.country`.",
+          "clause": "where"
+        }
+      ],
+      "group_by": [],
+      "aggregates": [],
+      "windows": [],
+      "order_by": [],
+      "limit": null,
+      "offset": null,
+      "set_operations": [],
+      "branches": [],
+      "subqueries": [
+        {
+          "start": 63,
+          "end": 85,
+          "text": "(SELECT 1 AS one) AS k",
+          "sentence": "Runs a subquery and reads its rows as `k`.",
+          "location": "join",
+          "kind": "table",
+          "correlated": false,
+          "query": {
+            "kind": "select",
+            "start": 64,
+            "end": 79,
+            "sentence": "Returns 1 column without reading a table.",
+            "distinct": false,
+            "ctes": [],
+            "tables": [],
+            "columns": [],
+            "joins": [],
+            "filters": [],
+            "group_by": [],
+            "aggregates": [],
+            "windows": [],
+            "order_by": [],
+            "limit": null,
+            "offset": null,
+            "set_operations": [],
+            "branches": [],
+            "subqueries": [],
+            "outputs": [
+              {
+                "start": 71,
+                "end": 79,
+                "text": "1 AS one",
+                "sentence": "Returns the constant 1 as `one`.",
+                "name": "one",
+                "expression": "1",
+                "sources": []
+              }
+            ]
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "start": 7,
+          "end": 13,
+          "text": "c.name",
+          "sentence": "Returns `c.name`.",
+          "name": "name",
+          "expression": "c.name",
+          "sources": [
+            "customers.name"
+          ]
+        },
+        {
+          "start": 15,
+          "end": 21,
+          "text": "m.name",
+          "sentence": "Returns `m.name`.",
+          "name": "name",
+          "expression": "m.name",
+          "sources": [
+            "merchants.name"
+          ]
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": []
+}

@@ -1,0 +1,388 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 125,
+    "sentence": "Reads `transactions` and `customers`, joins them and returns 11 columns.",
+    "target": null,
+    "query": {
+      "kind": "select",
+      "start": 0,
+      "end": 125,
+      "sentence": "Reads `transactions` and `customers`, joins them and returns 11 columns.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [
+        {
+          "start": 61,
+          "end": 75,
+          "text": "transactions t",
+          "sentence": "Reads `transactions` as `t`, the linked Parquet file data/transactions.parquet.",
+          "name": "transactions",
+          "alias": "t",
+          "qualified": "transactions",
+          "source": "transactions",
+          "source_kind": "parquet",
+          "columns": [
+            "amount",
+            "channel",
+            "counterparty_id",
+            "country",
+            "currency",
+            "customer_id",
+            "direction",
+            "merchant_id",
+            "ts",
+            "txn_id"
+          ]
+        },
+        {
+          "start": 81,
+          "end": 92,
+          "text": "customers c",
+          "sentence": "Reads `customers` as `c`, imported from the CSV file data/customers.csv.",
+          "name": "customers",
+          "alias": "c",
+          "qualified": "customers",
+          "source": "customers",
+          "source_kind": "csv",
+          "columns": [
+            "customer_id",
+            "name"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "start": 7,
+          "end": 47,
+          "text": "t.* EXCLUDE (device_id, planted_pattern)",
+          "sentence": "Reads the column `amount` of `t`.",
+          "table": "t",
+          "column": "amount",
+          "references": [
+            {
+              "start": 7,
+              "end": 47
+            }
+          ]
+        },
+        {
+          "start": 7,
+          "end": 47,
+          "text": "t.* EXCLUDE (device_id, planted_pattern)",
+          "sentence": "Reads the column `channel` of `t`.",
+          "table": "t",
+          "column": "channel",
+          "references": [
+            {
+              "start": 7,
+              "end": 47
+            }
+          ]
+        },
+        {
+          "start": 7,
+          "end": 47,
+          "text": "t.* EXCLUDE (device_id, planted_pattern)",
+          "sentence": "Reads the column `counterparty_id` of `t`.",
+          "table": "t",
+          "column": "counterparty_id",
+          "references": [
+            {
+              "start": 7,
+              "end": 47
+            }
+          ]
+        },
+        {
+          "start": 7,
+          "end": 47,
+          "text": "t.* EXCLUDE (device_id, planted_pattern)",
+          "sentence": "Reads the column `country` of `t`.",
+          "table": "t",
+          "column": "country",
+          "references": [
+            {
+              "start": 7,
+              "end": 47
+            }
+          ]
+        },
+        {
+          "start": 7,
+          "end": 47,
+          "text": "t.* EXCLUDE (device_id, planted_pattern)",
+          "sentence": "Reads the column `currency` of `t`.",
+          "table": "t",
+          "column": "currency",
+          "references": [
+            {
+              "start": 7,
+              "end": 47
+            }
+          ]
+        },
+        {
+          "start": 7,
+          "end": 47,
+          "text": "t.* EXCLUDE (device_id, planted_pattern)",
+          "sentence": "Reads the column `customer_id` of `t`.",
+          "table": "t",
+          "column": "customer_id",
+          "references": [
+            {
+              "start": 7,
+              "end": 47
+            },
+            {
+              "start": 112,
+              "end": 125
+            }
+          ]
+        },
+        {
+          "start": 7,
+          "end": 47,
+          "text": "t.* EXCLUDE (device_id, planted_pattern)",
+          "sentence": "Reads the column `direction` of `t`.",
+          "table": "t",
+          "column": "direction",
+          "references": [
+            {
+              "start": 7,
+              "end": 47
+            }
+          ]
+        },
+        {
+          "start": 7,
+          "end": 47,
+          "text": "t.* EXCLUDE (device_id, planted_pattern)",
+          "sentence": "Reads the column `merchant_id` of `t`.",
+          "table": "t",
+          "column": "merchant_id",
+          "references": [
+            {
+              "start": 7,
+              "end": 47
+            }
+          ]
+        },
+        {
+          "start": 7,
+          "end": 47,
+          "text": "t.* EXCLUDE (device_id, planted_pattern)",
+          "sentence": "Reads the column `ts` of `t`.",
+          "table": "t",
+          "column": "ts",
+          "references": [
+            {
+              "start": 7,
+              "end": 47
+            }
+          ]
+        },
+        {
+          "start": 7,
+          "end": 47,
+          "text": "t.* EXCLUDE (device_id, planted_pattern)",
+          "sentence": "Reads the column `txn_id` of `t`.",
+          "table": "t",
+          "column": "txn_id",
+          "references": [
+            {
+              "start": 7,
+              "end": 47
+            }
+          ]
+        },
+        {
+          "start": 49,
+          "end": 55,
+          "text": "c.name",
+          "sentence": "Reads the column `name` of `c`.",
+          "table": "c",
+          "column": "name",
+          "references": [
+            {
+              "start": 49,
+              "end": 55
+            }
+          ]
+        },
+        {
+          "start": 96,
+          "end": 109,
+          "text": "c.customer_id",
+          "sentence": "Reads the column `customer_id` of `c`.",
+          "table": "c",
+          "column": "customer_id",
+          "references": [
+            {
+              "start": 96,
+              "end": 109
+            }
+          ]
+        }
+      ],
+      "joins": [
+        {
+          "start": 76,
+          "end": 125,
+          "text": "JOIN customers c ON c.customer_id = t.customer_id",
+          "sentence": "Joins `c` to `t` where `c.customer_id = t.customer_id`. Rows without a match on both sides are dropped.",
+          "join_type": "inner",
+          "left": [
+            "t"
+          ],
+          "right": "c",
+          "condition": "c.customer_id = t.customer_id",
+          "using": [],
+          "keys": [
+            {
+              "left": "t.customer_id",
+              "right": "c.customer_id"
+            }
+          ]
+        }
+      ],
+      "filters": [],
+      "group_by": [],
+      "aggregates": [],
+      "windows": [],
+      "order_by": [],
+      "limit": null,
+      "offset": null,
+      "set_operations": [],
+      "branches": [],
+      "subqueries": [],
+      "outputs": [
+        {
+          "start": 7,
+          "end": 47,
+          "text": "t.* EXCLUDE (device_id, planted_pattern)",
+          "sentence": "Returns `txn_id` from `t`, one of the columns `t.* EXCLUDE (device_id, planted_pattern)` stands for.",
+          "name": "txn_id",
+          "expression": "t.txn_id",
+          "sources": [
+            "transactions.txn_id"
+          ]
+        },
+        {
+          "start": 7,
+          "end": 47,
+          "text": "t.* EXCLUDE (device_id, planted_pattern)",
+          "sentence": "Returns `ts` from `t`, one of the columns `t.* EXCLUDE (device_id, planted_pattern)` stands for.",
+          "name": "ts",
+          "expression": "t.ts",
+          "sources": [
+            "transactions.ts"
+          ]
+        },
+        {
+          "start": 7,
+          "end": 47,
+          "text": "t.* EXCLUDE (device_id, planted_pattern)",
+          "sentence": "Returns `customer_id` from `t`, one of the columns `t.* EXCLUDE (device_id, planted_pattern)` stands for.",
+          "name": "customer_id",
+          "expression": "t.customer_id",
+          "sources": [
+            "transactions.customer_id"
+          ]
+        },
+        {
+          "start": 7,
+          "end": 47,
+          "text": "t.* EXCLUDE (device_id, planted_pattern)",
+          "sentence": "Returns `merchant_id` from `t`, one of the columns `t.* EXCLUDE (device_id, planted_pattern)` stands for.",
+          "name": "merchant_id",
+          "expression": "t.merchant_id",
+          "sources": [
+            "transactions.merchant_id"
+          ]
+        },
+        {
+          "start": 7,
+          "end": 47,
+          "text": "t.* EXCLUDE (device_id, planted_pattern)",
+          "sentence": "Returns `counterparty_id` from `t`, one of the columns `t.* EXCLUDE (device_id, planted_pattern)` stands for.",
+          "name": "counterparty_id",
+          "expression": "t.counterparty_id",
+          "sources": [
+            "transactions.counterparty_id"
+          ]
+        },
+        {
+          "start": 7,
+          "end": 47,
+          "text": "t.* EXCLUDE (device_id, planted_pattern)",
+          "sentence": "Returns `channel` from `t`, one of the columns `t.* EXCLUDE (device_id, planted_pattern)` stands for.",
+          "name": "channel",
+          "expression": "t.channel",
+          "sources": [
+            "transactions.channel"
+          ]
+        },
+        {
+          "start": 7,
+          "end": 47,
+          "text": "t.* EXCLUDE (device_id, planted_pattern)",
+          "sentence": "Returns `direction` from `t`, one of the columns `t.* EXCLUDE (device_id, planted_pattern)` stands for.",
+          "name": "direction",
+          "expression": "t.direction",
+          "sources": [
+            "transactions.direction"
+          ]
+        },
+        {
+          "start": 7,
+          "end": 47,
+          "text": "t.* EXCLUDE (device_id, planted_pattern)",
+          "sentence": "Returns `amount` from `t`, one of the columns `t.* EXCLUDE (device_id, planted_pattern)` stands for.",
+          "name": "amount",
+          "expression": "t.amount",
+          "sources": [
+            "transactions.amount"
+          ]
+        },
+        {
+          "start": 7,
+          "end": 47,
+          "text": "t.* EXCLUDE (device_id, planted_pattern)",
+          "sentence": "Returns `currency` from `t`, one of the columns `t.* EXCLUDE (device_id, planted_pattern)` stands for.",
+          "name": "currency",
+          "expression": "t.currency",
+          "sources": [
+            "transactions.currency"
+          ]
+        },
+        {
+          "start": 7,
+          "end": 47,
+          "text": "t.* EXCLUDE (device_id, planted_pattern)",
+          "sentence": "Returns `country` from `t`, one of the columns `t.* EXCLUDE (device_id, planted_pattern)` stands for.",
+          "name": "country",
+          "expression": "t.country",
+          "sources": [
+            "transactions.country"
+          ]
+        },
+        {
+          "start": 49,
+          "end": 55,
+          "text": "c.name",
+          "sentence": "Returns `c.name`.",
+          "name": "name",
+          "expression": "c.name",
+          "sources": [
+            "customers.name"
+          ]
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": []
+}

@@ -1,0 +1,307 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 223,
+    "sentence": "Reads `customers`, keeps rows that pass 3 filters and returns 1 column.",
+    "target": null,
+    "query": {
+      "kind": "select",
+      "start": 0,
+      "end": 223,
+      "sentence": "Reads `customers`, keeps rows that pass 3 filters and returns 1 column.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [
+        {
+          "start": 17,
+          "end": 28,
+          "text": "customers c",
+          "sentence": "Reads `customers` as `c`, imported from the CSV file data/customers.csv.",
+          "name": "customers",
+          "alias": "c",
+          "qualified": "customers",
+          "source": "customers",
+          "source_kind": "csv",
+          "columns": [
+            "country",
+            "customer_id",
+            "name"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "start": 7,
+          "end": 11,
+          "text": "name",
+          "sentence": "Reads the column `name` of `c`.",
+          "table": "c",
+          "column": "name",
+          "references": [
+            {
+              "start": 7,
+              "end": 11
+            }
+          ]
+        },
+        {
+          "start": 94,
+          "end": 107,
+          "text": "c.customer_id",
+          "sentence": "Reads the column `customer_id` of `c`.",
+          "table": "c",
+          "column": "customer_id",
+          "references": [
+            {
+              "start": 94,
+              "end": 107
+            },
+            {
+              "start": 193,
+              "end": 206
+            }
+          ]
+        },
+        {
+          "start": 142,
+          "end": 151,
+          "text": "c.country",
+          "sentence": "Reads the column `country` of `c`.",
+          "table": "c",
+          "column": "country",
+          "references": [
+            {
+              "start": 142,
+              "end": 151
+            }
+          ]
+        }
+      ],
+      "joins": [],
+      "filters": [
+        {
+          "start": 35,
+          "end": 135,
+          "text": "EXISTS (SELECT 1 FROM transactions t WHERE t.customer_id = c.customer_id AND t.channel = 'transfer')",
+          "sentence": "Keeps rows where the subquery finds at least one row.",
+          "clause": "where"
+        },
+        {
+          "start": 142,
+          "end": 186,
+          "text": "c.country IN (SELECT country FROM merchants)",
+          "sentence": "Keeps rows where `c.country` is in the subquery's results.",
+          "clause": "where"
+        },
+        {
+          "start": 193,
+          "end": 223,
+          "text": "c.customer_id NOT IN (1, 2, 3)",
+          "sentence": "Keeps rows where `c.customer_id` isn't one of 1, 2, 3.",
+          "clause": "where"
+        }
+      ],
+      "group_by": [],
+      "aggregates": [],
+      "windows": [],
+      "order_by": [],
+      "limit": null,
+      "offset": null,
+      "set_operations": [],
+      "branches": [],
+      "subqueries": [
+        {
+          "start": 35,
+          "end": 135,
+          "text": "EXISTS (SELECT 1 FROM transactions t WHERE t.customer_id = c.customer_id AND t.channel = 'transfer')",
+          "sentence": "Checks whether a subquery finds any rows, once for each row of the outer query.",
+          "location": "where",
+          "kind": "exists",
+          "correlated": true,
+          "query": {
+            "kind": "select",
+            "start": 43,
+            "end": 134,
+            "sentence": "Reads `transactions`, keeps rows that pass 2 filters and returns 1 column.",
+            "distinct": false,
+            "ctes": [],
+            "tables": [
+              {
+                "start": 57,
+                "end": 71,
+                "text": "transactions t",
+                "sentence": "Reads `transactions` as `t`, the linked Parquet file data/transactions.parquet.",
+                "name": "transactions",
+                "alias": "t",
+                "qualified": "transactions",
+                "source": "transactions",
+                "source_kind": "parquet",
+                "columns": [
+                  "channel",
+                  "customer_id"
+                ]
+              }
+            ],
+            "columns": [
+              {
+                "start": 78,
+                "end": 91,
+                "text": "t.customer_id",
+                "sentence": "Reads the column `customer_id` of `t`.",
+                "table": "t",
+                "column": "customer_id",
+                "references": [
+                  {
+                    "start": 78,
+                    "end": 91
+                  }
+                ]
+              },
+              {
+                "start": 112,
+                "end": 121,
+                "text": "t.channel",
+                "sentence": "Reads the column `channel` of `t`.",
+                "table": "t",
+                "column": "channel",
+                "references": [
+                  {
+                    "start": 112,
+                    "end": 121
+                  }
+                ]
+              }
+            ],
+            "joins": [],
+            "filters": [
+              {
+                "start": 78,
+                "end": 107,
+                "text": "t.customer_id = c.customer_id",
+                "sentence": "Keeps rows where `t.customer_id` is the same as `c.customer_id`.",
+                "clause": "where"
+              },
+              {
+                "start": 112,
+                "end": 134,
+                "text": "t.channel = 'transfer'",
+                "sentence": "Keeps rows where `t.channel` is 'transfer'.",
+                "clause": "where"
+              }
+            ],
+            "group_by": [],
+            "aggregates": [],
+            "windows": [],
+            "order_by": [],
+            "limit": null,
+            "offset": null,
+            "set_operations": [],
+            "branches": [],
+            "subqueries": [],
+            "outputs": [
+              {
+                "start": 50,
+                "end": 51,
+                "text": "1",
+                "sentence": "Returns the constant 1.",
+                "name": "1",
+                "expression": "1",
+                "sources": []
+              }
+            ]
+          }
+        },
+        {
+          "start": 156,
+          "end": 185,
+          "text": "SELECT country FROM merchants",
+          "sentence": "Runs a subquery to get the values IN checks against.",
+          "location": "where",
+          "kind": "in",
+          "correlated": false,
+          "query": {
+            "kind": "select",
+            "start": 156,
+            "end": 185,
+            "sentence": "Reads `merchants` and returns 1 column.",
+            "distinct": false,
+            "ctes": [],
+            "tables": [
+              {
+                "start": 176,
+                "end": 185,
+                "text": "merchants",
+                "sentence": "Reads `merchants`, imported from the Excel file data/merchants.xlsx.",
+                "name": "merchants",
+                "alias": null,
+                "qualified": "merchants",
+                "source": "merchants",
+                "source_kind": "excel",
+                "columns": [
+                  "country"
+                ]
+              }
+            ],
+            "columns": [
+              {
+                "start": 163,
+                "end": 170,
+                "text": "country",
+                "sentence": "Reads the column `country` of `merchants`.",
+                "table": "merchants",
+                "column": "country",
+                "references": [
+                  {
+                    "start": 163,
+                    "end": 170
+                  }
+                ]
+              }
+            ],
+            "joins": [],
+            "filters": [],
+            "group_by": [],
+            "aggregates": [],
+            "windows": [],
+            "order_by": [],
+            "limit": null,
+            "offset": null,
+            "set_operations": [],
+            "branches": [],
+            "subqueries": [],
+            "outputs": [
+              {
+                "start": 163,
+                "end": 170,
+                "text": "country",
+                "sentence": "Returns `country`.",
+                "name": "country",
+                "expression": "country",
+                "sources": [
+                  "merchants.country"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "start": 7,
+          "end": 11,
+          "text": "name",
+          "sentence": "Returns `name`.",
+          "name": "name",
+          "expression": "name",
+          "sources": [
+            "customers.name"
+          ]
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": []
+}

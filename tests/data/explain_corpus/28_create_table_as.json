@@ -1,0 +1,149 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "create_table",
+    "start": 0,
+    "end": 146,
+    "sentence": "Creates or replaces the table `big_spenders` from the query that follows.",
+    "target": "big_spenders",
+    "query": {
+      "kind": "select",
+      "start": 40,
+      "end": 146,
+      "sentence": "Reads `transactions`, groups them, keeps groups that pass 1 filter and returns 2 columns.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [
+        {
+          "start": 86,
+          "end": 98,
+          "text": "transactions",
+          "sentence": "Reads `transactions`, the linked Parquet file data/transactions.parquet.",
+          "name": "transactions",
+          "alias": null,
+          "qualified": "transactions",
+          "source": "transactions",
+          "source_kind": "parquet",
+          "columns": [
+            "amount",
+            "customer_id"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "start": 47,
+          "end": 58,
+          "text": "customer_id",
+          "sentence": "Reads the column `customer_id` of `transactions`.",
+          "table": "transactions",
+          "column": "customer_id",
+          "references": [
+            {
+              "start": 47,
+              "end": 58
+            },
+            {
+              "start": 108,
+              "end": 119
+            }
+          ]
+        },
+        {
+          "start": 64,
+          "end": 70,
+          "text": "amount",
+          "sentence": "Reads the column `amount` of `transactions`.",
+          "table": "transactions",
+          "column": "amount",
+          "references": [
+            {
+              "start": 64,
+              "end": 70
+            },
+            {
+              "start": 131,
+              "end": 137
+            }
+          ]
+        }
+      ],
+      "joins": [],
+      "filters": [
+        {
+          "start": 127,
+          "end": 146,
+          "text": "sum(amount) > 50000",
+          "sentence": "Keeps groups where `sum(amount)` is over 50000.",
+          "clause": "having"
+        }
+      ],
+      "group_by": [
+        {
+          "start": 108,
+          "end": 119,
+          "text": "customer_id",
+          "sentence": "Groups rows by `customer_id`.",
+          "columns": []
+        }
+      ],
+      "aggregates": [
+        {
+          "start": 60,
+          "end": 71,
+          "text": "sum(amount)",
+          "sentence": "Adds up the values of `amount` for each group.",
+          "function": "sum",
+          "distinct": false,
+          "arguments": [
+            "amount"
+          ]
+        },
+        {
+          "start": 127,
+          "end": 138,
+          "text": "sum(amount)",
+          "sentence": "Adds up the values of `amount` for each group.",
+          "function": "sum",
+          "distinct": false,
+          "arguments": [
+            "amount"
+          ]
+        }
+      ],
+      "windows": [],
+      "order_by": [],
+      "limit": null,
+      "offset": null,
+      "set_operations": [],
+      "branches": [],
+      "subqueries": [],
+      "outputs": [
+        {
+          "start": 47,
+          "end": 58,
+          "text": "customer_id",
+          "sentence": "Returns `customer_id`.",
+          "name": "customer_id",
+          "expression": "customer_id",
+          "sources": [
+            "transactions.customer_id"
+          ]
+        },
+        {
+          "start": 60,
+          "end": 80,
+          "text": "sum(amount) AS total",
+          "sentence": "Returns `total`, worked out as `sum(amount)` for each group.",
+          "name": "total",
+          "expression": "sum(amount)",
+          "sources": [
+            "transactions.amount"
+          ]
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": []
+}

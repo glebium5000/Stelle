@@ -1,0 +1,494 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 400,
+    "sentence": "Defines 2 named queries, reads `big_days`, groups them, sorts the result and returns 2 columns.",
+    "target": null,
+    "query": {
+      "kind": "select",
+      "start": 0,
+      "end": 400,
+      "sentence": "Defines 2 named queries, reads `big_days`, groups them, sorts the result and returns 2 columns.",
+      "distinct": false,
+      "ctes": [
+        {
+          "start": 5,
+          "end": 144,
+          "text": "daily AS (\n    SELECT customer_id, date_trunc('day', ts) AS day, sum(amount) AS spent\n    FROM transactions\n    GROUP BY customer_id, day\n)",
+          "sentence": "Defines `daily`, a named query the rest of the statement reads like a table.",
+          "name": "daily",
+          "recursive": false,
+          "query": {
+            "kind": "select",
+            "start": 20,
+            "end": 142,
+            "sentence": "Reads `transactions`, groups them and returns 3 columns.",
+            "distinct": false,
+            "ctes": [],
+            "tables": [
+              {
+                "start": 100,
+                "end": 112,
+                "text": "transactions",
+                "sentence": "Reads `transactions`, the linked Parquet file data/transactions.parquet.",
+                "name": "transactions",
+                "alias": null,
+                "qualified": "transactions",
+                "source": "transactions",
+                "source_kind": "parquet",
+                "columns": [
+                  "amount",
+                  "customer_id",
+                  "ts"
+                ]
+              }
+            ],
+            "columns": [
+              {
+                "start": 27,
+                "end": 38,
+                "text": "customer_id",
+                "sentence": "Reads the column `customer_id` of `transactions`.",
+                "table": "transactions",
+                "column": "customer_id",
+                "references": [
+                  {
+                    "start": 27,
+                    "end": 38
+                  },
+                  {
+                    "start": 126,
+                    "end": 137
+                  }
+                ]
+              },
+              {
+                "start": 58,
+                "end": 60,
+                "text": "ts",
+                "sentence": "Reads the column `ts` of `transactions`.",
+                "table": "transactions",
+                "column": "ts",
+                "references": [
+                  {
+                    "start": 58,
+                    "end": 60
+                  }
+                ]
+              },
+              {
+                "start": 74,
+                "end": 80,
+                "text": "amount",
+                "sentence": "Reads the column `amount` of `transactions`.",
+                "table": "transactions",
+                "column": "amount",
+                "references": [
+                  {
+                    "start": 74,
+                    "end": 80
+                  }
+                ]
+              }
+            ],
+            "joins": [],
+            "filters": [],
+            "group_by": [
+              {
+                "start": 126,
+                "end": 137,
+                "text": "customer_id",
+                "sentence": "Groups rows by `customer_id`.",
+                "columns": []
+              },
+              {
+                "start": 139,
+                "end": 142,
+                "text": "day",
+                "sentence": "Groups rows by `day`.",
+                "columns": []
+              }
+            ],
+            "aggregates": [
+              {
+                "start": 70,
+                "end": 81,
+                "text": "sum(amount)",
+                "sentence": "Adds up the values of `amount` for each group.",
+                "function": "sum",
+                "distinct": false,
+                "arguments": [
+                  "amount"
+                ]
+              }
+            ],
+            "windows": [],
+            "order_by": [],
+            "limit": null,
+            "offset": null,
+            "set_operations": [],
+            "branches": [],
+            "subqueries": [],
+            "outputs": [
+              {
+                "start": 27,
+                "end": 38,
+                "text": "customer_id",
+                "sentence": "Returns `customer_id`.",
+                "name": "customer_id",
+                "expression": "customer_id",
+                "sources": [
+                  "transactions.customer_id"
+                ]
+              },
+              {
+                "start": 40,
+                "end": 68,
+                "text": "date_trunc('day', ts) AS day",
+                "sentence": "Returns `day`, worked out as `date_trunc('day', ts)`.",
+                "name": "day",
+                "expression": "date_trunc('day', ts)",
+                "sources": [
+                  "transactions.ts"
+                ]
+              },
+              {
+                "start": 70,
+                "end": 90,
+                "text": "sum(amount) AS spent",
+                "sentence": "Returns `spent`, worked out as `sum(amount)` for each group.",
+                "name": "spent",
+                "expression": "sum(amount)",
+                "sources": [
+                  "transactions.amount"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "start": 146,
+          "end": 291,
+          "text": "big_days AS (\n    WITH threshold AS (SELECT 1000 AS limit_amount)\n    SELECT d.* FROM daily d, threshold WHERE d.spent > threshold.limit_amount\n)",
+          "sentence": "Defines `big_days`, a named query the rest of the statement reads like a table.",
+          "name": "big_days",
+          "recursive": false,
+          "query": {
+            "kind": "select",
+            "start": 164,
+            "end": 289,
+            "sentence": "Defines 1 named query, reads `daily` and `threshold`, joins them, keeps rows that pass 1 filter and returns 3 columns.",
+            "distinct": false,
+            "ctes": [
+              {
+                "start": 169,
+                "end": 211,
+                "text": "threshold AS (SELECT 1000 AS limit_amount)",
+                "sentence": "Defines `threshold`, a named query the rest of the statement reads like a table.",
+                "name": "threshold",
+                "recursive": false,
+                "query": {
+                  "kind": "select",
+                  "start": 183,
+                  "end": 210,
+                  "sentence": "Returns 1 column without reading a table.",
+                  "distinct": false,
+                  "ctes": [],
+                  "tables": [],
+                  "columns": [],
+                  "joins": [],
+                  "filters": [],
+                  "group_by": [],
+                  "aggregates": [],
+                  "windows": [],
+                  "order_by": [],
+                  "limit": null,
+                  "offset": null,
+                  "set_operations": [],
+                  "branches": [],
+                  "subqueries": [],
+                  "outputs": [
+                    {
+                      "start": 190,
+                      "end": 210,
+                      "text": "1000 AS limit_amount",
+                      "sentence": "Returns the constant 1000 as `limit_amount`.",
+                      "name": "limit_amount",
+                      "expression": "1000",
+                      "sources": []
+                    }
+                  ]
+                }
+              }
+            ],
+            "tables": [
+              {
+                "start": 232,
+                "end": 239,
+                "text": "daily d",
+                "sentence": "Reads `daily` as `d`, the named query defined in the WITH clause.",
+                "name": "daily",
+                "alias": "d",
+                "qualified": null,
+                "source": null,
+                "source_kind": "cte",
+                "columns": [
+                  "customer_id",
+                  "day",
+                  "spent"
+                ]
+              },
+              {
+                "start": 241,
+                "end": 250,
+                "text": "threshold",
+                "sentence": "Reads `threshold`, the named query defined in the WITH clause.",
+                "name": "threshold",
+                "alias": null,
+                "qualified": null,
+                "source": null,
+                "source_kind": "cte",
+                "columns": [
+                  "limit_amount"
+                ]
+              }
+            ],
+            "columns": [
+              {
+                "start": 223,
+                "end": 226,
+                "text": "d.*",
+                "sentence": "Reads the column `customer_id` of `d`.",
+                "table": "d",
+                "column": "customer_id",
+                "references": [
+                  {
+                    "start": 223,
+                    "end": 226
+                  }
+                ]
+              },
+              {
+                "start": 223,
+                "end": 226,
+                "text": "d.*",
+                "sentence": "Reads the column `day` of `d`.",
+                "table": "d",
+                "column": "day",
+                "references": [
+                  {
+                    "start": 223,
+                    "end": 226
+                  }
+                ]
+              },
+              {
+                "start": 223,
+                "end": 226,
+                "text": "d.*",
+                "sentence": "Reads the column `spent` of `d`.",
+                "table": "d",
+                "column": "spent",
+                "references": [
+                  {
+                    "start": 223,
+                    "end": 226
+                  },
+                  {
+                    "start": 257,
+                    "end": 264
+                  }
+                ]
+              },
+              {
+                "start": 267,
+                "end": 289,
+                "text": "threshold.limit_amount",
+                "sentence": "Reads the column `limit_amount` of `threshold`.",
+                "table": "threshold",
+                "column": "limit_amount",
+                "references": [
+                  {
+                    "start": 267,
+                    "end": 289
+                  }
+                ]
+              }
+            ],
+            "joins": [
+              {
+                "start": 239,
+                "end": 250,
+                "text": ", threshold",
+                "sentence": "Pairs every row of `d` with every row of `threshold`.",
+                "join_type": "cross",
+                "left": [
+                  "d"
+                ],
+                "right": "threshold",
+                "condition": null,
+                "using": [],
+                "keys": []
+              }
+            ],
+            "filters": [
+              {
+                "start": 257,
+                "end": 289,
+                "text": "d.spent > threshold.limit_amount",
+                "sentence": "Keeps rows where `d.spent` is over `threshold.limit_amount`.",
+                "clause": "where"
+              }
+            ],
+            "group_by": [],
+            "aggregates": [],
+            "windows": [],
+            "order_by": [],
+            "limit": null,
+            "offset": null,
+            "set_operations": [],
+            "branches": [],
+            "subqueries": [],
+            "outputs": [
+              {
+                "start": 223,
+                "end": 226,
+                "text": "d.*",
+                "sentence": "Returns `customer_id` from `d`, one of the columns `d.*` stands for.",
+                "name": "customer_id",
+                "expression": "d.customer_id",
+                "sources": [
+                  "transactions.customer_id"
+                ]
+              },
+              {
+                "start": 223,
+                "end": 226,
+                "text": "d.*",
+                "sentence": "Returns `day` from `d`, one of the columns `d.*` stands for.",
+                "name": "day",
+                "expression": "d.day",
+                "sources": [
+                  "transactions.ts"
+                ]
+              },
+              {
+                "start": 223,
+                "end": 226,
+                "text": "d.*",
+                "sentence": "Returns `spent` from `d`, one of the columns `d.*` stands for.",
+                "name": "spent",
+                "expression": "d.spent",
+                "sources": [
+                  "transactions.amount"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "tables": [
+        {
+          "start": 343,
+          "end": 351,
+          "text": "big_days",
+          "sentence": "Reads `big_days`, the named query defined in the WITH clause.",
+          "name": "big_days",
+          "alias": null,
+          "qualified": null,
+          "source": null,
+          "source_kind": "cte",
+          "columns": [
+            "customer_id"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "start": 299,
+          "end": 310,
+          "text": "customer_id",
+          "sentence": "Reads the column `customer_id` of `big_days`.",
+          "table": "big_days",
+          "column": "customer_id",
+          "references": [
+            {
+              "start": 299,
+              "end": 310
+            },
+            {
+              "start": 361,
+              "end": 372
+            }
+          ]
+        }
+      ],
+      "joins": [],
+      "filters": [],
+      "group_by": [
+        {
+          "start": 361,
+          "end": 372,
+          "text": "customer_id",
+          "sentence": "Groups rows by `customer_id`.",
+          "columns": []
+        }
+      ],
+      "aggregates": [
+        {
+          "start": 312,
+          "end": 320,
+          "text": "count(*)",
+          "sentence": "Counts rows for each group.",
+          "function": "count",
+          "distinct": false,
+          "arguments": [
+            "*"
+          ]
+        }
+      ],
+      "windows": [],
+      "order_by": [
+        {
+          "start": 382,
+          "end": 400,
+          "text": "big_day_count DESC",
+          "sentence": "Sorts by `big_day_count`, largest first.",
+          "expression": "big_day_count",
+          "descending": true
+        }
+      ],
+      "limit": null,
+      "offset": null,
+      "set_operations": [],
+      "branches": [],
+      "subqueries": [],
+      "outputs": [
+        {
+          "start": 299,
+          "end": 310,
+          "text": "customer_id",
+          "sentence": "Returns `customer_id`.",
+          "name": "customer_id",
+          "expression": "customer_id",
+          "sources": [
+            "transactions.customer_id"
+          ]
+        },
+        {
+          "start": 312,
+          "end": 337,
+          "text": "count(*) AS big_day_count",
+          "sentence": "Returns `big_day_count`, worked out as `count(*)` for each group.",
+          "name": "big_day_count",
+          "expression": "count(*)",
+          "sources": []
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": []
+}

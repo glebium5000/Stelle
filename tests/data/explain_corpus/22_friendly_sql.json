@@ -1,0 +1,331 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 396,
+    "sentence": "Reads `transactions`, keeps rows that pass 3 filters, groups them, skips the first 20, keeps at most 10 and returns 5 columns.",
+    "target": null,
+    "query": {
+      "kind": "select",
+      "start": 0,
+      "end": 396,
+      "sentence": "Reads `transactions`, keeps rows that pass 3 filters, groups them, skips the first 20, keeps at most 10 and returns 5 columns.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [
+        {
+          "start": 208,
+          "end": 220,
+          "text": "transactions",
+          "sentence": "Reads `transactions`, the linked Parquet file data/transactions.parquet.",
+          "name": "transactions",
+          "alias": null,
+          "qualified": "transactions",
+          "source": "transactions",
+          "source_kind": "parquet",
+          "columns": [
+            "amount",
+            "channel",
+            "country",
+            "customer_id",
+            "device_id",
+            "direction",
+            "ts",
+            "txn_id"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "start": 11,
+          "end": 22,
+          "text": "customer_id",
+          "sentence": "Reads the column `customer_id` of `transactions`.",
+          "table": "transactions",
+          "column": "customer_id",
+          "references": [
+            {
+              "start": 11,
+              "end": 22
+            },
+            {
+              "start": 366,
+              "end": 377
+            }
+          ]
+        },
+        {
+          "start": 51,
+          "end": 60,
+          "text": "direction",
+          "sentence": "Reads the column `direction` of `transactions`.",
+          "table": "transactions",
+          "column": "direction",
+          "references": [
+            {
+              "start": 51,
+              "end": 60
+            }
+          ]
+        },
+        {
+          "start": 101,
+          "end": 110,
+          "text": "device_id",
+          "sentence": "Reads the column `device_id` of `transactions`.",
+          "table": "transactions",
+          "column": "device_id",
+          "references": [
+            {
+              "start": 101,
+              "end": 110
+            }
+          ]
+        },
+        {
+          "start": 133,
+          "end": 139,
+          "text": "txn_id",
+          "sentence": "Reads the column `txn_id` of `transactions`.",
+          "table": "transactions",
+          "column": "txn_id",
+          "references": [
+            {
+              "start": 133,
+              "end": 139
+            }
+          ]
+        },
+        {
+          "start": 149,
+          "end": 151,
+          "text": "ts",
+          "sentence": "Reads the column `ts` of `transactions`.",
+          "table": "transactions",
+          "column": "ts",
+          "references": [
+            {
+              "start": 149,
+              "end": 151
+            },
+            {
+              "start": 183,
+              "end": 185
+            },
+            {
+              "start": 227,
+              "end": 229
+            }
+          ]
+        },
+        {
+          "start": 174,
+          "end": 181,
+          "text": "country",
+          "sentence": "Reads the column `country` of `transactions`.",
+          "table": "transactions",
+          "column": "country",
+          "references": [
+            {
+              "start": 174,
+              "end": 181
+            },
+            {
+              "start": 338,
+              "end": 345
+            }
+          ]
+        },
+        {
+          "start": 285,
+          "end": 292,
+          "text": "channel",
+          "sentence": "Reads the column `channel` of `transactions`.",
+          "table": "transactions",
+          "column": "channel",
+          "references": [
+            {
+              "start": 285,
+              "end": 292
+            }
+          ]
+        },
+        {
+          "start": 305,
+          "end": 311,
+          "text": "amount",
+          "sentence": "Reads the column `amount` of `transactions`.",
+          "table": "transactions",
+          "column": "amount",
+          "references": [
+            {
+              "start": 305,
+              "end": 311
+            }
+          ]
+        }
+      ],
+      "joins": [],
+      "filters": [
+        {
+          "start": 227,
+          "end": 277,
+          "text": "ts BETWEEN DATE '2026-03-01' AND DATE '2026-03-31'",
+          "sentence": "Keeps rows where `ts` is between `DATE '2026-03-01'` and `DATE '2026-03-31'`.",
+          "clause": "where"
+        },
+        {
+          "start": 284,
+          "end": 331,
+          "text": "(channel = 'card' OR amount::INTEGER % 100 = 0)",
+          "sentence": "Keeps rows where `channel` is 'card' or `amount::INTEGER % 100` is 0.",
+          "clause": "where"
+        },
+        {
+          "start": 338,
+          "end": 356,
+          "text": "country ILIKE 'g%'",
+          "sentence": "Keeps rows where `country` matches the pattern 'g%' ignoring case.",
+          "clause": "where"
+        }
+      ],
+      "group_by": [
+        {
+          "start": 366,
+          "end": 377,
+          "text": "customer_id",
+          "sentence": "Groups rows by `customer_id`.",
+          "columns": []
+        }
+      ],
+      "aggregates": [
+        {
+          "start": 28,
+          "end": 68,
+          "text": "count(*) FILTER (WHERE direction = 'in')",
+          "sentence": "Counts rows for each group, using only rows where `direction` is 'in'.",
+          "function": "count",
+          "distinct": false,
+          "arguments": [
+            "*"
+          ]
+        },
+        {
+          "start": 86,
+          "end": 111,
+          "text": "count(DISTINCT device_id)",
+          "sentence": "Counts the distinct values of `device_id` for each group.",
+          "function": "count",
+          "distinct": true,
+          "arguments": [
+            "device_id"
+          ]
+        },
+        {
+          "start": 128,
+          "end": 152,
+          "text": "list(txn_id ORDER BY ts)",
+          "sentence": "Collects `txn_id` into a list for each group, in order of `ts`.",
+          "function": "list",
+          "distinct": false,
+          "arguments": [
+            "txn_id"
+          ]
+        },
+        {
+          "start": 166,
+          "end": 186,
+          "text": "arg_max(country, ts)",
+          "sentence": "Takes `country` from the row with the largest `ts` for each group.",
+          "function": "arg_max",
+          "distinct": false,
+          "arguments": [
+            "country",
+            "ts"
+          ]
+        }
+      ],
+      "windows": [],
+      "order_by": [],
+      "limit": {
+        "start": 378,
+        "end": 386,
+        "text": "LIMIT 10",
+        "sentence": "Returns at most 10 rows.",
+        "value": "10"
+      },
+      "offset": {
+        "start": 387,
+        "end": 396,
+        "text": "OFFSET 20",
+        "sentence": "Skips the first 20 rows.",
+        "value": "20"
+      },
+      "set_operations": [],
+      "branches": [],
+      "subqueries": [],
+      "outputs": [
+        {
+          "start": 11,
+          "end": 22,
+          "text": "customer_id",
+          "sentence": "Returns `customer_id`.",
+          "name": "customer_id",
+          "expression": "customer_id",
+          "sources": [
+            "transactions.customer_id"
+          ]
+        },
+        {
+          "start": 28,
+          "end": 80,
+          "text": "count(*) FILTER (WHERE direction = 'in') AS incoming",
+          "sentence": "Returns `incoming`, worked out as `count(*) FILTER (WHERE direction = 'in')` for each group.",
+          "name": "incoming",
+          "expression": "count(*) FILTER (WHERE direction = 'in')",
+          "sources": [
+            "transactions.direction"
+          ]
+        },
+        {
+          "start": 86,
+          "end": 122,
+          "text": "count(DISTINCT device_id) AS devices",
+          "sentence": "Returns `devices`, worked out as `count(DISTINCT device_id)` for each group.",
+          "name": "devices",
+          "expression": "count(DISTINCT device_id)",
+          "sources": [
+            "transactions.device_id"
+          ]
+        },
+        {
+          "start": 128,
+          "end": 160,
+          "text": "list(txn_id ORDER BY ts) AS txns",
+          "sentence": "Returns `txns`, worked out as `list(txn_id ORDER BY ts)` for each group.",
+          "name": "txns",
+          "expression": "list(txn_id ORDER BY ts)",
+          "sources": [
+            "transactions.ts",
+            "transactions.txn_id"
+          ]
+        },
+        {
+          "start": 166,
+          "end": 202,
+          "text": "arg_max(country, ts) AS last_country",
+          "sentence": "Returns `last_country`, worked out as `arg_max(country, ts)` for each group.",
+          "name": "last_country",
+          "expression": "arg_max(country, ts)",
+          "sources": [
+            "transactions.country",
+            "transactions.ts"
+          ]
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": []
+}

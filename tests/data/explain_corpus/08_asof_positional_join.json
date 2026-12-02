@@ -1,0 +1,249 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 160,
+    "sentence": "Reads `transactions`, `fx_rates` and `game_events`, joins them and returns 3 columns.",
+    "target": null,
+    "query": {
+      "kind": "select",
+      "start": 0,
+      "end": 160,
+      "sentence": "Reads `transactions`, `fx_rates` and `game_events`, joins them and returns 3 columns.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [
+        {
+          "start": 43,
+          "end": 57,
+          "text": "transactions t",
+          "sentence": "Reads `transactions` as `t`, the linked Parquet file data/transactions.parquet.",
+          "name": "transactions",
+          "alias": "t",
+          "qualified": "transactions",
+          "source": "transactions",
+          "source_kind": "parquet",
+          "columns": [
+            "currency",
+            "ts",
+            "txn_id"
+          ]
+        },
+        {
+          "start": 68,
+          "end": 78,
+          "text": "fx_rates r",
+          "sentence": "Reads `fx_rates` as `r`, a table made from a query.",
+          "name": "fx_rates",
+          "alias": "r",
+          "qualified": "fx_rates",
+          "source": "fx_rates",
+          "source_kind": "table",
+          "columns": [
+            "currency",
+            "rate",
+            "valid_from"
+          ]
+        },
+        {
+          "start": 147,
+          "end": 160,
+          "text": "game_events g",
+          "sentence": "Reads `game_events` as `g`, the linked Parquet file data/game_events.parquet.",
+          "name": "game_events",
+          "alias": "g",
+          "qualified": "game_events",
+          "source": "game_events",
+          "source_kind": "parquet",
+          "columns": [
+            "event_type"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "start": 7,
+          "end": 15,
+          "text": "t.txn_id",
+          "sentence": "Reads the column `txn_id` of `t`.",
+          "table": "t",
+          "column": "txn_id",
+          "references": [
+            {
+              "start": 7,
+              "end": 15
+            }
+          ]
+        },
+        {
+          "start": 17,
+          "end": 23,
+          "text": "r.rate",
+          "sentence": "Reads the column `rate` of `r`.",
+          "table": "r",
+          "column": "rate",
+          "references": [
+            {
+              "start": 17,
+              "end": 23
+            }
+          ]
+        },
+        {
+          "start": 25,
+          "end": 37,
+          "text": "g.event_type",
+          "sentence": "Reads the column `event_type` of `g`.",
+          "table": "g",
+          "column": "event_type",
+          "references": [
+            {
+              "start": 25,
+              "end": 37
+            }
+          ]
+        },
+        {
+          "start": 82,
+          "end": 92,
+          "text": "t.currency",
+          "sentence": "Reads the column `currency` of `t`.",
+          "table": "t",
+          "column": "currency",
+          "references": [
+            {
+              "start": 82,
+              "end": 92
+            }
+          ]
+        },
+        {
+          "start": 95,
+          "end": 105,
+          "text": "r.currency",
+          "sentence": "Reads the column `currency` of `r`.",
+          "table": "r",
+          "column": "currency",
+          "references": [
+            {
+              "start": 95,
+              "end": 105
+            }
+          ]
+        },
+        {
+          "start": 110,
+          "end": 114,
+          "text": "t.ts",
+          "sentence": "Reads the column `ts` of `t`.",
+          "table": "t",
+          "column": "ts",
+          "references": [
+            {
+              "start": 110,
+              "end": 114
+            }
+          ]
+        },
+        {
+          "start": 118,
+          "end": 130,
+          "text": "r.valid_from",
+          "sentence": "Reads the column `valid_from` of `r`.",
+          "table": "r",
+          "column": "valid_from",
+          "references": [
+            {
+              "start": 118,
+              "end": 130
+            }
+          ]
+        }
+      ],
+      "joins": [
+        {
+          "start": 58,
+          "end": 130,
+          "text": "ASOF JOIN fx_rates r ON t.currency = r.currency AND t.ts >= r.valid_from",
+          "sentence": "Matches each row of `t` with the closest row of `r` where `t.currency = r.currency AND t.ts >= r.valid_from`.",
+          "join_type": "asof",
+          "left": [
+            "t"
+          ],
+          "right": "r",
+          "condition": "t.currency = r.currency AND t.ts >= r.valid_from",
+          "using": [],
+          "keys": [
+            {
+              "left": "t.currency",
+              "right": "r.currency"
+            }
+          ]
+        },
+        {
+          "start": 131,
+          "end": 160,
+          "text": "POSITIONAL JOIN game_events g",
+          "sentence": "Pairs the rows of `t` and `r` with the rows of `g` by position.",
+          "join_type": "positional",
+          "left": [
+            "t",
+            "r"
+          ],
+          "right": "g",
+          "condition": null,
+          "using": [],
+          "keys": []
+        }
+      ],
+      "filters": [],
+      "group_by": [],
+      "aggregates": [],
+      "windows": [],
+      "order_by": [],
+      "limit": null,
+      "offset": null,
+      "set_operations": [],
+      "branches": [],
+      "subqueries": [],
+      "outputs": [
+        {
+          "start": 7,
+          "end": 15,
+          "text": "t.txn_id",
+          "sentence": "Returns `t.txn_id`.",
+          "name": "txn_id",
+          "expression": "t.txn_id",
+          "sources": [
+            "transactions.txn_id"
+          ]
+        },
+        {
+          "start": 17,
+          "end": 23,
+          "text": "r.rate",
+          "sentence": "Returns `r.rate`.",
+          "name": "rate",
+          "expression": "r.rate",
+          "sources": [
+            "fx_rates.rate"
+          ]
+        },
+        {
+          "start": 25,
+          "end": 37,
+          "text": "g.event_type",
+          "sentence": "Returns `g.event_type`.",
+          "name": "event_type",
+          "expression": "g.event_type",
+          "sources": [
+            "game_events.event_type"
+          ]
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": []
+}

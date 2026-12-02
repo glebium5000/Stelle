@@ -1,0 +1,290 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 114,
+    "sentence": "Reads `transactions`, `customers` and `merchants`, joins them and returns 3 columns.",
+    "target": null,
+    "query": {
+      "kind": "select",
+      "start": 0,
+      "end": 114,
+      "sentence": "Reads `transactions`, `customers` and `merchants`, joins them and returns 3 columns.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [
+        {
+          "start": 40,
+          "end": 52,
+          "text": "transactions",
+          "sentence": "Reads `transactions`, the linked Parquet file data/transactions.parquet.",
+          "name": "transactions",
+          "alias": null,
+          "qualified": "transactions",
+          "source": "transactions",
+          "source_kind": "parquet",
+          "columns": [
+            "country",
+            "customer_id",
+            "merchant_id"
+          ]
+        },
+        {
+          "start": 58,
+          "end": 69,
+          "text": "customers c",
+          "sentence": "Reads `customers` as `c`, imported from the CSV file data/customers.csv.",
+          "name": "customers",
+          "alias": "c",
+          "qualified": "customers",
+          "source": "customers",
+          "source_kind": "csv",
+          "columns": [
+            "country",
+            "customer_id",
+            "name"
+          ]
+        },
+        {
+          "start": 103,
+          "end": 114,
+          "text": "merchants m",
+          "sentence": "Reads `merchants` as `m`, imported from the Excel file data/merchants.xlsx.",
+          "name": "merchants",
+          "alias": "m",
+          "qualified": "merchants",
+          "source": "merchants",
+          "source_kind": "excel",
+          "columns": [
+            "country",
+            "merchant_id",
+            "name"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "start": 20,
+          "end": 26,
+          "text": "c.name",
+          "sentence": "Reads the column `name` of `c`.",
+          "table": "c",
+          "column": "name",
+          "references": [
+            {
+              "start": 20,
+              "end": 26
+            },
+            {
+              "start": 58,
+              "end": 69
+            }
+          ]
+        },
+        {
+          "start": 28,
+          "end": 34,
+          "text": "m.name",
+          "sentence": "Reads the column `name` of `m`.",
+          "table": "m",
+          "column": "name",
+          "references": [
+            {
+              "start": 28,
+              "end": 34
+            },
+            {
+              "start": 103,
+              "end": 114
+            }
+          ]
+        },
+        {
+          "start": 40,
+          "end": 52,
+          "text": "transactions",
+          "sentence": "Reads the column `country` of `transactions`.",
+          "table": "transactions",
+          "column": "country",
+          "references": [
+            {
+              "start": 40,
+              "end": 52
+            }
+          ]
+        },
+        {
+          "start": 40,
+          "end": 52,
+          "text": "transactions",
+          "sentence": "Reads the column `merchant_id` of `transactions`.",
+          "table": "transactions",
+          "column": "merchant_id",
+          "references": [
+            {
+              "start": 40,
+              "end": 52
+            }
+          ]
+        },
+        {
+          "start": 58,
+          "end": 69,
+          "text": "customers c",
+          "sentence": "Reads the column `country` of `c`.",
+          "table": "c",
+          "column": "country",
+          "references": [
+            {
+              "start": 58,
+              "end": 69
+            }
+          ]
+        },
+        {
+          "start": 77,
+          "end": 88,
+          "text": "customer_id",
+          "sentence": "Reads the column `customer_id` of `c`.",
+          "table": "c",
+          "column": "customer_id",
+          "references": [
+            {
+              "start": 77,
+              "end": 88
+            }
+          ]
+        },
+        {
+          "start": 77,
+          "end": 88,
+          "text": "customer_id",
+          "sentence": "Reads the column `customer_id` of `transactions`.",
+          "table": "transactions",
+          "column": "customer_id",
+          "references": [
+            {
+              "start": 77,
+              "end": 88
+            }
+          ]
+        },
+        {
+          "start": 103,
+          "end": 114,
+          "text": "merchants m",
+          "sentence": "Reads the column `country` of `m`.",
+          "table": "m",
+          "column": "country",
+          "references": [
+            {
+              "start": 103,
+              "end": 114
+            }
+          ]
+        },
+        {
+          "start": 103,
+          "end": 114,
+          "text": "merchants m",
+          "sentence": "Reads the column `merchant_id` of `m`.",
+          "table": "m",
+          "column": "merchant_id",
+          "references": [
+            {
+              "start": 103,
+              "end": 114
+            }
+          ]
+        }
+      ],
+      "joins": [
+        {
+          "start": 53,
+          "end": 89,
+          "text": "JOIN customers c USING (customer_id)",
+          "sentence": "Joins `c` to `transactions` matching `customer_id`. Rows without a match on both sides are dropped.",
+          "join_type": "inner",
+          "left": [
+            "transactions"
+          ],
+          "right": "c",
+          "condition": null,
+          "using": [
+            "customer_id"
+          ],
+          "keys": [
+            {
+              "left": "transactions.customer_id",
+              "right": "c.customer_id"
+            }
+          ]
+        },
+        {
+          "start": 90,
+          "end": 114,
+          "text": "NATURAL JOIN merchants m",
+          "sentence": "Joins `m` to `transactions` and `c` on every column they share by name.",
+          "join_type": "natural",
+          "left": [
+            "transactions",
+            "c"
+          ],
+          "right": "m",
+          "condition": null,
+          "using": [],
+          "keys": []
+        }
+      ],
+      "filters": [],
+      "group_by": [],
+      "aggregates": [],
+      "windows": [],
+      "order_by": [],
+      "limit": null,
+      "offset": null,
+      "set_operations": [],
+      "branches": [],
+      "subqueries": [],
+      "outputs": [
+        {
+          "start": 7,
+          "end": 18,
+          "text": "customer_id",
+          "sentence": "Returns `customer_id`.",
+          "name": "customer_id",
+          "expression": "customer_id",
+          "sources": [
+            "customers.customer_id",
+            "transactions.customer_id"
+          ]
+        },
+        {
+          "start": 20,
+          "end": 26,
+          "text": "c.name",
+          "sentence": "Returns `c.name`.",
+          "name": "name",
+          "expression": "c.name",
+          "sources": [
+            "customers.name"
+          ]
+        },
+        {
+          "start": 28,
+          "end": 34,
+          "text": "m.name",
+          "sentence": "Returns `m.name`.",
+          "name": "name",
+          "expression": "m.name",
+          "sources": [
+            "merchants.name"
+          ]
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": []
+}

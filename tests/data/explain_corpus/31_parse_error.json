@@ -1,0 +1,12 @@
+{
+  "ok": false,
+  "statement": null,
+  "error": {
+    "message": "The SQL doesn't parse at line 1, column 46: Required keyword: 'expression' missing for GT.",
+    "start": 45,
+    "end": 46,
+    "line": 1,
+    "column": 46
+  },
+  "warnings": []
+}

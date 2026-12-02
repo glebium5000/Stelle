@@ -1,0 +1,214 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 286,
+    "sentence": "Reads `transactions`, keeps rows that pass 3 filters and returns 4 columns.",
+    "target": null,
+    "query": {
+      "kind": "select",
+      "start": 0,
+      "end": 286,
+      "sentence": "Reads `transactions`, keeps rows that pass 3 filters and returns 4 columns.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [
+        {
+          "start": 190,
+          "end": 202,
+          "text": "transactions",
+          "sentence": "Reads `transactions`, the linked Parquet file data/transactions.parquet.",
+          "name": "transactions",
+          "alias": null,
+          "qualified": "transactions",
+          "source": "transactions",
+          "source_kind": "parquet",
+          "columns": [
+            "amount",
+            "country",
+            "device_id",
+            "merchant_id",
+            "ts",
+            "txn_id"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "start": 11,
+          "end": 17,
+          "text": "txn_id",
+          "sentence": "Reads the column `txn_id` of `transactions`.",
+          "table": "transactions",
+          "column": "txn_id",
+          "references": [
+            {
+              "start": 11,
+              "end": 17
+            }
+          ]
+        },
+        {
+          "start": 33,
+          "end": 39,
+          "text": "amount",
+          "sentence": "Reads the column `amount` of `transactions`.",
+          "table": "transactions",
+          "column": "amount",
+          "references": [
+            {
+              "start": 33,
+              "end": 39
+            },
+            {
+              "start": 66,
+              "end": 72
+            },
+            {
+              "start": 153,
+              "end": 159
+            }
+          ]
+        },
+        {
+          "start": 129,
+          "end": 131,
+          "text": "ts",
+          "sentence": "Reads the column `ts` of `transactions`.",
+          "table": "transactions",
+          "column": "ts",
+          "references": [
+            {
+              "start": 129,
+              "end": 131
+            }
+          ]
+        },
+        {
+          "start": 209,
+          "end": 216,
+          "text": "country",
+          "sentence": "Reads the column `country` of `transactions`.",
+          "table": "transactions",
+          "column": "country",
+          "references": [
+            {
+              "start": 209,
+              "end": 216
+            }
+          ]
+        },
+        {
+          "start": 229,
+          "end": 238,
+          "text": "device_id",
+          "sentence": "Reads the column `device_id` of `transactions`.",
+          "table": "transactions",
+          "column": "device_id",
+          "references": [
+            {
+              "start": 229,
+              "end": 238
+            }
+          ]
+        },
+        {
+          "start": 263,
+          "end": 274,
+          "text": "merchant_id",
+          "sentence": "Reads the column `merchant_id` of `transactions`.",
+          "table": "transactions",
+          "column": "merchant_id",
+          "references": [
+            {
+              "start": 263,
+              "end": 274
+            }
+          ]
+        }
+      ],
+      "joins": [],
+      "filters": [
+        {
+          "start": 209,
+          "end": 224,
+          "text": "country <> 'GB'",
+          "sentence": "Keeps rows where `country` isn't 'GB'.",
+          "clause": "where"
+        },
+        {
+          "start": 229,
+          "end": 258,
+          "text": "device_id LIKE 'dev_shared_%'",
+          "sentence": "Keeps rows where `device_id` matches the pattern 'dev_shared_%'.",
+          "clause": "where"
+        },
+        {
+          "start": 263,
+          "end": 286,
+          "text": "merchant_id IS NOT NULL",
+          "sentence": "Keeps rows where `merchant_id` isn't null.",
+          "clause": "where"
+        }
+      ],
+      "group_by": [],
+      "aggregates": [],
+      "windows": [],
+      "order_by": [],
+      "limit": null,
+      "offset": null,
+      "set_operations": [],
+      "branches": [],
+      "subqueries": [],
+      "outputs": [
+        {
+          "start": 11,
+          "end": 17,
+          "text": "txn_id",
+          "sentence": "Returns `txn_id`.",
+          "name": "txn_id",
+          "expression": "txn_id",
+          "sources": [
+            "transactions.txn_id"
+          ]
+        },
+        {
+          "start": 23,
+          "end": 118,
+          "text": "CASE WHEN amount >= 1000 THEN 'large' WHEN amount >= 100 THEN 'medium' ELSE 'small' END AS size",
+          "sentence": "Returns `size`, worked out as `CASE WHEN amount >= 1000 THEN 'large' WHEN amount >= 100 TH…`.",
+          "name": "size",
+          "expression": "CASE WHEN amount >= 1000 THEN 'large' WHEN amount >= 100 THEN 'medium' ELSE 'small' END",
+          "sources": [
+            "transactions.amount"
+          ]
+        },
+        {
+          "start": 124,
+          "end": 147,
+          "text": "CAST(ts AS DATE) AS day",
+          "sentence": "Returns `day`, worked out as `CAST(ts AS DATE)`.",
+          "name": "day",
+          "expression": "CAST(ts AS DATE)",
+          "sources": [
+            "transactions.ts"
+          ]
+        },
+        {
+          "start": 153,
+          "end": 184,
+          "text": "amount * 1.2 AS amount_with_tax",
+          "sentence": "Returns `amount_with_tax`, worked out as `amount * 1.2`.",
+          "name": "amount_with_tax",
+          "expression": "amount * 1.2",
+          "sources": [
+            "transactions.amount"
+          ]
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": []
+}

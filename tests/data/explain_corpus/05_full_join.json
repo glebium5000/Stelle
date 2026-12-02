@@ -1,0 +1,185 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 146,
+    "sentence": "Reads `customers` and `merchants`, joins them and returns 3 columns.",
+    "target": null,
+    "query": {
+      "kind": "select",
+      "start": 0,
+      "end": 146,
+      "sentence": "Reads `customers` and `merchants`, joins them and returns 3 columns.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [
+        {
+          "start": 82,
+          "end": 93,
+          "text": "customers c",
+          "sentence": "Reads `customers` as `c`, imported from the CSV file data/customers.csv.",
+          "name": "customers",
+          "alias": "c",
+          "qualified": "customers",
+          "source": "customers",
+          "source_kind": "csv",
+          "columns": [
+            "country",
+            "name"
+          ]
+        },
+        {
+          "start": 110,
+          "end": 121,
+          "text": "merchants m",
+          "sentence": "Reads `merchants` as `m`, imported from the Excel file data/merchants.xlsx.",
+          "name": "merchants",
+          "alias": "m",
+          "qualified": "merchants",
+          "source": "merchants",
+          "source_kind": "excel",
+          "columns": [
+            "country",
+            "name"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "start": 16,
+          "end": 25,
+          "text": "c.country",
+          "sentence": "Reads the column `country` of `c`.",
+          "table": "c",
+          "column": "country",
+          "references": [
+            {
+              "start": 16,
+              "end": 25
+            },
+            {
+              "start": 125,
+              "end": 134
+            }
+          ]
+        },
+        {
+          "start": 27,
+          "end": 36,
+          "text": "m.country",
+          "sentence": "Reads the column `country` of `m`.",
+          "table": "m",
+          "column": "country",
+          "references": [
+            {
+              "start": 27,
+              "end": 36
+            },
+            {
+              "start": 137,
+              "end": 146
+            }
+          ]
+        },
+        {
+          "start": 50,
+          "end": 56,
+          "text": "c.name",
+          "sentence": "Reads the column `name` of `c`.",
+          "table": "c",
+          "column": "name",
+          "references": [
+            {
+              "start": 50,
+              "end": 56
+            }
+          ]
+        },
+        {
+          "start": 58,
+          "end": 64,
+          "text": "m.name",
+          "sentence": "Reads the column `name` of `m`.",
+          "table": "m",
+          "column": "name",
+          "references": [
+            {
+              "start": 58,
+              "end": 64
+            }
+          ]
+        }
+      ],
+      "joins": [
+        {
+          "start": 94,
+          "end": 146,
+          "text": "FULL OUTER JOIN merchants m ON c.country = m.country",
+          "sentence": "Joins `m` to `c` where `c.country = m.country`, keeping rows without a match from both sides, with nulls.",
+          "join_type": "full",
+          "left": [
+            "c"
+          ],
+          "right": "m",
+          "condition": "c.country = m.country",
+          "using": [],
+          "keys": [
+            {
+              "left": "c.country",
+              "right": "m.country"
+            }
+          ]
+        }
+      ],
+      "filters": [],
+      "group_by": [],
+      "aggregates": [],
+      "windows": [],
+      "order_by": [],
+      "limit": null,
+      "offset": null,
+      "set_operations": [],
+      "branches": [],
+      "subqueries": [],
+      "outputs": [
+        {
+          "start": 7,
+          "end": 48,
+          "text": "coalesce(c.country, m.country) AS country",
+          "sentence": "Returns `country`, worked out as `coalesce(c.country, m.country)`.",
+          "name": "country",
+          "expression": "coalesce(c.country, m.country)",
+          "sources": [
+            "customers.country",
+            "merchants.country"
+          ]
+        },
+        {
+          "start": 50,
+          "end": 56,
+          "text": "c.name",
+          "sentence": "Returns `c.name`.",
+          "name": "name",
+          "expression": "c.name",
+          "sources": [
+            "customers.name"
+          ]
+        },
+        {
+          "start": 58,
+          "end": 76,
+          "text": "m.name AS merchant",
+          "sentence": "Returns `m.name` as `merchant`.",
+          "name": "merchant",
+          "expression": "m.name",
+          "sources": [
+            "merchants.name"
+          ]
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": []
+}

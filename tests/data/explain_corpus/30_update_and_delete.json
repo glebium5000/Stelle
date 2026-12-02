@@ -1,0 +1,55 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "delete",
+    "start": 0,
+    "end": 64,
+    "sentence": "Deletes rows from `transactions` where `amount` is under 0 or `customer_id` is null.",
+    "target": "transactions",
+    "query": {
+      "kind": "delete",
+      "start": 0,
+      "end": 64,
+      "sentence": "Deletes rows from `transactions` where `amount` is under 0 or `customer_id` is null.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [
+        {
+          "start": 12,
+          "end": 24,
+          "text": "transactions",
+          "sentence": "Deletes rows from `transactions`, the linked Parquet file data/transactions.parquet.",
+          "name": "transactions",
+          "alias": null,
+          "qualified": "transactions",
+          "source": "transactions",
+          "source_kind": "parquet",
+          "columns": []
+        }
+      ],
+      "columns": [],
+      "joins": [],
+      "filters": [
+        {
+          "start": 31,
+          "end": 64,
+          "text": "amount < 0 OR customer_id IS NULL",
+          "sentence": "Deletes rows where `amount` is under 0 or `customer_id` is null.",
+          "clause": "where"
+        }
+      ],
+      "group_by": [],
+      "aggregates": [],
+      "windows": [],
+      "order_by": [],
+      "limit": null,
+      "offset": null,
+      "set_operations": [],
+      "branches": [],
+      "subqueries": [],
+      "outputs": []
+    }
+  },
+  "error": null,
+  "warnings": []
+}

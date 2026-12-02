@@ -1,0 +1,159 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 130,
+    "sentence": "Reads `transactions`, computes 1 window function, filters on window results and returns 3 columns.",
+    "target": null,
+    "query": {
+      "kind": "select",
+      "start": 0,
+      "end": 130,
+      "sentence": "Reads `transactions`, computes 1 window function, filters on window results and returns 3 columns.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [
+        {
+          "start": 40,
+          "end": 52,
+          "text": "transactions",
+          "sentence": "Reads `transactions`, the linked Parquet file data/transactions.parquet.",
+          "name": "transactions",
+          "alias": null,
+          "qualified": "transactions",
+          "source": "transactions",
+          "source_kind": "parquet",
+          "columns": [
+            "amount",
+            "customer_id",
+            "txn_id"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "start": 7,
+          "end": 18,
+          "text": "customer_id",
+          "sentence": "Reads the column `customer_id` of `transactions`.",
+          "table": "transactions",
+          "column": "customer_id",
+          "references": [
+            {
+              "start": 7,
+              "end": 18
+            },
+            {
+              "start": 93,
+              "end": 104
+            }
+          ]
+        },
+        {
+          "start": 20,
+          "end": 26,
+          "text": "txn_id",
+          "sentence": "Reads the column `txn_id` of `transactions`.",
+          "table": "transactions",
+          "column": "txn_id",
+          "references": [
+            {
+              "start": 20,
+              "end": 26
+            }
+          ]
+        },
+        {
+          "start": 28,
+          "end": 34,
+          "text": "amount",
+          "sentence": "Reads the column `amount` of `transactions`.",
+          "table": "transactions",
+          "column": "amount",
+          "references": [
+            {
+              "start": 28,
+              "end": 34
+            },
+            {
+              "start": 114,
+              "end": 120
+            }
+          ]
+        }
+      ],
+      "joins": [],
+      "filters": [
+        {
+          "start": 61,
+          "end": 130,
+          "text": "row_number() OVER (PARTITION BY customer_id ORDER BY amount DESC) = 1",
+          "sentence": "Keeps rows where `row_number() OVER (PARTITION BY customer_id ORDER BY amount…` is 1, once window functions are worked out.",
+          "clause": "qualify"
+        }
+      ],
+      "group_by": [],
+      "aggregates": [],
+      "windows": [
+        {
+          "start": 61,
+          "end": 126,
+          "text": "row_number() OVER (PARTITION BY customer_id ORDER BY amount DESC)",
+          "sentence": "Numbers the rows 1, 2, 3 within each `customer_id`, ordered by `amount DESC`.",
+          "function": "row_number",
+          "partition_by": [
+            "customer_id"
+          ],
+          "order_by": [
+            "amount DESC"
+          ],
+          "frame": null
+        }
+      ],
+      "order_by": [],
+      "limit": null,
+      "offset": null,
+      "set_operations": [],
+      "branches": [],
+      "subqueries": [],
+      "outputs": [
+        {
+          "start": 7,
+          "end": 18,
+          "text": "customer_id",
+          "sentence": "Returns `customer_id`.",
+          "name": "customer_id",
+          "expression": "customer_id",
+          "sources": [
+            "transactions.customer_id"
+          ]
+        },
+        {
+          "start": 20,
+          "end": 26,
+          "text": "txn_id",
+          "sentence": "Returns `txn_id`.",
+          "name": "txn_id",
+          "expression": "txn_id",
+          "sources": [
+            "transactions.txn_id"
+          ]
+        },
+        {
+          "start": 28,
+          "end": 34,
+          "text": "amount",
+          "sentence": "Returns `amount`.",
+          "name": "amount",
+          "expression": "amount",
+          "sources": [
+            "transactions.amount"
+          ]
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": []
+}

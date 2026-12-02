@@ -1,0 +1,235 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 127,
+    "sentence": "Combines 2 queries with UNION and returns 2 columns.",
+    "target": null,
+    "query": {
+      "kind": "union",
+      "start": 0,
+      "end": 127,
+      "sentence": "Combines 2 queries with UNION and returns 2 columns.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [],
+      "columns": [],
+      "joins": [],
+      "filters": [],
+      "group_by": [],
+      "aggregates": [],
+      "windows": [],
+      "order_by": [],
+      "limit": null,
+      "offset": null,
+      "set_operations": [
+        {
+          "start": 78,
+          "end": 83,
+          "text": "UNION",
+          "sentence": "Stacks the rows of the queries on each side and removes duplicates.",
+          "operator": "union",
+          "by_name": false
+        }
+      ],
+      "branches": [
+        {
+          "kind": "select",
+          "start": 7,
+          "end": 77,
+          "sentence": "Reads `transactions`, keeps rows that pass 1 filter and returns 2 columns.",
+          "distinct": false,
+          "ctes": [],
+          "tables": [
+            {
+              "start": 42,
+              "end": 54,
+              "text": "transactions",
+              "sentence": "Reads `transactions`, the linked Parquet file data/transactions.parquet.",
+              "name": "transactions",
+              "alias": null,
+              "qualified": "transactions",
+              "source": "transactions",
+              "source_kind": "parquet",
+              "columns": [
+                "channel",
+                "customer_id"
+              ]
+            }
+          ],
+          "columns": [
+            {
+              "start": 7,
+              "end": 18,
+              "text": "customer_id",
+              "sentence": "Reads the column `customer_id` of `transactions`.",
+              "table": "transactions",
+              "column": "customer_id",
+              "references": [
+                {
+                  "start": 7,
+                  "end": 18
+                }
+              ]
+            },
+            {
+              "start": 61,
+              "end": 68,
+              "text": "channel",
+              "sentence": "Reads the column `channel` of `transactions`.",
+              "table": "transactions",
+              "column": "channel",
+              "references": [
+                {
+                  "start": 61,
+                  "end": 68
+                }
+              ]
+            }
+          ],
+          "joins": [],
+          "filters": [
+            {
+              "start": 61,
+              "end": 77,
+              "text": "channel = 'card'",
+              "sentence": "Keeps rows where `channel` is 'card'.",
+              "clause": "where"
+            }
+          ],
+          "group_by": [],
+          "aggregates": [],
+          "windows": [],
+          "order_by": [],
+          "limit": null,
+          "offset": null,
+          "set_operations": [],
+          "branches": [],
+          "subqueries": [],
+          "outputs": [
+            {
+              "start": 7,
+              "end": 18,
+              "text": "customer_id",
+              "sentence": "Returns `customer_id`.",
+              "name": "customer_id",
+              "expression": "customer_id",
+              "sources": [
+                "transactions.customer_id"
+              ]
+            },
+            {
+              "start": 20,
+              "end": 36,
+              "text": "'card' AS source",
+              "sentence": "Returns the constant 'card' as `source`.",
+              "name": "source",
+              "expression": "'card'",
+              "sources": []
+            }
+          ]
+        },
+        {
+          "kind": "select",
+          "start": 84,
+          "end": 127,
+          "sentence": "Reads `customers` and returns 2 columns.",
+          "distinct": false,
+          "ctes": [],
+          "tables": [
+            {
+              "start": 118,
+              "end": 127,
+              "text": "customers",
+              "sentence": "Reads `customers`, imported from the CSV file data/customers.csv.",
+              "name": "customers",
+              "alias": null,
+              "qualified": "customers",
+              "source": "customers",
+              "source_kind": "csv",
+              "columns": [
+                "customer_id"
+              ]
+            }
+          ],
+          "columns": [
+            {
+              "start": 91,
+              "end": 102,
+              "text": "customer_id",
+              "sentence": "Reads the column `customer_id` of `customers`.",
+              "table": "customers",
+              "column": "customer_id",
+              "references": [
+                {
+                  "start": 91,
+                  "end": 102
+                }
+              ]
+            }
+          ],
+          "joins": [],
+          "filters": [],
+          "group_by": [],
+          "aggregates": [],
+          "windows": [],
+          "order_by": [],
+          "limit": null,
+          "offset": null,
+          "set_operations": [],
+          "branches": [],
+          "subqueries": [],
+          "outputs": [
+            {
+              "start": 91,
+              "end": 102,
+              "text": "customer_id",
+              "sentence": "Returns `customer_id`.",
+              "name": "customer_id",
+              "expression": "customer_id",
+              "sources": [
+                "customers.customer_id"
+              ]
+            },
+            {
+              "start": 104,
+              "end": 112,
+              "text": "'signup'",
+              "sentence": "Returns the constant 'signup'.",
+              "name": "'signup'",
+              "expression": "'signup'",
+              "sources": []
+            }
+          ]
+        }
+      ],
+      "subqueries": [],
+      "outputs": [
+        {
+          "start": 7,
+          "end": 18,
+          "text": "customer_id",
+          "sentence": "Returns `customer_id`.",
+          "name": "customer_id",
+          "expression": "customer_id",
+          "sources": [
+            "customers.customer_id",
+            "transactions.customer_id"
+          ]
+        },
+        {
+          "start": 20,
+          "end": 36,
+          "text": "'card' AS source",
+          "sentence": "Returns the constant 'card' as `source`.",
+          "name": "source",
+          "expression": "'card'",
+          "sources": []
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": []
+}

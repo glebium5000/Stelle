@@ -1,0 +1,124 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 93,
+    "sentence": "Reads `read_parquet('data/extra.parquet')` and `range(10)`, joins them, keeps rows that pass 1 filter and returns 2 columns.",
+    "target": null,
+    "query": {
+      "kind": "select",
+      "start": 0,
+      "end": 93,
+      "sentence": "Reads `read_parquet('data/extra.parquet')` and `range(10)`, joins them, keeps rows that pass 1 filter and returns 2 columns.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [
+        {
+          "start": 21,
+          "end": 60,
+          "text": "read_parquet('data/extra.parquet') AS r",
+          "sentence": "Reads the rows the table function `read_parquet('data/extra.parquet')` returns, as `r`.",
+          "name": "read_parquet('data/extra.parquet')",
+          "alias": "r",
+          "qualified": null,
+          "source": null,
+          "source_kind": "function",
+          "columns": [
+            "*"
+          ]
+        },
+        {
+          "start": 62,
+          "end": 79,
+          "text": "range(10) AS g(i)",
+          "sentence": "Reads the rows the table function `range(10)` returns, as `g`.",
+          "name": "range(10)",
+          "alias": "g",
+          "qualified": null,
+          "source": null,
+          "source_kind": "function",
+          "columns": [
+            "i"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "start": 12,
+          "end": 15,
+          "text": "g.i",
+          "sentence": "Reads the column `i` of `g`.",
+          "table": "g",
+          "column": "i",
+          "references": [
+            {
+              "start": 12,
+              "end": 15
+            },
+            {
+              "start": 86,
+              "end": 89
+            }
+          ]
+        }
+      ],
+      "joins": [
+        {
+          "start": 60,
+          "end": 79,
+          "text": ", range(10) AS g(i)",
+          "sentence": "Pairs every row of `r` with every row of `g`.",
+          "join_type": "cross",
+          "left": [
+            "r"
+          ],
+          "right": "g",
+          "condition": null,
+          "using": [],
+          "keys": []
+        }
+      ],
+      "filters": [
+        {
+          "start": 86,
+          "end": 93,
+          "text": "g.i < 5",
+          "sentence": "Keeps rows where `g.i` is under 5.",
+          "clause": "where"
+        }
+      ],
+      "group_by": [],
+      "aggregates": [],
+      "windows": [],
+      "order_by": [],
+      "limit": null,
+      "offset": null,
+      "set_operations": [],
+      "branches": [],
+      "subqueries": [],
+      "outputs": [
+        {
+          "start": 7,
+          "end": 10,
+          "text": "r.*",
+          "sentence": "Returns every column of `r.*`.",
+          "name": "r.*",
+          "expression": "r.*",
+          "sources": []
+        },
+        {
+          "start": 12,
+          "end": 15,
+          "text": "g.i",
+          "sentence": "Returns `g.i`.",
+          "name": "i",
+          "expression": "g.i",
+          "sources": []
+        }
+      ]
+    }
+  },
+  "error": null,
+  "warnings": []
+}

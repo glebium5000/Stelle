@@ -1,0 +1,319 @@
+{
+  "ok": true,
+  "statement": {
+    "type": "select",
+    "start": 0,
+    "end": 175,
+    "sentence": "Combines 2 queries with EXCEPT, sorts the result, keeps at most 100 and returns 0 columns.",
+    "target": null,
+    "query": {
+      "kind": "except",
+      "start": 0,
+      "end": 175,
+      "sentence": "Combines 2 queries with EXCEPT, sorts the result, keeps at most 100 and returns 0 columns.",
+      "distinct": false,
+      "ctes": [],
+      "tables": [],
+      "columns": [],
+      "joins": [],
+      "filters": [],
+      "group_by": [],
+      "aggregates": [],
+      "windows": [],
+      "order_by": [
+        {
+          "start": 154,
+          "end": 165,
+          "text": "customer_id",
+          "sentence": "Sorts by `customer_id`, smallest first.",
+          "expression": "customer_id",
+          "descending": false
+        }
+      ],
+      "limit": {
+        "start": 166,
+        "end": 175,
+        "text": "LIMIT 100",
+        "sentence": "Returns at most 100 rows.",
+        "value": "100"
+      },
+      "offset": null,
+      "set_operations": [
+        {
+          "start": 83,
+          "end": 89,
+          "text": "EXCEPT",
+          "sentence": "Keeps the rows of the query before it that the query after it doesn't return.",
+          "operator": "except",
+          "by_name": false
+        }
+      ],
+      "branches": [
+        {
+          "kind": "union",
+          "start": 1,
+          "end": 81,
+          "sentence": "Combines 2 queries with UNION ALL and returns 1 column.",
+          "distinct": false,
+          "ctes": [],
+          "tables": [],
+          "columns": [],
+          "joins": [],
+          "filters": [],
+          "group_by": [],
+          "aggregates": [],
+          "windows": [],
+          "order_by": [],
+          "limit": null,
+          "offset": null,
+          "set_operations": [
+            {
+              "start": 38,
+              "end": 47,
+              "text": "UNION ALL",
+              "sentence": "Stacks the rows of the queries on each side, keeping duplicates.",
+              "operator": "union all",
+              "by_name": false
+            }
+          ],
+          "branches": [
+            {
+              "kind": "select",
+              "start": 8,
+              "end": 37,
+              "sentence": "Reads `transactions` and returns 1 column.",
+              "distinct": false,
+              "ctes": [],
+              "tables": [
+                {
+                  "start": 25,
+                  "end": 37,
+                  "text": "transactions",
+                  "sentence": "Reads `transactions`, the linked Parquet file data/transactions.parquet.",
+                  "name": "transactions",
+                  "alias": null,
+                  "qualified": "transactions",
+                  "source": "transactions",
+                  "source_kind": "parquet",
+                  "columns": [
+                    "customer_id"
+                  ]
+                }
+              ],
+              "columns": [
+                {
+                  "start": 8,
+                  "end": 19,
+                  "text": "customer_id",
+                  "sentence": "Reads the column `customer_id` of `transactions`.",
+                  "table": "transactions",
+                  "column": "customer_id",
+                  "references": [
+                    {
+                      "start": 8,
+                      "end": 19
+                    }
+                  ]
+                }
+              ],
+              "joins": [],
+              "filters": [],
+              "group_by": [],
+              "aggregates": [],
+              "windows": [],
+              "order_by": [],
+              "limit": null,
+              "offset": null,
+              "set_operations": [],
+              "branches": [],
+              "subqueries": [],
+              "outputs": [
+                {
+                  "start": 8,
+                  "end": 19,
+                  "text": "customer_id",
+                  "sentence": "Returns `customer_id`.",
+                  "name": "customer_id",
+                  "expression": "customer_id",
+                  "sources": [
+                    "transactions.customer_id"
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "select",
+              "start": 48,
+              "end": 81,
+              "sentence": "Reads `customers` and returns 1 column.",
+              "distinct": false,
+              "ctes": [],
+              "tables": [
+                {
+                  "start": 72,
+                  "end": 81,
+                  "text": "customers",
+                  "sentence": "Reads `customers`, imported from the CSV file data/customers.csv.",
+                  "name": "customers",
+                  "alias": null,
+                  "qualified": "customers",
+                  "source": "customers",
+                  "source_kind": "csv",
+                  "columns": [
+                    "customer_id"
+                  ]
+                }
+              ],
+              "columns": [
+                {
+                  "start": 55,
+                  "end": 66,
+                  "text": "customer_id",
+                  "sentence": "Reads the column `customer_id` of `customers`.",
+                  "table": "customers",
+                  "column": "customer_id",
+                  "references": [
+                    {
+                      "start": 55,
+                      "end": 66
+                    }
+                  ]
+                }
+              ],
+              "joins": [],
+              "filters": [],
+              "group_by": [],
+              "aggregates": [],
+              "windows": [],
+              "order_by": [],
+              "limit": null,
+              "offset": null,
+              "set_operations": [],
+              "branches": [],
+              "subqueries": [],
+              "outputs": [
+                {
+                  "start": 55,
+                  "end": 66,
+                  "text": "customer_id",
+                  "sentence": "Returns `customer_id`.",
+                  "name": "customer_id",
+                  "expression": "customer_id",
+                  "sources": [
+                    "customers.customer_id"
+                  ]
+                }
+              ]
+            }
+          ],
+          "subqueries": [],
+          "outputs": [
+            {
+              "start": 8,
+              "end": 19,
+              "text": "customer_id",
+              "sentence": "Returns `customer_id`.",
+              "name": "customer_id",
+              "expression": "customer_id",
+              "sources": [
+                "customers.customer_id",
+                "transactions.customer_id"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "select",
+          "start": 90,
+          "end": 175,
+          "sentence": "Reads `customers`, keeps rows that pass 1 filter and returns 1 column.",
+          "distinct": false,
+          "ctes": [],
+          "tables": [
+            {
+              "start": 114,
+              "end": 123,
+              "text": "customers",
+              "sentence": "Reads `customers`, imported from the CSV file data/customers.csv.",
+              "name": "customers",
+              "alias": null,
+              "qualified": "customers",
+              "source": "customers",
+              "source_kind": "csv",
+              "columns": [
+                "country",
+                "customer_id"
+              ]
+            }
+          ],
+          "columns": [
+            {
+              "start": 97,
+              "end": 108,
+              "text": "customer_id",
+              "sentence": "Reads the column `customer_id` of `customers`.",
+              "table": "customers",
+              "column": "customer_id",
+              "references": [
+                {
+                  "start": 97,
+                  "end": 108
+                }
+              ]
+            },
+            {
+              "start": 130,
+              "end": 137,
+              "text": "country",
+              "sentence": "Reads the column `country` of `customers`.",
+              "table": "customers",
+              "column": "country",
+              "references": [
+                {
+                  "start": 130,
+                  "end": 137
+                }
+              ]
+            }
+          ],
+          "joins": [],
+          "filters": [
+            {
+              "start": 130,
+              "end": 144,
+              "text": "country = 'GB'",
+              "sentence": "Keeps rows where `country` is 'GB'.",
+              "clause": "where"
+            }
+          ],
+          "group_by": [],
+          "aggregates": [],
+          "windows": [],
+          "order_by": [],
+          "limit": null,
+          "offset": null,
+          "set_operations": [],
+          "branches": [],
+          "subqueries": [],
+          "outputs": [
+            {
+              "start": 97,
+              "end": 108,
+              "text": "customer_id",
+              "sentence": "Returns `customer_id`.",
+              "name": "customer_id",
+              "expression": "customer_id",
+              "sources": [
+                "customers.customer_id"
+              ]
+            }
+          ]
+        }
+      ],
+      "subqueries": [],
+      "outputs": []
+    }
+  },
+  "error": null,
+  "warnings": []
+}

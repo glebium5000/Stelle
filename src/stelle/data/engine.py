@@ -35,6 +35,7 @@ from stelle.core.secrets import Secrets
 from stelle.core.settings import Settings
 from stelle.core.workspace import Workspace
 from stelle.data import files
+from stelle.data.catalog import Catalog, CatalogTable, read_catalog
 from stelle.data.database import Database
 from stelle.data.export import format_for, write_export
 from stelle.data.files import first_row, sql_ident, sql_str
@@ -58,6 +59,9 @@ from stelle.data.models import (
     ListSourcesOut,
     RemoveSourceOut,
     Rows,
+    SchemaOut,
+    SchemaSource,
+    SchemaTable,
     SourceInfo,
     TableInfo,
 )
@@ -105,6 +109,19 @@ class SourceState(BaseModel):
 
 class EngineState(BaseModel):
     sources: dict[str, SourceState] = Field(default_factory=dict[str, SourceState])
+
+
+_KIND_NAMES = {
+    "csv": "CSV",
+    "tsv": "TSV",
+    "excel": "Excel",
+    "parquet": "Parquet",
+    "json": "JSON",
+    "ndjson": "NDJSON",
+    "postgres": "Postgres",
+    "mysql": "MySQL",
+    "sqlite": "SQLite",
+}
 
 
 class DataEngine:
@@ -840,6 +857,61 @@ class DataEngine:
             sha256=files.sha256_file(target),
         )
 
+    # Schema and catalog
+
+    def catalog(self) -> Catalog:
+        """Every table and view queries can see, with columns and where each comes from."""
+        with self.db.read() as cur:
+            catalog = read_catalog(cur)
+        by_name = {s.name.lower(): s for s in self._sources.sources}
+        for table in catalog.tables:
+            if table.attached:
+                source = by_name.get(table.database.lower())
+                if source is not None and source.is_database:
+                    table.source, table.source_kind = source.name, source.kind
+                    table.description = (
+                        f"in the attached {_KIND_NAMES.get(source.kind, source.kind)} "
+                        f"database {source.name}"
+                    )
+                continue
+            source = by_name.get(table.name.lower()) if table.schema == "main" else None
+            if source is None or source.is_database:
+                continue
+            _describe_source(table, source)
+        return catalog
+
+    def schema(self, *, mcp: bool) -> SchemaOut:
+        listed = self.list_sources()
+        catalog = self.catalog()
+        columns: dict[str, list[Column]] = {}
+        for table in catalog.tables:
+            columns[table.sql_name.lower()] = [Column(name=n, type=t) for n, t in table.columns]
+
+        def schema_table(info: TableInfo) -> SchemaTable:
+            return SchemaTable(
+                name=info.name,
+                type=info.type,
+                row_count=info.row_count,
+                columns=columns.get(info.name.lower(), []),
+            )
+
+        out = SchemaOut(
+            sources=[
+                SchemaSource(
+                    name=s.name,
+                    kind=s.kind,
+                    status=s.status,
+                    error=s.error,
+                    tables=[schema_table(t) for t in s.tables],
+                )
+                for s in listed.sources
+            ],
+            other_tables=[schema_table(t) for t in listed.other_tables],
+        )
+        if mcp:
+            _cap_schema(out)
+        return out
+
     # Helpers
 
     def _path(self, value: str) -> Path:
@@ -1085,6 +1157,36 @@ def _opt_bool(options: dict[str, Any], key: str) -> bool | None:
 def _opt_int(options: dict[str, Any], key: str) -> int | None:
     value = options.get(key)
     return None if value is None else int(value)
+
+
+def _describe_source(table: CatalogTable, source: Source) -> None:
+    table.source, table.source_kind = source.name, source.kind
+    if source.kind == "table":
+        table.description = "a table made from a query"
+        return
+    kind = _KIND_NAMES.get(source.kind, source.kind)
+    what = f"the {kind} file {source.path}"
+    if source.sheet:
+        what = f"sheet {source.sheet} of {what}"
+    table.description = f"linked to {what}" if source.mode == "link" else f"imported from {what}"
+
+
+def _cap_schema(out: SchemaOut) -> None:
+    """Leave out columns, table by table from the end, until the result fits for MCP."""
+    tables = [t for s in out.sources for t in s.tables] + out.other_tables
+    dropped = 0
+    for table in reversed(tables):
+        if len(out.model_dump_json()) <= MCP_MAX_CHARS:
+            break
+        if table.columns is not None:
+            table.columns = None
+            dropped += 1
+    if dropped:
+        out.truncated = True
+        out.note = (
+            f"Columns are left out for {dropped} of {len(tables)} tables to keep this under "
+            f"{MCP_MAX_CHARS:,} characters. Call data_describe_table for those tables."
+        )
 
 
 def job_error(job: Job) -> StelleError:
