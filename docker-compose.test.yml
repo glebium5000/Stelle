@@ -1,0 +1,25 @@
+# Databases for the `db` tests in tests/data/test_attach.py. Not used in CI.
+#
+#   docker compose -f docker-compose.test.yml up -d
+#   uv run pytest -m db
+#
+# The tests seed both from the transactions fixture. The passwords are test-only
+# and match tests/data/test_attach.py.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: stelle
+      POSTGRES_PASSWORD: stelle-test-Pg-9f3k
+      POSTGRES_DB: stelle
+    ports:
+      - "127.0.0.1:5432:5432"
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: stelle-test-root-5d1v
+      MYSQL_USER: stelle
+      MYSQL_PASSWORD: stelle-test-My-2x7q
+      MYSQL_DATABASE: stelle
+    ports:
+      - "127.0.0.1:3306:3306"
