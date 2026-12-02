@@ -8,7 +8,7 @@ from typing import cast
 
 from stelle.core.actions import ActionContext, AuditResult, action
 from stelle.core.jobs import JobStatus
-from stelle.data.engine import engine_for, job_error
+from stelle.data.engine import ProfileResult, engine_for, job_error
 from stelle.data.explain import explain_sql
 from stelle.data.formatting import format_sql
 from stelle.data.models import (
@@ -37,12 +37,15 @@ from stelle.data.models import (
     JobOut,
     ListSourcesIn,
     ListSourcesOut,
+    ProfileIn,
+    ProfileOut,
     QueryIn,
     QueryOut,
     RemoveSourceIn,
     RemoveSourceOut,
     SchemaIn,
     SchemaOut,
+    TableProfile,
 )
 from stelle.data.results import ResultInfo
 
@@ -406,3 +409,98 @@ def data_explain_sql(ctx: ActionContext, args: ExplainIn) -> ExplainOut:
     parse comes back with ok false and the parser's message and position.
     """
     return explain_sql(args.sql, engine_for(ctx).catalog())
+
+
+@action(
+    "data_profile_table",
+    action_class="read",
+    input=ProfileIn,
+    output=ProfileOut,
+    summary=lambda a: f"Profile {a.table}",
+    audit=lambda a, out: AuditResult(
+        summary={
+            "status": out.status,
+            "from_cache": out.from_cache,
+            "columns": len(out.profile.columns) if out.profile else None,
+        }
+    ),
+)
+def data_profile_table(ctx: ActionContext, args: ProfileIn) -> ProfileOut:
+    """Profile a table: what's in each column before you query it. Read-only.
+
+    For every column: type, null count and rate, distinct count, min, max, mean,
+    standard deviation, quartiles, the 10 most common values, a 20-bin histogram
+    for number and date columns, and flags for likely problems (mostly null, a
+    single value, numbers or dates stored as text, outliers, id-like text), each
+    with a reason. Profiles are cached until the table or file changes; pass
+    refresh to profile again. Tables over 10 million rows are profiled on a
+    sample, and the result says so. If it takes longer than wait_seconds you get
+    status "running" and a job_id: call data_profile_table again later, or stop it
+    with data_cancel_job.
+    """
+    engine = engine_for(ctx)
+    job = engine.start_profile(
+        args.table,
+        refresh=args.refresh,
+        sample_above=args.sample_above,
+        sample_rows=args.sample_rows,
+    )
+    job = engine.jobs.wait(job.id, args.wait_seconds)
+    if job.status == JobStatus.FAILED:
+        raise job_error(job)
+    if job.status == JobStatus.CANCELLED:
+        return ProfileOut(status="cancelled", job_id=job.id)
+    if job.status != JobStatus.DONE:
+        return ProfileOut(
+            status="running",
+            job_id=job.id,
+            note=f"The profile is still running. Call data_profile_table again in a while "
+            f"to get it, or data_cancel_job with job_id {job.id} to stop it.",
+        )
+    result = cast(ProfileResult, job.result)
+    profile, notes = _shape_profile(result.profile, args.columns, mcp=_mcp(ctx))
+    if profile.sampled:
+        notes.insert(
+            0,
+            f"Profiled on a reservoir sample of {profile.profiled_rows:,} of "
+            f"{profile.row_count:,} rows.",
+        )
+    return ProfileOut(
+        status="done",
+        job_id=job.id,
+        from_cache=result.from_cache,
+        profile=profile,
+        note=" ".join(notes) or None,
+    )
+
+
+def _shape_profile(
+    profile: TableProfile, columns: list[str] | None, *, mcp: bool
+) -> tuple[TableProfile, list[str]]:
+    """Pick the asked-for columns, and for MCP callers keep the result under the size cap."""
+    notes: list[str] = []
+    shaped = profile.model_copy(deep=True)
+    if columns:
+        wanted = {c.lower() for c in columns}
+        shaped.columns = [c for c in shaped.columns if c.name.lower() in wanted]
+        missing = sorted(wanted - {c.name.lower() for c in shaped.columns})
+        if missing:
+            notes.append(f"{profile.table} has no column {', '.join(missing)}.")
+    if not mcp or len(shaped.model_dump_json()) <= MCP_MAX_CHARS:
+        return shaped, notes
+    for column in shaped.columns:
+        column.histogram = None
+    total = len(shaped.columns)
+    while len(shaped.model_dump_json()) > MCP_MAX_CHARS and len(shaped.columns) > 1:
+        shaped.columns.pop()
+    notes.append(
+        f"Histograms are left out to keep this under {MCP_MAX_CHARS:,} characters"
+        + (
+            f", and so are {total - len(shaped.columns)} of {total} columns. Pass columns to "
+            "get the others."
+            if len(shaped.columns) < total
+            else "."
+        )
+        + " Pass columns to get the histograms of a few columns."
+    )
+    return shaped, notes

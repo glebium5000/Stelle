@@ -9,6 +9,7 @@ import base64
 import contextlib
 import datetime as dt
 import decimal
+import hashlib
 import json
 import logging
 import math
@@ -29,7 +30,7 @@ from sqlglot.errors import ParseError
 
 from stelle.core.actions import ActionContext, Actor
 from stelle.core.errors import ErrorCode, StelleError
-from stelle.core.jobs import Job, JobCancelled, JobHandle, JobRunner
+from stelle.core.jobs import Job, JobCancelled, JobHandle, JobRunner, JobStatus
 from stelle.core.redact import Redactor, is_secret_ref
 from stelle.core.secrets import Secrets
 from stelle.core.settings import Settings
@@ -44,6 +45,8 @@ from stelle.data.history import History, HistoryStatus
 from stelle.data.models import (
     MCP_MAX_CHARS,
     MCP_MAX_ROWS,
+    PROFILE_SAMPLE_ABOVE,
+    PROFILE_SAMPLE_ROWS,
     AttachDatabaseIn,
     AttachDatabaseOut,
     BadRowOut,
@@ -64,7 +67,9 @@ from stelle.data.models import (
     SchemaTable,
     SourceInfo,
     TableInfo,
+    TableProfile,
 )
+from stelle.data.profile import PROFILE_VERSION, profile_relation
 from stelle.data.results import ResultColumn, ResultInfo, ResultStore
 from stelle.data.sources import (
     Connection,
@@ -111,6 +116,20 @@ class EngineState(BaseModel):
     sources: dict[str, SourceState] = Field(default_factory=dict[str, SourceState])
 
 
+class ProfileResult(BaseModel):
+    """What a profile job returns: the profile, and whether it came from the cache."""
+
+    profile: TableProfile
+    from_cache: bool
+
+
+class _CachedProfile(BaseModel):
+    table: str
+    fingerprint: str
+    settings: str
+    profile: TableProfile
+
+
 _KIND_NAMES = {
     "csv": "CSV",
     "tsv": "TSV",
@@ -142,6 +161,12 @@ class DataEngine:
         self.results.prune()
         self.history = History(self.data_dir / "history.sqlite")
         self.jobs = JobRunner()
+        self.profiles_dir = workspace.cache_dir / "profiles"
+        self.profiles_dir.mkdir(parents=True, exist_ok=True)
+        self.profile_on_import = True
+        """Start a background profile after each import. Tests switch it off."""
+        self._profile_jobs: dict[str, str] = {}
+        self._profile_lock = threading.Lock()
         self._state_lock = threading.Lock()
         self._state = self._load_state()
         self._sources = SourcesFile()
@@ -596,6 +621,8 @@ class DataEngine:
             self._sources.sources.extend(planned)
             save_sources(self.workspace, self._sources)
             self._save_state()
+        for imported in results:
+            imported.profile_job_id = self._background_profile(imported.name)
         return ImportFileOut(sources=results)
 
     def create_table(self, name: str, sql: str, actor: Actor) -> CreateTableOut:
@@ -742,6 +769,10 @@ class DataEngine:
             if cached.exists():
                 cached.unlink()
                 removed.append(cached.name)
+        profile = self._profile_path(name)
+        if profile.exists():
+            profile.unlink()
+            removed.append(f"profiles/{profile.name}")
         self._save_state()
         return removed
 
@@ -911,6 +942,168 @@ class DataEngine:
         if mcp:
             _cap_schema(out)
         return out
+
+    # Profiles
+
+    def start_profile(
+        self,
+        table: str,
+        *,
+        refresh: bool = False,
+        sample_above: int,
+        sample_rows: int,
+    ) -> Job:
+        """Start a profile job, or return the one already running for this table."""
+        qualified = _qualify(table)
+        key = ".".join(_parts(table)).lower()
+        with self._profile_lock:
+            running = self._profile_jobs.get(key)
+            if running is not None and not refresh:
+                with contextlib.suppress(StelleError):
+                    job = self.jobs.get(running)
+                    if job.status in (JobStatus.QUEUED, JobStatus.RUNNING):
+                        return job
+
+            def run(handle: JobHandle) -> ProfileResult:
+                return self._profile(
+                    table, qualified, key, handle, refresh, sample_above, sample_rows
+                )
+
+            job = self.jobs.submit("profile", run)
+            self._profile_jobs[key] = job.id
+            return job
+
+    def _background_profile(self, name: str) -> str | None:
+        if not self.profile_on_import:
+            return None
+        try:
+            job = self.start_profile(
+                name, sample_above=PROFILE_SAMPLE_ABOVE, sample_rows=PROFILE_SAMPLE_ROWS
+            )
+        except Exception:
+            log.exception("couldn't start the profile of %s", name)
+            return None
+        return job.id
+
+    def _profile(
+        self,
+        table: str,
+        qualified: str,
+        key: str,
+        handle: JobHandle,
+        refresh: bool,
+        sample_above: int,
+        sample_rows: int,
+    ) -> ProfileResult:
+        started = time.monotonic()
+        settings = f"v{PROFILE_VERSION}:{sample_above}:{sample_rows}"
+        try:
+            with self.db.read() as cur:
+                handle.on_cancel(_interrupter(cur))
+                handle.check()
+                try:
+                    described = cur.execute(f"DESCRIBE {qualified}").fetchall()
+                except duckdb.Error:
+                    raise source_not_found(table) from None
+                fingerprint, rows = self._fingerprint(cur, table, qualified, described)
+                if not refresh:
+                    cached = self._cached_profile(key, fingerprint, settings)
+                    if cached is not None:
+                        return ProfileResult(profile=cached, from_cache=True)
+                if rows is None:
+                    counted = first_row(cur, f"SELECT count(*) FROM {qualified}")
+                    rows = int(counted[0]) if counted else 0
+                handle.check()
+                profiled = profile_relation(
+                    cur,
+                    qualified,
+                    rows,
+                    sample_above=sample_above,
+                    sample_rows=sample_rows,
+                    check=handle.check,
+                )
+        except (JobCancelled, duckdb.InterruptException):
+            raise JobCancelled from None
+        except duckdb.Error as exc:
+            if handle.cancelled:
+                raise JobCancelled from None
+            raise StelleError(
+                "query_failed",
+                f"Stelle couldn't profile {table}: {self._scrub(_first_line(exc))}. "
+                "Check that the table can be queried, then try again.",
+            ) from None
+        profile = TableProfile(
+            table=table,
+            row_count=rows,
+            profiled_rows=profiled.profiled_rows,
+            sampled=profiled.sampled,
+            fingerprint=fingerprint,
+            created_at=dt.datetime.now(dt.UTC),
+            elapsed_seconds=round(time.monotonic() - started, 3),
+            columns=profiled.columns,
+        )
+        self._save_profile(key, fingerprint, settings, profile)
+        return ProfileResult(profile=profile, from_cache=False)
+
+    def _fingerprint(
+        self,
+        cur: duckdb.DuckDBPyConnection,
+        table: str,
+        qualified: str,
+        described: list[tuple[Any, ...]],
+    ) -> tuple[str, int | None]:
+        """File size and modification time for linked files; rows and schema for tables.
+
+        Returns the fingerprint and the row count when it had to count them.
+        """
+        parts = _parts(table)
+        if len(parts) == 1:
+            for source in self._sources.sources:
+                if (
+                    source.name.lower() == parts[0].lower()
+                    and source.is_file
+                    and source.mode == "link"
+                    and source.path
+                ):
+                    path = self._path(source.path)
+                    if path.is_file():
+                        return f"file:{files.fingerprint(path)}", None
+        counted = first_row(cur, f"SELECT count(*) FROM {qualified}")
+        rows = int(counted[0]) if counted else 0
+        schema = json.dumps([[str(r[0]), str(r[1])] for r in described])
+        digest = hashlib.sha256(schema.encode("utf-8")).hexdigest()[:16]
+        return f"table:{rows}:{digest}", rows
+
+    def _profile_path(self, key: str) -> Path:
+        digest = hashlib.sha256(key.lower().encode("utf-8")).hexdigest()[:24]
+        return self.profiles_dir / f"{digest}.json"
+
+    def _cached_profile(self, key: str, fingerprint: str, settings: str) -> TableProfile | None:
+        path = self._profile_path(key)
+        if not path.exists():
+            return None
+        try:
+            cached = _CachedProfile.model_validate_json(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        if cached.table != key or cached.fingerprint != fingerprint or cached.settings != settings:
+            return None
+        return cached.profile
+
+    def _save_profile(
+        self, key: str, fingerprint: str, settings: str, profile: TableProfile
+    ) -> None:
+        path = self._profile_path(key)
+        record = _CachedProfile(
+            table=key, fingerprint=fingerprint, settings=settings, profile=profile
+        )
+        tmp = path.with_suffix(f".{uuid.uuid4().hex}.tmp")
+        try:
+            tmp.write_text(record.model_dump_json(), encoding="utf-8")
+            tmp.replace(path)
+        except OSError:
+            log.exception("couldn't cache the profile of %s", key)
+            tmp.unlink(missing_ok=True)
 
     # Helpers
 

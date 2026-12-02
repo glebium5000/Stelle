@@ -222,6 +222,8 @@ class ImportedSource(BaseModel):
     columns: list[Column]
     skipped_rows: int = 0
     bad_rows: list[BadRowOut] = []
+    profile_job_id: str | None = None
+    """The background job profiling the new source. Its failure doesn't affect the import."""
 
 
 class ImportFileOut(BaseModel):
@@ -541,3 +543,117 @@ class ExplainOut(BaseModel):
 
 SubqueryItem.model_rebuild()
 CTEItem.model_rebuild()
+
+
+# Profiling
+
+PROFILE_SAMPLE_ABOVE = 10_000_000
+PROFILE_SAMPLE_ROWS = 1_000_000
+EXACT_DISTINCT_UP_TO = 1_000_000
+
+
+class ProfileIn(BaseModel):
+    table: str = Field(
+        min_length=1,
+        max_length=300,
+        description="Table or view name, qualified for attached databases, e.g. crm.public.users.",
+    )
+    refresh: bool = Field(default=False, description="Profile again even if a cached one fits.")
+    columns: list[str] | None = Field(
+        default=None, max_length=1000, description="Only return these columns."
+    )
+    sample_above: int = Field(
+        default=PROFILE_SAMPLE_ABOVE,
+        ge=1,
+        description="Tables with more rows than this are profiled on a reservoir sample.",
+    )
+    sample_rows: int = Field(
+        default=PROFILE_SAMPLE_ROWS, ge=1_000, le=50_000_000, description="Size of that sample."
+    )
+    wait_seconds: float = Field(
+        default=30,
+        ge=0,
+        le=60,
+        description="How long to wait for the profile before returning its job id instead.",
+    )
+
+
+class ValueCount(BaseModel):
+    value: Any
+    count: int
+
+
+class HistogramBin(BaseModel):
+    start: Any
+    """Lower edge: a number, or an ISO date or timestamp for date columns."""
+
+    end: Any
+    """Upper edge. Every bin but the last excludes it."""
+
+    count: int
+
+
+class ProfileFlag(BaseModel):
+    code: Literal[
+        "mostly_null",
+        "single_value",
+        "numbers_as_text",
+        "dates_as_text",
+        "outliers",
+        "looks_like_id",
+    ]
+    reason: str
+
+
+class ColumnProfile(BaseModel):
+    name: str
+    type: str
+    category: Literal["number", "date", "text", "boolean", "other"]
+    null_count: int
+    null_rate: float
+    """Between 0 and 1."""
+
+    distinct_count: int | None
+    distinct_approximate: bool = False
+    """True above 1,000,000 profiled rows, where DuckDB's HyperLogLog estimate is used."""
+
+    min: Any = None
+    max: Any = None
+    mean: float | None = None
+    std: float | None = None
+    quartiles: list[Any] | None = None
+    """The 25th, 50th and 75th percentiles, approximate, from SUMMARIZE."""
+
+    top_values: list[ValueCount] = []
+    """Up to 10 most common non-null values, most common first."""
+
+    histogram: list[HistogramBin] | None = None
+    """20 equal-width bins, for number and date columns."""
+
+    outliers: int | None = None
+    """Values outside 1.5 times the interquartile range, for number columns."""
+
+    flags: list[ProfileFlag] = []
+
+
+class TableProfile(BaseModel):
+    table: str
+    row_count: int
+    profiled_rows: int
+    sampled: bool
+    """True when the profile was computed on a reservoir sample of `profiled_rows` rows."""
+
+    fingerprint: str
+    created_at: datetime
+    elapsed_seconds: float
+    columns: list[ColumnProfile]
+
+
+class ProfileOut(BaseModel):
+    status: Literal["done", "running", "cancelled"]
+    job_id: str | None = None
+    """The profile's job. Null when the profile came from the cache."""
+
+    from_cache: bool = False
+    profile: TableProfile | None = None
+    note: str | None = None

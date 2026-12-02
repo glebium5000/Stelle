@@ -7,14 +7,16 @@ import pytest
 
 from stelle.core.audit import AuditFilter
 from stelle.core.dispatcher import Completed, Dispatcher
+from stelle.data.engine import DataEngine
 from stelle.data.formatting import format_sql
 from stelle.data.models import MCP_MAX_CHARS, ExplainOut, FormatSqlOut, SchemaOut
 
 
 @pytest.fixture
-def loaded(dispatcher: Dispatcher, data_dir: Path) -> Dispatcher:
-    """Transactions and game events linked."""
+def loaded(dispatcher: Dispatcher, engine: DataEngine, data_dir: Path) -> Dispatcher:
+    """Transactions and game events linked, with no background profiles."""
     assert data_dir.is_dir()
+    engine.profile_on_import = False
     for path in ("data/transactions.parquet", "data/game_events.parquet"):
         assert isinstance(
             dispatcher.call("data_import_file", {"path": path, "mode": "link"}, "ui"), Completed
