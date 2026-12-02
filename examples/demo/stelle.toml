@@ -1,0 +1,14 @@
+[secrets]
+backend = "keyring"
+
+[audit]
+log_ui_and_cli = false
+
+[duckdb]
+
+[data]
+allowed_folders = []
+max_results = 50
+max_result_age_hours = 24.0
+sample_above = 10000000
+sample_rows = 1000000

@@ -1,0 +1,7 @@
+# Data sources for this workspace.
+# Refer to passwords and tokens as secret:<name>, never by value.
+sources:
+- name: transactions
+  kind: parquet
+  path: data/transactions.parquet
+  mode: link
