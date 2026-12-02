@@ -5,7 +5,7 @@ import tomllib
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from stelle.core.errors import StelleError
 
@@ -43,10 +43,25 @@ class DuckDBSettings(_Section):
     """
 
 
+class DataSettings(_Section):
+    allowed_folders: list[str] = []
+    """Folders outside the workspace that data actions may read from and write to.
+
+    Absolute, or relative to the workspace.
+    """
+
+    max_results: int = Field(default=50, ge=1)
+    """How many finished query results to keep in `.stelle/cache/results`."""
+
+    max_result_age_hours: float = Field(default=24.0, gt=0)
+    """Results older than this are dropped."""
+
+
 class Settings(_Section):
     secrets: SecretsSettings = SecretsSettings()
     audit: AuditSettings = AuditSettings()
     duckdb: DuckDBSettings = DuckDBSettings()
+    data: DataSettings = DataSettings()
 
     @classmethod
     def load(cls, path: Path) -> "Settings":
