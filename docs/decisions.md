@@ -2,6 +2,83 @@
 
 Newest first. Each entry names the task it came from.
 
+## STL-15, 3 Dec 2026
+
+### Dependencies and checks
+
+- No new dependencies. Templates are read with PyYAML, which the `data` extra already had, through `safe_load`. Charts are Vega-Lite, as before.
+- Context7 wasn't available in this session. APIs were checked against the installed packages and their type declarations, and by running them: Vega-Lite 6.5's compile and its logger, Vega 6's `View`, `toSVG` and the expression interpreter, vega-embed 7.4's options, Pydantic's validators and PyYAML's dumper.
+- `uv run poe check` passes in 4 minutes 23 seconds here: 1,610 Python tests (4 skipped, 4 slow ones left out), 223 Vitest tests and the licence check over 392 packages. The 203 chart tests in Python take about 40 seconds. CI on `main` takes about three minutes, so it should stay under five. `ci.yml` is unchanged.
+- The Playwright flow passes in Chromium here. Firefox isn't installed in this session, so the manual E2E workflow has to cover it. The screenshots it takes are in `docs/screenshots/stl-15/`: the gallery in light, dark, with Show all and at 1280px, the picked view, the save dialog, and every template in light and dark. All 36 were looked at.
+
+### Template format
+
+- One YAML file per template, named after its id: who it is, slots, options, an optional SQL prep and a Vega-Lite spec. `docs/architecture/chart-templates.md` has the fields.
+- The spec and the prep name slots as `{{slot}}`. Real columns go in when the template is applied. In the spec, `{{slot|field}}` is the column as a Vega-Lite field and `{{slot|datum}}` as an expression reads it. Filling in is plain substitution on strings. There is no template language, so a template can't loop or branch.
+- An optional slot left empty takes the object that names it out of the spec: a colour channel, a layer, a tooltip. In the prep it becomes `NULL`. Loading checks that a mark or layer is left when only the required slots are filled.
+- Options are whole numbers, numbers with bounds, or a choice from a list of words. Their values go into SQL as text, so a choice is limited to letters, digits and underscores and a number is checked against its bounds first.
+- The prep is one SELECT that reads `{{source}}`. It goes through the read-only guard on load with stand-in columns, and again when it is filled in for a real cell.
+- Four fixed groups: `fraud`, `product`, `finance`, `general`. Your own templates pick one of them and also show under Yours.
+- A template names no colours or fonts. The chart component's config gives every spec the six series colours, the heatmap ramp and the app's text tokens, so templates follow the theme and stay within colours checked for colour blindness. Up and down, increase and decrease, are the first two series colours, blue and orange, not green and red.
+- A broken built-in template raises. A broken template of yours is skipped and reported with its path and the reason.
+- A file of yours with the id of a template already loaded is skipped and reported. Yours can't replace a built-in template.
+
+### Matching
+
+- Rules on types, names and cached distinct counts, in `matching.py`. The same columns always give the same answer.
+- A column's type has to fit the slot's kind. After that the name decides: each slot lists words a fitting column's name tends to hold.
+- A column named like an id (`account_id`, `order_no`) scores down for amounts and categories and up for id slots. A whole number without such a name is a weak id.
+- Distinct counts come from profiles already cached for the tables the cell reads. Nothing is profiled to rank templates, so opening the gallery costs no query.
+- Each column goes to one slot. If the best pairs leave a required slot empty and another arrangement fills it, the other arrangement wins.
+- An optional slot is guessed only when a column's name fits it. A wrong colour or order column changes the chart without anyone picking it, and an empty one is easy to fill in the gallery. Gleb to confirm.
+- A template with a prep step isn't offered for a Python cell, since SQL cells can't read Python cells. The candlestick, which has none, is.
+- Ranking is the average score of the required slots plus a little for each optional slot filled. On the 15 fixtures, a template comes first for its own fixture 11 times, second twice (`sources_sinks`, `running_balance`), third once (`stacked_area`) and sixth once (`anomaly_bands`, behind charts that also want a date and a number).
+- Each guess also lists every column whose type fits the slot, best first. The gallery's column pickers use it. MCP clients don't get it, to keep the listing small.
+
+### Applying
+
+- Applying adds a `vega-lite` cell and, when the template has a prep, a SQL cell before it called `<chart>_data`. Both go right after the charted cell. Nothing in the file refers to the template.
+- A new id never matches a table a SQL cell in the notebook reads. A cell called `waterfall` would take the place of a table called `waterfall` in every cell after it.
+- `data_apply_chart_template` writes the file, like `data_propose_cell`, and doesn't run anything. It can't add or change a Python cell.
+- In the web UI, Add to notebook puts the cells into the open copy through a route and runs the new SQL cell. It's an edit like typing, so it's saved when you save and isn't in the audit log. This is the same open question as STL-07's notebook routes.
+- Previews run the prep over the cell's first 5,000 cached rows in a DuckDB that holds only those rows, with file and network access off. A thumbnail uses 400 rows. The gallery says when a preview is drawn from part of the result.
+
+### Where your templates live
+
+- The workspace's `charts/templates/`, so they travel with the workspace and can go in git.
+- Your config folder's `charts/templates/`, so every workspace sees them: `STELLE_CONFIG_DIR`, or `%APPDATA%\Stelle`, `~/Library/Application Support/Stelle`, `$XDG_CONFIG_HOME/stelle` or `~/.config/stelle`. `core/workspace.py` gained `user_config_dir()` for this. Nothing else uses it yet.
+- `data_save_chart_template` only ever writes to the workspace. The config folder is reached through `POST /api/data/charts/save`, which refuses the MCP token. An agent with only Stelle's tools can't put a file outside the workspace.
+- The brief lets the CLI save there too. The route takes the CLI token, but there's no `stelle data charts save` command, since the brief's CLI is `list` only. Gleb to decide whether to add one.
+- A saved template has slots but no prep and no options: it is the chart's spec with columns swapped for slots. Saving the SQL cell behind a chart as its prep is left for later.
+- The column's own name becomes the slot's first name to look for, so a table with the same column names matches straight away.
+- A save from the web UI is audited as `chart_template_save` when `log_ui_and_cli` is on, with the file's hash.
+- Saving over your own template needs `replace`. The save dialog and the approvals screen say when a save replaces a file.
+
+### MCP and approvals
+
+- Three actions: `data_list_chart_templates` (read), `data_apply_chart_template` and `data_save_chart_template` (both write).
+- The approvals screen shows what a waiting apply would add as a diff of the file, and the template file a waiting save would write. Both come from routes that work it out when you look, as STL-07's proposal diff does, since `core/approvals.py` was off limits.
+- For MCP clients the listing leaves out notes, the words slots look for and the per-slot column lists, and stays under 20,000 characters.
+- Four new error codes in `core/errors.py`: `chart_template_not_found` (404), `chart_template_exists` (409), `invalid_chart_template` and `chart_template_mismatch`.
+
+### UI
+
+- The gallery is a dialog over the notebook: tabs for All, the four groups and Yours, a search box, a Show all switch, and a grid of tiles with live thumbnails. A thumbnail is drawn the first time its tile comes near the visible part of the grid.
+- The chart component gained a thumbnail mode: one view at an exact size, no legend, no tooltip, and axis labels that would collide dropped.
+- Picking a tile shows the preview beside a column picker per slot and the options. A picker holds only columns whose type fits.
+- The old chart form is unchanged.
+- Dates and timestamps now reach every chart as local time (`2026-01-05T00:00:00`). A bare `2026-01-05` is read by the browser as midnight UTC, so west of Greenwich a time axis showed the day before. This changes charts made with the form too.
+- Found on the way: the chart config's rounded bar ends (`cornerRadiusEnd`) collapse stacked bars on a binned axis to nothing. `round_amounts`, the one template that stacks on bins, turns it off for itself. A hand-written spec could still hit it. Gleb to decide whether to drop the rounding.
+
+### Other changes outside the charts package
+
+- `NotebookManager.write_file` holds the write-and-refresh that `data_propose_cell` did inline, so applying a template shares it.
+- `Engine.cached_profile` returns a table's cached profile without running anything.
+- `tests/conftest.py` gives every test its own config folder, so no test reads or writes the real one.
+- `.gitattributes` keeps the chart fixtures at LF line endings, because a test compares them byte for byte with what the seed writes.
+- `scripts/make_fixtures.py charts` writes the 15 fixtures and the render cases the Vitest test draws.
+- The README and the changelog aren't changed, apart from the README's count of tools. Gleb to decide whether the gallery goes into the 0.2.0 notes.
+
 ## STL-11, 3 Dec 2026
 
 ### Dependencies and checks
