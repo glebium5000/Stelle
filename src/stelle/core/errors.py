@@ -90,6 +90,9 @@ ErrorCode = Literal[
     "login_not_found",
     "secret_exists",
     "literal_not_found",
+    # API client: import (STL-11)
+    "import_failed",
+    "import_changed",
 ]
 
 
