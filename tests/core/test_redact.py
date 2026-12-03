@@ -111,3 +111,16 @@ def test_replaces_resolved_values_with_reference() -> None:
 def test_longest_value_replaced_first() -> None:
     redactor = Redactor(lambda: {"abcd": "secret:short", "abcdefgh": "secret:long"})
     assert redactor.redact_text("abcdefgh") == "secret:long"
+
+
+@pytest.mark.parametrize(
+    "value", ["{{token}}", "{{ secret:api_key }}", "{{user}}{{pass}}", " {{$uuid}} "]
+)
+def test_a_template_is_not_a_secret(value: str) -> None:
+    data: JsonValue = {"token": value, "note": f"uses {value}"}
+    assert Redactor().redact(data) == data
+
+
+@pytest.mark.parametrize("value", ["Bearer {{token}}", "abc{{token}}", "{{token", "{{}}"])
+def test_text_around_a_template_is_still_hidden(value: str) -> None:
+    assert Redactor().redact({"token": value}) == {"token": REDACTED}

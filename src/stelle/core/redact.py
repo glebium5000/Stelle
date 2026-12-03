@@ -5,7 +5,9 @@ Two rules, applied together:
 1. Any value that came from `Secrets.resolve()` is replaced by `secret:<name>`.
 2. Any value under a key that looks like a secret (`password`, `token`, `secret`,
    `authorization`, `api_key` and so on, any case) is replaced by `[redacted]`,
-   unless it is a `secret:<name>` reference, a boolean or null. The replaced value is also scrubbed
+   unless it is a `secret:<name>` reference, a boolean or null, or nothing but
+   `{{...}}` templates, such as `{{token}}` or `{{secret:name}}`. A template names
+   where a value comes from and holds none. The replaced value is also scrubbed
    from every other string in the same record, such as a summary that quotes it.
 
 Counts aren't secrets: a key with the word `count`, `limit`, `max` or `min` in it,
@@ -74,6 +76,14 @@ def is_secret_ref(value: object) -> bool:
     return isinstance(value, str) and value.startswith(SECRET_REF_PREFIX)
 
 
+TEMPLATES_ONLY = re.compile(r"^\s*(?:\{\{[^{}]{1,200}\}\}\s*)+\Z")
+
+
+def is_template(value: object) -> bool:
+    """A value that is only `{{...}}` templates: `{{token}}`, `{{secret:name}}`."""
+    return isinstance(value, str) and TEMPLATES_ONLY.match(value) is not None
+
+
 class Redactor:
     """Replaces secret values in JSON-like data.
 
@@ -112,7 +122,12 @@ def _nothing_known() -> Mapping[str, str]:
 def _collect_keyed_secrets(value: JsonValue, found: dict[str, str]) -> None:
     if isinstance(value, dict):
         for key, item in value.items():
-            if is_secret_key(key) and isinstance(item, str) and not is_secret_ref(item):
+            if (
+                is_secret_key(key)
+                and isinstance(item, str)
+                and not is_secret_ref(item)
+                and not is_template(item)
+            ):
                 found[item] = REDACTED
             _collect_keyed_secrets(item, found)
     elif isinstance(value, list):
@@ -142,8 +157,11 @@ def _scrub(value: JsonValue, replacements: list[tuple[str, str]]) -> JsonValue:
 
 
 def _can_hold_secret(value: JsonValue) -> bool:
-    """True or false and null can't carry a secret, and a reference is safe to keep."""
-    return not (value is None or isinstance(value, bool) or is_secret_ref(value))
+    """True or false and null can't carry a secret, and a reference or a template is safe
+    to keep."""
+    return not (
+        value is None or isinstance(value, bool) or is_secret_ref(value) or is_template(value)
+    )
 
 
 def truncate(value: JsonValue, max_chars: int = 1000, max_items: int = 100) -> JsonValue:

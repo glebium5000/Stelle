@@ -19,6 +19,7 @@ from typing import Any, cast
 
 from pydantic import BaseModel, JsonValue, ValidationError
 
+from stelle.api.literals import restore_url
 from stelle.api.models import (
     REQUEST_ID,
     CollectionFile,
@@ -500,17 +501,50 @@ def _keep_hidden(new: dict[str, Any], old: dict[str, Any], label: str) -> dict[s
         if isinstance(value, dict):
             nested = cast(dict[str, Any], before) if isinstance(before, dict) else {}
             out[key] = _keep_hidden(cast(dict[str, Any], value), nested, label)
+        elif isinstance(value, list):
+            rows = cast(list[Any], before) if isinstance(before, list) else []
+            out[key] = _keep_hidden_rows(cast(list[Any], value), rows, label)
+        elif key == "url" and isinstance(value, str) and f"={REDACTED}" in value:
+            out[key] = restore_url(value, before if isinstance(before, str) else "")
+            if f"={REDACTED}" in out[key]:
+                raise StelleError(
+                    "invalid_arguments",
+                    f"{label}: the URL has a parameter set to {REDACTED}, and the file has "
+                    "no value there to keep. Write it as {{secret:<name>}}.",
+                )
         elif value == REDACTED:
             if not isinstance(before, str) or before == REDACTED:
                 raise StelleError(
                     "invalid_arguments",
                     f"{label}: {key} is {REDACTED}, which is how Stelle shows a value it "
                     "hides, and the file has no value there to keep. Write it as "
-                    "secret:<name>.",
+                    "{{secret:<name>}}.",
                 )
             out[key] = before
         else:
             out[key] = value
+    return out
+
+
+def _keep_hidden_rows(new: list[Any], old: list[Any], label: str) -> list[Any]:
+    """Rows such as headers and query parameters, each `[redacted]` value taken from the
+    file's row of the same name: the one at the same position if it has that name, else
+    the first with it."""
+    out: list[Any] = []
+    for index, row in enumerate(new):
+        if not isinstance(row, dict):
+            out.append(row)
+            continue
+        row = cast(dict[str, Any], row)
+        olds = [cast(dict[str, Any], r) for r in old if isinstance(r, dict)]
+        named = [r for r in olds if r.get("name") == row.get("name")]
+        at = (
+            cast(dict[str, Any], old[index])
+            if index < len(old) and isinstance(old[index], dict)
+            else {}
+        )
+        before = at if at and at.get("name") == row.get("name") else (named[0] if named else {})
+        out.append(_keep_hidden(row, before, label))
     return out
 
 
@@ -566,3 +600,4 @@ def _no_collection(name: str, known: list[str]) -> StelleError:
         "collection_not_found",
         f"There's no collection called {name!r}: no collections/{name}/collection.yaml. {listed}",
     )
+

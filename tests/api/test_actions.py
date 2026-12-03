@@ -146,12 +146,16 @@ def test_read_request_shows_references_and_hides_written_out_passwords(
     write("demo/ref.yaml", 'url: /echo\nauth:\n  type: bearer\n  token: "{{secret:db_pass}}"\n')
     write("demo/lit.yaml", "url: /echo\nauth:\n  type: bearer\n  token: written-out-token\n")
     ref: ReadRequestOut = _ok(dispatcher.call("api_read_request", {"request": "demo/ref"}, "ui"))
-    assert ref.request.auth.model_dump() == {"type": "bearer", "token": REF}
+    assert ref.request.auth.model_dump() == {"type": "bearer", "token": "{{secret:db_pass}}"}
+    assert ref.written_out == []
     for actor in ACTORS:
         result = dispatcher.call("api_read_request", {"request": "demo/lit"}, actor)
         assert isinstance(result, Completed)
         assert result.output["request"]["auth"]["token"] == "[redacted]"  # type: ignore[index,call-overload]
         assert "written-out-token" not in json.dumps(result.output)
+        assert result.output["written_out"] == [  # type: ignore[index,call-overload]
+            {"field": "auth.token", "label": "the auth's token"}
+        ]
 
 
 def test_list_environments(dispatcher: Dispatcher, collection: str, write: Write) -> None:
@@ -607,7 +611,7 @@ def test_the_user_saves_a_request(
     assert out.sha256 == hashlib.sha256(file.read_bytes()).hexdigest()
     assert file.read_text() == (
         f"id: {out.id}\nname: Create order\nmethod: POST\nurl: /orders\n"
-        f"auth:\n  type: bearer\n  token: {REF}\n"
+        f"auth:\n  type: bearer\n  token: '{{{{secret:{SECRET_NAME}}}}}'\n"
     )
     assert "+url: /orders" in out.diff
 

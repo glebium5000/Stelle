@@ -6,6 +6,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, Field, JsonValue, model_validator
 
+from stelle.api.literals import LiteralSecret
 from stelle.api.models import (
     ApiKeyAuth,
     BasicAuth,
@@ -112,7 +113,11 @@ class ReadRequestIn(BaseModel):
 class ReadRequestOut(BaseModel):
     path: str
     request: RequestFile
-    """The request as its file has it. Secrets are references, never values."""
+    """The request as its file has it. `{{variables}}` and `{{secret:name}}` are as
+    written. A credential written out in full is `[redacted]` for MCP clients."""
+    written_out: list[LiteralSecret] = []
+    """Each field that holds a credential written out in full, rather than as a
+    `{{secret:name}}` reference. `stelle api secrets move` puts one in the secret store."""
     uses: list[str] = []
     """The secrets sending it would send, as `secret:<name>`, inherited auth and variables
     included. Pass these to api_send_saved."""
@@ -236,11 +241,6 @@ class SendRefIn(BaseModel):
 class SaveRequestIn(BaseModel):
     request: Reference
     definition: RequestDef
-
-    @model_validator(mode="after")
-    def _plain_references(self) -> Self:
-        self.definition = plain_references(self.definition)
-        return self
 
 
 class SaveRequestOut(BaseModel):

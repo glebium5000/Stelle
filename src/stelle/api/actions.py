@@ -5,12 +5,15 @@ the MCP layer shows it to the model as the tool description.
 """
 
 import base64
+import contextlib
 import hashlib
 import json
 
 from pydantic import JsonValue
 
+from stelle.api import literals
 from stelle.api.engine import ApiEngine, SendState, engine_for
+from stelle.api.models import RequestFile
 from stelle.api.request import SENSITIVE_HEADERS
 from stelle.api.results import HeaderOut, HistoryEntry, SentRequest
 from stelle.api.schema import (
@@ -35,8 +38,8 @@ from stelle.api.schema import (
     SendOut,
     SendRefIn,
     SendSavedIn,
-    plain_references,
 )
+from stelle.api.store import Loaded
 from stelle.core.actions import ActionContext, AuditResult, action
 from stelle.core.errors import StelleError
 from stelle.core.redact import REDACTED, SECRET_REF_PREFIX
@@ -227,16 +230,16 @@ def api_list_collections(ctx: ActionContext, args: ListCollectionsIn) -> ListCol
 )
 def api_read_request(ctx: ActionContext, args: ReadRequestIn) -> ReadRequestOut:
     """Read one saved request: method, URL, query, headers, body, auth, variables and settings,
-    as its file has them. Read-only. Secrets appear as secret:<name> references, never as
-    values. Also returns `uses`, the secrets that sending it with the given environment would
-    send, counting auth and variables it inherits; pass that list to api_send_saved.
+    as its file has them. Read-only. {{variables}} and {{secret:name}} references come as
+    written; a password, token or key written out in full comes as [redacted], and
+    `written_out` lists where those are. Sending back [redacted] in api_save_request
+    keeps the file's value. Also returns `uses`, the secrets that sending it with the given
+    environment would send, counting auth, OAuth tokens and variables it inherits; pass that
+    list to api_send_saved.
     """
     engine = engine_for(ctx)
     loaded = engine.store.load(args.request)
-    request = loaded.request.model_copy(
-        update={"auth": plain_references(loaded.request.definition()).auth}
-    )
-    out = ReadRequestOut(path=loaded.located.path, request=request)
+    out = read_request_out(loaded, mcp=_mcp(ctx))
     try:
         planned = engine.plan_saved(loaded, args.environment)
     except StelleError as exc:
@@ -428,8 +431,12 @@ def api_request_diff(ctx: ActionContext, args: SaveRequestIn) -> SaveRequestOut:
     """Show what api_save_request would change, as a unified diff against the file as it is
     now. Read-only: it writes nothing. The approvals screen uses it to show a pending save.
     """
-    saved = engine_for(ctx).store.preview(args.request, args.definition)
-    return SaveRequestOut(**saved.model_dump())
+    engine = engine_for(ctx)
+    saved = engine.store.preview(args.request, args.definition)
+    return SaveRequestOut(
+        **saved.model_dump(exclude={"diff"}),
+        diff=literals.scrub(saved.diff, _hidden_values(ctx, engine, args)),
+    )
 
 
 @action(
@@ -453,7 +460,36 @@ def api_save_request(ctx: ActionContext, args: SaveRequestIn) -> SaveRequestOut:
     and the diff.
     """
     engine = engine_for(ctx)
+    hide = _hidden_values(ctx, engine, args)
     saved = engine.store.save(args.request, args.definition)
     file = engine.store.locate(saved.path).file
     digest = hashlib.sha256(file.read_bytes()).hexdigest()
-    return SaveRequestOut(**saved.model_dump(), sha256=digest)
+    diff = literals.scrub(saved.diff, hide)
+    return SaveRequestOut(**saved.model_dump(exclude={"diff"}), diff=diff, sha256=digest)
+
+
+# Credentials written out in request files (STL-12)
+
+
+def read_request_out(loaded: Loaded, *, mcp: bool) -> ReadRequestOut:
+    """A request as its file has it. For MCP clients, credentials written out in full are
+    `[redacted]`, found by where they sit."""
+    definition = loaded.request.definition()
+    found = literals.find(definition)
+    if mcp and found:
+        shown = literals.hidden(definition)
+        request = RequestFile(id=loaded.request.id, **shown.model_dump())
+    else:
+        request = loaded.request
+    return ReadRequestOut(path=loaded.located.path, request=request, written_out=found)
+
+
+def _hidden_values(ctx: ActionContext, engine: ApiEngine, args: SaveRequestIn) -> list[str]:
+    """Credentials written out in a request file, as it is and as a save would leave it,
+    to hide from a diff shown to MCP clients. Lines a save doesn't change are hidden too."""
+    if not _mcp(ctx):
+        return []
+    values = literals.literal_values(args.definition)
+    with contextlib.suppress(StelleError):
+        values += literals.literal_values(engine.store.load(args.request).request.definition())
+    return values
