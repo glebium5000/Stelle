@@ -21,7 +21,7 @@ from pydantic import BaseModel
 from stelle.core.errors import StelleError
 from stelle.core.fileops import unlink_quietly
 
-_ID = re.compile(r"^res_[0-9a-f]{12}$")
+_ID = re.compile(r"^res_[0-9a-f]{12}\Z")
 
 
 class ResultColumn(BaseModel):
@@ -39,20 +39,34 @@ class ResultInfo(BaseModel):
 
 
 def result_not_found(result_id: str) -> StelleError:
+    # Only echo something shaped like an id: see approvals._not_found.
+    which = repr(result_id) if _ID.match(result_id) else "with that id"
     return StelleError(
         "result_not_found",
-        f"There's no result {result_id!r}. Results are dropped after a while; "
+        f"There's no result {which}. Results are dropped after a while; "
         "run the query again to get a new one.",
     )
 
 
+def result_too_large(max_bytes: int) -> StelleError:
+    return StelleError(
+        "result_too_large",
+        f"This result passed {max_bytes // 1024**2} MB on disk, so Stelle stopped it. "
+        "Add a LIMIT, aggregate it, or raise [data] max_result_mb in stelle.toml.",
+    )
+
+
 def write_arrow_file(
-    path: Path, reader: pa.RecordBatchReader, check: Callable[[], None] = lambda: None
+    path: Path,
+    reader: pa.RecordBatchReader,
+    check: Callable[[], None] = lambda: None,
+    *,
+    max_bytes: int | None = None,
 ) -> tuple[int, list[int]]:
     """Stream batches into an Arrow IPC file. Returns the row count and where each batch starts.
 
-    `check` runs between batches and may raise to stop. A file that isn't
-    finished is removed.
+    `check` runs between batches and may raise to stop. Past `max_bytes` the
+    write stops with `result_too_large`. A file that isn't finished is removed.
     """
     starts: list[int] = []
     total = 0
@@ -69,6 +83,8 @@ def write_arrow_file(
                 starts.append(total)
                 writer.write_batch(batch)  # pyright: ignore[reportUnknownMemberType]
                 total += batch.num_rows
+                if max_bytes is not None and sink.tell() > max_bytes:
+                    raise result_too_large(max_bytes)
         check()
     except BaseException:
         path.unlink(missing_ok=True)
@@ -104,8 +120,16 @@ def table_to_ipc(table: pa.Table) -> bytes:
 
 
 class ResultStore:
-    def __init__(self, folder: Path, *, max_results: int, max_age_hours: float) -> None:
+    def __init__(
+        self,
+        folder: Path,
+        *,
+        max_results: int,
+        max_age_hours: float,
+        max_bytes: int | None = None,
+    ) -> None:
         self.folder = folder
+        self.max_bytes = max_bytes
         self.max_results = max_results
         self.max_age_seconds = max_age_hours * 3600
         self._lock = threading.Lock()
@@ -123,7 +147,7 @@ class ResultStore:
         result_id = f"res_{secrets.token_hex(6)}"
         data = self._data(result_id)
         tmp = data.with_suffix(".arrow.tmp")
-        total, starts = write_arrow_file(tmp, reader, check)
+        total, starts = write_arrow_file(tmp, reader, check, max_bytes=self.max_bytes)
         with self._lock:
             tmp.replace(data)
             info = self._finish(result_id, columns, total, starts)

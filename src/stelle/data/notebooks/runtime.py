@@ -72,6 +72,10 @@ from stelle.data.results import ResultColumn, write_arrow_file
 log = logging.getLogger(__name__)
 
 _BAD_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+# Names Windows keeps for devices, with or without an extension.
+_RESERVED = frozenset(
+    ["CON", "PRN", "AUX", "NUL"] + [f"{d}{n}" for d in ("COM", "LPT") for n in range(1, 10)]
+)
 MCP_SOURCE_CHARS = 4_000
 MCP_TEXT_CHARS = 2_000
 MCP_PREVIEW_ROWS = 5
@@ -86,12 +90,14 @@ def check_notebook_name(name: str) -> str:
         or name != name.strip()
         or name.startswith(".")
         or name.endswith(".")
+        or name.split(".")[0].upper() in _RESERVED
     )
     if bad:
         raise StelleError(
             "invalid_notebook_name",
             f"{name!r} can't be a notebook name. Use up to 80 characters, without "
-            "slashes or any of < > : \" | ? *, and don't start or end it with a dot or a space.",
+            "slashes or any of < > : \" | ? *, and don't start or end it with a dot or a space. "
+            "Names Windows keeps for devices, such as CON and NUL, aren't allowed either.",
         )
     return name
 
@@ -170,7 +176,10 @@ class NotebookSession:
         self.name = name
         self.path = manager.path_of(name)
         self.schema = schema_for(name)
-        self.cache = OutputCache(manager.cache_root / self.schema)
+        self.cache = OutputCache(
+            manager.cache_root / self.schema,
+            max_bytes=manager.engine.settings.data.max_result_mb * 1024**2,
+        )
         self._lock = threading.RLock()
         self._tickets: queue.Queue[Ticket | None] = queue.Queue()
         self._worker: threading.Thread | None = None
@@ -992,7 +1001,9 @@ class NotebookSession:
         self.manager.sql.run(
             sql,
             self.schema,
-            write=lambda reader, columns: write_arrow_file(path, reader, run.ticket.check),
+            write=lambda reader, columns: write_arrow_file(
+                path, reader, run.ticket.check, max_bytes=self.cache.max_bytes
+            ),
             on_cursor=run.ticket.on_interrupt,
         )
         return path
@@ -1291,6 +1302,29 @@ class NotebookManager:
         data: str | None,
     ) -> tuple[Path, bytes | None, Document, str | None, Literal["added", "changed", "unchanged"]]:
         """Work out what a proposed cell does to the file. Writes nothing."""
+        result = self._proposal(
+            notebook, cell=cell, language=language, source=source, after=after, data=data
+        )
+        _, before, changed, _, _ = result
+        if language != "python" and _python_cells(before) != _python_cells(changed.to_bytes()):
+            # Only the always-asking Python actions may add or change Python code.
+            raise StelleError(
+                "invalid_cell",
+                "This proposal would add or change a Python cell, which only "
+                "data_propose_python_cell can do. Take the ```python fence out of the text.",
+            )
+        return result
+
+    def _proposal(
+        self,
+        notebook: str,
+        *,
+        cell: str | None,
+        language: str,
+        source: str,
+        after: str | None,
+        data: str | None,
+    ) -> tuple[Path, bytes | None, Document, str | None, Literal["added", "changed", "unchanged"]]:
         path = self.path_of(notebook)
         before = path.read_bytes() if path.is_file() else None
         doc = Document.from_bytes(before if before is not None else f"# {notebook}\n".encode())
@@ -1413,6 +1447,13 @@ class NotebookManager:
             sha256=hashlib.sha256(after_bytes).hexdigest(),
             note=note,
         )
+
+
+def _python_cells(data: bytes | None) -> list[tuple[str | None, str]]:
+    """The Python cells a file holds, as Stelle reads it: id and source, in order."""
+    if data is None:
+        return []
+    return [(c.id, c.source) for c in Document.from_bytes(data).cells if c.language == "python"]
 
 
 _KIND_NAMES = {"python": "Python cell", "sql": "SQL cell", "vega-lite": "chart"}

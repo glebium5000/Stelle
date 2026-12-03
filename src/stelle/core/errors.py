@@ -61,6 +61,7 @@ ErrorCode = Literal[
     "python_error",
     "kernel_failed",
     "explain_too_complex",
+    "result_too_large",
 ]
 
 

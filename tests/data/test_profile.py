@@ -179,7 +179,7 @@ def test_distinct_counts_are_approximate_for_many_rows(
 FLAGS_SQL = """
 SELECT
     range AS n,
-    CASE WHEN range < 5 THEN range END AS mostly_null,
+    CASE WHEN (range) < 5 THEN range END AS mostly_null,
     'GBP' AS currency,
     (range * 3)::VARCHAR AS numeric_text,
     strftime(DATE '2026-01-01' + range::INTEGER, '%Y-%m-%d') AS date_text,

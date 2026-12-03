@@ -23,7 +23,7 @@ from stelle.core import fileops
 from stelle.core.errors import ErrorInfo
 from stelle.data.results import ResultColumn, read_arrow_page, table_to_ipc, write_arrow_file
 
-_KEY = re.compile(r"^[0-9a-f]{32}$")
+_KEY = re.compile(r"^[0-9a-f]{32}\Z")
 
 MAX_TEXT_CHARS = 200_000
 """Printed output kept per cell. Anything past it is cut and marked as cut."""
@@ -78,7 +78,10 @@ def valid_key(key: str) -> bool:
 class OutputCache:
     """The outputs of one notebook."""
 
-    def __init__(self, folder: Path, *, max_outputs: int = 200) -> None:
+    def __init__(
+        self, folder: Path, *, max_outputs: int = 200, max_bytes: int | None = None
+    ) -> None:
+        self.max_bytes = max_bytes
         self.folder = folder
         self.max_outputs = max_outputs
         folder.mkdir(parents=True, exist_ok=True)
@@ -125,7 +128,7 @@ class OutputCache:
     ) -> OutputTable:
         """Stream a cell's rows to disk. Call `put` afterwards to record them."""
         tmp = self.temp_path(".arrow")
-        total, starts = write_arrow_file(tmp, reader, check)
+        total, starts = write_arrow_file(tmp, reader, check, max_bytes=self.max_bytes)
         size = tmp.stat().st_size
         fileops.replace(tmp, self.table_path(key))
         return OutputTable(columns=columns, total_rows=total, batch_starts=starts, size_bytes=size)

@@ -56,6 +56,9 @@ class DataSettings(_Section):
     max_result_age_hours: float = Field(default=24.0, gt=0)
     """Results older than this are dropped."""
 
+    max_result_mb: int = Field(default=8192, ge=1)
+    """Largest result file on disk, in MB. A query that writes more stops: `result_too_large`."""
+
     sample_above: int = Field(default=10_000_000, ge=1)
     """Tables with more rows than this are profiled on a sample. A call can pass its own."""
 

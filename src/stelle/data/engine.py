@@ -24,7 +24,6 @@ from typing import Any, cast
 
 import duckdb
 import pyarrow as pa
-import sqlglot
 from pydantic import BaseModel, Field
 from sqlglot import exp
 from sqlglot.errors import ParseError
@@ -156,6 +155,7 @@ class DataEngine:
             workspace.cache_dir / "results",
             max_results=settings.data.max_results,
             max_age_hours=settings.data.max_result_age_hours,
+            max_bytes=settings.data.max_result_mb * 1024**2,
         )
         self.results.prune()
         self.history = History(self.data_dir / "history.sqlite")
@@ -311,6 +311,7 @@ class DataEngine:
         if source.kind == "table":
             if _object_type(con, source.name) is None:
                 assert source.sql is not None
+                _check_table_query(source.sql)
                 con.execute(f"CREATE TABLE {sql_ident(source.name)} AS {source.sql}")
             return
         path = self._path(cast(str, source.path))
@@ -637,21 +638,15 @@ class DataEngine:
 
     def create_table(self, name: str, sql: str, actor: Actor) -> CreateTableOut:
         check_source_name(name)
-        try:
-            statements = [s for s in sqlglot.parse(sql, read="duckdb") if s is not None]
-        except ParseError:
-            statements = [exp.Command()]
-        if len(statements) != 1:
-            raise StelleError(
-                "query_failed",
-                "data_create_table takes one query whose result becomes the table. "
-                "Send a single SELECT.",
-            )
+        _check_table_query(sql)
         started = dt.datetime.now(dt.UTC)
         t0 = time.monotonic()
-        with self.db.write() as con:
+        # External access off: the query reads sources, not other files, and can't
+        # write files, attach or load anything.
+        with self.db.write(external_access=False) as con:
             self._sources = load_sources(self.workspace)
             self._check_free(con, name)
+            _check_one_select(con, sql)
             try:
                 con.execute(f"CREATE TABLE {sql_ident(name)} AS {sql.strip().rstrip(';')}")
                 counted = first_row(con, f"SELECT count(*) FROM {sql_ident(name)}")
@@ -1401,3 +1396,29 @@ def _cap_schema(out: SchemaOut) -> None:
 def job_error(job: Job) -> StelleError:
     assert job.error is not None
     return StelleError(cast(ErrorCode, job.error.code), job.error.message)
+
+
+def _check_table_query(sql: str) -> None:
+    """A table's query passes the same guard as data_query: one read-only statement."""
+    try:
+        check_read_only(sql)
+    except StelleError as exc:
+        raise StelleError(
+            exc.code,
+            "data_create_table takes one read-only SELECT whose result becomes the table. "
+            + exc.message,
+        ) from None
+
+
+def _check_one_select(con: duckdb.DuckDBPyConnection, sql: str) -> None:
+    """DuckDB's own parser agrees it's one SELECT, so nothing else rides along."""
+    try:
+        statements = con.extract_statements(sql.strip().rstrip(";"))
+    except duckdb.Error:
+        statements = []
+    if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
+        raise StelleError(
+            "query_not_read_only",
+            "data_create_table takes one SELECT whose result becomes the table. "
+            "Send a single SELECT.",
+        )

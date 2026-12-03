@@ -46,6 +46,13 @@ _DENIED_FUNCTIONS = frozenset(
         # no reason for a query to list them at all.
         "duckdb_secrets",
         "which_secret",
+        # SQL in a string, run by the remote database itself. Its read-only
+        # transaction doesn't stop server-side functions that read files or write elsewhere.
+        "postgres_query",
+        "postgres_execute",
+        "mysql_query",
+        "mysql_execute",
+        "sqlite_query",
     }
 )
 _DENIED_PREFIXES = ("enable_", "disable_")
