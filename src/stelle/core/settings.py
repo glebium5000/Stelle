@@ -78,11 +78,30 @@ class DataSettings(_Section):
     """How long explain may take before it gives up with `explain_too_complex`."""
 
 
+class ApiSettings(_Section):
+    allowed_folders: list[str] = []
+    """Folders outside the workspace that multipart and binary bodies may read files from.
+
+    Absolute, or relative to the workspace.
+    """
+
+    max_body_mb: int = Field(default=10, ge=1, le=4096)
+    """Response bodies up to this size are kept whole with the history entry. A bigger one
+    streams to `.stelle/cache/api/` and the entry keeps its first part and the path."""
+
+    history_max_entries: int = Field(default=1000, ge=1)
+    """How many sends the history keeps. The oldest go first."""
+
+    history_max_mb: int = Field(default=500, ge=1)
+    """Most disk space the stored response bodies may take, in MB. The oldest go first."""
+
+
 class Settings(_Section):
     secrets: SecretsSettings = SecretsSettings()
     audit: AuditSettings = AuditSettings()
     duckdb: DuckDBSettings = DuckDBSettings()
     data: DataSettings = DataSettings()
+    api: ApiSettings = ApiSettings()
 
     @classmethod
     def load(cls, path: Path) -> "Settings":
