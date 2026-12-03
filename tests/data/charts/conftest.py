@@ -1,5 +1,6 @@
 import shutil
 from collections.abc import Callable
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -45,9 +46,14 @@ OWN_MAPPING: dict[str, dict[str, str]] = {
 MakeNotebook = Callable[..., str]
 
 
+@cache
+def _fixture_columns(name: str) -> tuple[tuple[str, str], ...]:
+    return tuple(chart_fixtures.columns(FIXTURES / f"{name}.csv"))
+
+
 def fixture_columns(name: str) -> list[Column]:
-    """A fixture's columns with the types DuckDB reads from the CSV."""
-    return [Column(name=n, type=t) for n, t in chart_fixtures.columns(FIXTURES / f"{name}.csv")]
+    """A fixture's columns with the types DuckDB reads from the CSV. Each file is read once."""
+    return [Column(name=n, type=t) for n, t in _fixture_columns(name)]
 
 
 @pytest.fixture

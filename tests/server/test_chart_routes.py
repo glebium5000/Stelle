@@ -73,19 +73,14 @@ ROUTES: list[tuple[str, dict[str, Any]]] = [
 ]
 
 
-@pytest.mark.parametrize(("path", "body"), ROUTES)
 def test_mcp_token_is_refused_and_no_token_is_unauthenticated(
-    clients: Clients,
-    notebook: Path,
-    workspace: Workspace,
-    config_dir: Path,
-    path: str,
-    body: dict[str, Any],
+    clients: Clients, notebook: Path, workspace: Workspace, config_dir: Path
 ) -> None:
-    refused = clients.mcp.post(path, json=body)
-    assert refused.status_code == 403, refused.text
-    assert refused.json()["code"] == "not_permitted"
-    assert clients.anon.post(path, json=body).status_code == 401
+    for path, body in ROUTES:
+        refused = clients.mcp.post(path, json=body)
+        assert refused.status_code == 403, (path, refused.text)
+        assert refused.json()["code"] == "not_permitted"
+        assert clients.anon.post(path, json=body).status_code == 401, path
     # Nothing was written, in the workspace or in the user's config folder.
     assert notebook.read_text(encoding="utf-8") == NOTEBOOK
     assert not workspace.chart_templates.exists()
@@ -93,12 +88,10 @@ def test_mcp_token_is_refused_and_no_token_is_unauthenticated(
 
 
 @pytest.mark.parametrize("who", ["ui", "cli"])
-@pytest.mark.parametrize(("path", "body"), ROUTES)
-def test_ui_and_cli_tokens_are_let_in(
-    clients: Clients, notebook: Path, who: str, path: str, body: dict[str, Any]
-) -> None:
-    response = clients.by_name(who).post(path, json=body)
-    assert response.status_code == 200, response.text
+def test_ui_and_cli_tokens_are_let_in(clients: Clients, notebook: Path, who: str) -> None:
+    for path, body in ROUTES:
+        response = clients.by_name(who).post(path, json=body)
+        assert response.status_code == 200, (path, response.text)
 
 
 def test_a_preview_gives_the_spec_and_the_rows_to_draw(clients: Clients, notebook: Path) -> None:

@@ -1,6 +1,9 @@
 """The chart fixtures in the repo are what the fixed-seed script writes."""
 
+import contextlib
+import io
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -17,14 +20,30 @@ def test_there_is_a_fixture_and_a_render_case_for_every_template() -> None:
     assert sorted(p.stem for p in (FIXTURES / "render").glob("*.json")) == sorted(TEMPLATES)
 
 
+@dataclass(frozen=True)
+class Generated:
+    out: Path
+    printed: str
+
+
+@pytest.fixture(scope="module")
+def generated(tmp_path_factory: pytest.TempPathFactory) -> Generated:
+    """Everything `make_fixtures.py charts` writes, made once for the tests below."""
+    out = tmp_path_factory.mktemp("charts") / "out"
+    printed = io.StringIO()
+    with contextlib.redirect_stdout(printed):
+        assert main(["charts", "--out", str(out)]) == 0
+    return Generated(out, printed.getvalue())
+
+
 @pytest.mark.parametrize("name", sorted(chart_fixtures.FIXTURES))
-def test_the_csv_is_what_the_seed_makes(name: str) -> None:
+def test_the_csv_is_what_the_seed_makes(name: str, generated: Generated) -> None:
     on_disk = (FIXTURES / f"{name}.csv").read_bytes()
-    assert on_disk == chart_fixtures.csv_text(name).encode("utf-8"), (
+    assert on_disk == (generated.out / f"{name}.csv").read_bytes(), (
         "Run: uv run python scripts/make_fixtures.py charts --out tests/data/charts/fixtures"
     )
     assert b"\r" not in on_disk
-    assert chart_fixtures.csv_text(name, seed=16) != chart_fixtures.csv_text(name)
+    assert chart_fixtures.csv_text(name, seed=16).encode("utf-8") != on_disk
 
 
 def close(a: Any, b: Any) -> bool:
@@ -41,12 +60,10 @@ def close(a: Any, b: Any) -> bool:
 
 
 @pytest.mark.parametrize("name", sorted(chart_fixtures.FIXTURES))
-def test_the_render_case_matches_the_template(name: str) -> None:
+def test_the_render_case_matches_the_template(name: str, generated: Generated) -> None:
     """The UI's render test draws these files, so they have to follow the templates."""
     on_disk = json.loads((FIXTURES / "render" / f"{name}.json").read_text(encoding="utf-8"))
-    fresh = json.loads(
-        chart_fixtures.case_text(chart_fixtures.render_case(name, FIXTURES / f"{name}.csv"))
-    )
+    fresh = json.loads((generated.out / "render" / f"{name}.json").read_text(encoding="utf-8"))
     assert on_disk["spec"] == fresh["spec"], (
         "Run: uv run python scripts/make_fixtures.py charts --out tests/data/charts/fixtures"
     )
@@ -91,14 +108,8 @@ def test_the_fixtures_hold_the_patterns_the_templates_look_for() -> None:
     assert sorted({r["period"] for r in rows("period_over_period")}) == ["2024", "2025"]
 
 
-def test_the_command_writes_every_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["charts", "--out", str(tmp_path / "out")]) == 0
-    written = sorted(
-        p.relative_to(tmp_path / "out").as_posix() for p in (tmp_path / "out").rglob("*.*")
-    )
-    assert len(written) == 30
+def test_the_command_writes_every_file(generated: Generated) -> None:
+    written = sorted(p.relative_to(generated.out).as_posix() for p in generated.out.rglob("*.*"))
+    assert len(written) == 2 * len(TEMPLATES)
     assert "render/waterfall.json" in written and "waterfall.csv" in written
-    assert (tmp_path / "out" / "waterfall.csv").read_bytes() == (
-        FIXTURES / "waterfall.csv"
-    ).read_bytes()
-    assert "waterfall.csv" in capsys.readouterr().out
+    assert "waterfall.csv" in generated.printed
