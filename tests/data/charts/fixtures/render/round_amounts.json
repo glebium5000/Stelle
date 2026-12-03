@@ -1,0 +1,464 @@
+{
+ "template": "round_amounts",
+ "name": "Round-number spikes",
+ "group": "fraud",
+ "mapping": {
+  "amount": "amount"
+ },
+ "options": {
+  "round_to": 100,
+  "bins": 60
+ },
+ "prep": "with amounts as (\n  select \"amount\"::double as amount\n  from \"rows\"\n  where \"amount\" > 0\n),\nbounds as (\n  select quantile_cont(amount, 0.99) as top from amounts\n),\nstep as (\n  select\n    top,\n    pow(10, floor(log10(top / 60))) as magnitude,\n    top / 60 / pow(10, floor(log10(top / 60))) as lead\n  from bounds\n  where top > 0\n),\nwidth as (\n  select\n    top,\n    magnitude * case\n      when lead < 1.5 then 1\n      when lead < 3.5 then 2\n      when lead < 7.5 then 5\n      else 10\n    end as width\n  from step\n)\nselect\n  floor(amount / width) * width as bin_start,\n  floor(amount / width) * width + width as bin_end,\n  case\n    when amount % 100 = 0 then 'Multiple of 100'\n    else 'Other amounts'\n  end as kind,\n  count(*) as row_count\nfrom amounts\ncross join width\nwhere amount <= top\ngroup by all\norder by bin_start, kind",
+ "spec": {
+  "mark": {
+   "type": "bar",
+   "cornerRadiusEnd": 0
+  },
+  "encoding": {
+   "x": {
+    "field": "bin_start",
+    "type": "quantitative",
+    "bin": {
+     "binned": true
+    },
+    "title": "amount"
+   },
+   "x2": {
+    "field": "bin_end"
+   },
+   "y": {
+    "field": "row_count",
+    "type": "quantitative",
+    "stack": "zero",
+    "title": "Rows"
+   },
+   "color": {
+    "field": "kind",
+    "type": "nominal",
+    "title": null,
+    "scale": {
+     "domain": [
+      "Other amounts",
+      "Multiple of 100"
+     ]
+    }
+   },
+   "order": {
+    "field": "kind",
+    "sort": "descending"
+   },
+   "tooltip": [
+    {
+     "field": "bin_start",
+     "type": "quantitative",
+     "title": "From",
+     "format": ",.2~f"
+    },
+    {
+     "field": "bin_end",
+     "type": "quantitative",
+     "title": "To",
+     "format": ",.2~f"
+    },
+    {
+     "field": "kind",
+     "type": "nominal",
+     "title": "Kind"
+    },
+    {
+     "field": "row_count",
+     "type": "quantitative",
+     "title": "Rows",
+     "format": ","
+    }
+   ]
+  }
+ },
+ "rows": [
+  {
+   "bin_start": 0.0,
+   "bin_end": 20.0,
+   "kind": "Other amounts",
+   "row_count": 245
+  },
+  {
+   "bin_start": 20.0,
+   "bin_end": 40.0,
+   "kind": "Other amounts",
+   "row_count": 108
+  },
+  {
+   "bin_start": 40.0,
+   "bin_end": 60.0,
+   "kind": "Other amounts",
+   "row_count": 46
+  },
+  {
+   "bin_start": 60.0,
+   "bin_end": 80.0,
+   "kind": "Other amounts",
+   "row_count": 51
+  },
+  {
+   "bin_start": 80.0,
+   "bin_end": 100.0,
+   "kind": "Other amounts",
+   "row_count": 36
+  },
+  {
+   "bin_start": 100.0,
+   "bin_end": 120.0,
+   "kind": "Multiple of 100",
+   "row_count": 85
+  },
+  {
+   "bin_start": 100.0,
+   "bin_end": 120.0,
+   "kind": "Other amounts",
+   "row_count": 32
+  },
+  {
+   "bin_start": 120.0,
+   "bin_end": 140.0,
+   "kind": "Other amounts",
+   "row_count": 27
+  },
+  {
+   "bin_start": 140.0,
+   "bin_end": 160.0,
+   "kind": "Other amounts",
+   "row_count": 27
+  },
+  {
+   "bin_start": 160.0,
+   "bin_end": 180.0,
+   "kind": "Other amounts",
+   "row_count": 31
+  },
+  {
+   "bin_start": 180.0,
+   "bin_end": 200.0,
+   "kind": "Other amounts",
+   "row_count": 18
+  },
+  {
+   "bin_start": 200.0,
+   "bin_end": 220.0,
+   "kind": "Multiple of 100",
+   "row_count": 38
+  },
+  {
+   "bin_start": 200.0,
+   "bin_end": 220.0,
+   "kind": "Other amounts",
+   "row_count": 16
+  },
+  {
+   "bin_start": 220.0,
+   "bin_end": 240.0,
+   "kind": "Other amounts",
+   "row_count": 33
+  },
+  {
+   "bin_start": 240.0,
+   "bin_end": 260.0,
+   "kind": "Other amounts",
+   "row_count": 19
+  },
+  {
+   "bin_start": 260.0,
+   "bin_end": 280.0,
+   "kind": "Other amounts",
+   "row_count": 16
+  },
+  {
+   "bin_start": 280.0,
+   "bin_end": 300.0,
+   "kind": "Other amounts",
+   "row_count": 17
+  },
+  {
+   "bin_start": 300.0,
+   "bin_end": 320.0,
+   "kind": "Multiple of 100",
+   "row_count": 43
+  },
+  {
+   "bin_start": 300.0,
+   "bin_end": 320.0,
+   "kind": "Other amounts",
+   "row_count": 17
+  },
+  {
+   "bin_start": 320.0,
+   "bin_end": 340.0,
+   "kind": "Other amounts",
+   "row_count": 12
+  },
+  {
+   "bin_start": 340.0,
+   "bin_end": 360.0,
+   "kind": "Other amounts",
+   "row_count": 12
+  },
+  {
+   "bin_start": 360.0,
+   "bin_end": 380.0,
+   "kind": "Other amounts",
+   "row_count": 9
+  },
+  {
+   "bin_start": 380.0,
+   "bin_end": 400.0,
+   "kind": "Other amounts",
+   "row_count": 10
+  },
+  {
+   "bin_start": 400.0,
+   "bin_end": 420.0,
+   "kind": "Other amounts",
+   "row_count": 13
+  },
+  {
+   "bin_start": 420.0,
+   "bin_end": 440.0,
+   "kind": "Other amounts",
+   "row_count": 17
+  },
+  {
+   "bin_start": 440.0,
+   "bin_end": 460.0,
+   "kind": "Other amounts",
+   "row_count": 10
+  },
+  {
+   "bin_start": 460.0,
+   "bin_end": 480.0,
+   "kind": "Other amounts",
+   "row_count": 16
+  },
+  {
+   "bin_start": 480.0,
+   "bin_end": 500.0,
+   "kind": "Other amounts",
+   "row_count": 11
+  },
+  {
+   "bin_start": 500.0,
+   "bin_end": 520.0,
+   "kind": "Multiple of 100",
+   "row_count": 53
+  },
+  {
+   "bin_start": 500.0,
+   "bin_end": 520.0,
+   "kind": "Other amounts",
+   "row_count": 12
+  },
+  {
+   "bin_start": 520.0,
+   "bin_end": 540.0,
+   "kind": "Other amounts",
+   "row_count": 17
+  },
+  {
+   "bin_start": 540.0,
+   "bin_end": 560.0,
+   "kind": "Other amounts",
+   "row_count": 9
+  },
+  {
+   "bin_start": 560.0,
+   "bin_end": 580.0,
+   "kind": "Other amounts",
+   "row_count": 11
+  },
+  {
+   "bin_start": 580.0,
+   "bin_end": 600.0,
+   "kind": "Other amounts",
+   "row_count": 10
+  },
+  {
+   "bin_start": 600.0,
+   "bin_end": 620.0,
+   "kind": "Other amounts",
+   "row_count": 9
+  },
+  {
+   "bin_start": 620.0,
+   "bin_end": 640.0,
+   "kind": "Other amounts",
+   "row_count": 15
+  },
+  {
+   "bin_start": 640.0,
+   "bin_end": 660.0,
+   "kind": "Other amounts",
+   "row_count": 6
+  },
+  {
+   "bin_start": 660.0,
+   "bin_end": 680.0,
+   "kind": "Other amounts",
+   "row_count": 9
+  },
+  {
+   "bin_start": 680.0,
+   "bin_end": 700.0,
+   "kind": "Other amounts",
+   "row_count": 11
+  },
+  {
+   "bin_start": 700.0,
+   "bin_end": 720.0,
+   "kind": "Other amounts",
+   "row_count": 12
+  },
+  {
+   "bin_start": 720.0,
+   "bin_end": 740.0,
+   "kind": "Other amounts",
+   "row_count": 13
+  },
+  {
+   "bin_start": 740.0,
+   "bin_end": 760.0,
+   "kind": "Other amounts",
+   "row_count": 11
+  },
+  {
+   "bin_start": 760.0,
+   "bin_end": 780.0,
+   "kind": "Other amounts",
+   "row_count": 8
+  },
+  {
+   "bin_start": 780.0,
+   "bin_end": 800.0,
+   "kind": "Other amounts",
+   "row_count": 9
+  },
+  {
+   "bin_start": 800.0,
+   "bin_end": 820.0,
+   "kind": "Other amounts",
+   "row_count": 7
+  },
+  {
+   "bin_start": 820.0,
+   "bin_end": 840.0,
+   "kind": "Other amounts",
+   "row_count": 9
+  },
+  {
+   "bin_start": 840.0,
+   "bin_end": 860.0,
+   "kind": "Other amounts",
+   "row_count": 4
+  },
+  {
+   "bin_start": 860.0,
+   "bin_end": 880.0,
+   "kind": "Other amounts",
+   "row_count": 9
+  },
+  {
+   "bin_start": 880.0,
+   "bin_end": 900.0,
+   "kind": "Other amounts",
+   "row_count": 8
+  },
+  {
+   "bin_start": 900.0,
+   "bin_end": 920.0,
+   "kind": "Other amounts",
+   "row_count": 11
+  },
+  {
+   "bin_start": 920.0,
+   "bin_end": 940.0,
+   "kind": "Other amounts",
+   "row_count": 6
+  },
+  {
+   "bin_start": 940.0,
+   "bin_end": 960.0,
+   "kind": "Other amounts",
+   "row_count": 6
+  },
+  {
+   "bin_start": 960.0,
+   "bin_end": 980.0,
+   "kind": "Other amounts",
+   "row_count": 4
+  },
+  {
+   "bin_start": 980.0,
+   "bin_end": 1000.0,
+   "kind": "Other amounts",
+   "row_count": 6
+  },
+  {
+   "bin_start": 1000.0,
+   "bin_end": 1020.0,
+   "kind": "Multiple of 100",
+   "row_count": 22
+  },
+  {
+   "bin_start": 1000.0,
+   "bin_end": 1020.0,
+   "kind": "Other amounts",
+   "row_count": 9
+  },
+  {
+   "bin_start": 1020.0,
+   "bin_end": 1040.0,
+   "kind": "Other amounts",
+   "row_count": 8
+  },
+  {
+   "bin_start": 1040.0,
+   "bin_end": 1060.0,
+   "kind": "Other amounts",
+   "row_count": 4
+  },
+  {
+   "bin_start": 1060.0,
+   "bin_end": 1080.0,
+   "kind": "Other amounts",
+   "row_count": 6
+  },
+  {
+   "bin_start": 1080.0,
+   "bin_end": 1100.0,
+   "kind": "Other amounts",
+   "row_count": 6
+  },
+  {
+   "bin_start": 1100.0,
+   "bin_end": 1120.0,
+   "kind": "Other amounts",
+   "row_count": 5
+  },
+  {
+   "bin_start": 1120.0,
+   "bin_end": 1140.0,
+   "kind": "Other amounts",
+   "row_count": 9
+  },
+  {
+   "bin_start": 1140.0,
+   "bin_end": 1160.0,
+   "kind": "Other amounts",
+   "row_count": 10
+  },
+  {
+   "bin_start": 1160.0,
+   "bin_end": 1180.0,
+   "kind": "Other amounts",
+   "row_count": 7
+  }
+ ]
+}

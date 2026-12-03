@@ -1,0 +1,279 @@
+{
+ "template": "sources_sinks",
+ "name": "Economy sources against sinks",
+ "group": "product",
+ "mapping": {
+  "time": "event_time",
+  "amount": "coins_delta"
+ },
+ "options": {
+  "grain": "day"
+ },
+ "prep": "select\n  date_trunc('day', \"event_time\")::timestamp as period,\n  sum(case when \"coins_delta\" > 0 then \"coins_delta\" else 0 end)::double as sources,\n  sum(case when \"coins_delta\" < 0 then \"coins_delta\" else 0 end)::double as sinks,\n  sum(\"coins_delta\")::double as net\nfrom \"rows\"\nwhere \"event_time\" is not null\ngroup by 1\norder by 1",
+ "spec": {
+  "encoding": {
+   "x": {
+    "field": "period",
+    "type": "temporal",
+    "title": "event_time"
+   }
+  },
+  "layer": [
+   {
+    "mark": {
+     "type": "area",
+     "interpolate": "step-after",
+     "opacity": 0.6
+    },
+    "encoding": {
+     "y": {
+      "field": "sources",
+      "type": "quantitative",
+      "stack": null,
+      "title": "coins_delta"
+     },
+     "color": {
+      "datum": "Sources",
+      "title": null,
+      "scale": {
+       "domain": [
+        "Sources",
+        "Sinks",
+        "Net"
+       ]
+      }
+     }
+    }
+   },
+   {
+    "mark": {
+     "type": "area",
+     "interpolate": "step-after",
+     "opacity": 0.6
+    },
+    "encoding": {
+     "y": {
+      "field": "sinks",
+      "type": "quantitative",
+      "stack": null,
+      "title": "coins_delta"
+     },
+     "color": {
+      "datum": "Sinks"
+     }
+    }
+   },
+   {
+    "mark": {
+     "type": "line",
+     "interpolate": "step-after"
+    },
+    "encoding": {
+     "y": {
+      "field": "net",
+      "type": "quantitative",
+      "title": "coins_delta"
+     },
+     "color": {
+      "datum": "Net"
+     },
+     "tooltip": [
+      {
+       "field": "period",
+       "type": "temporal",
+       "title": "event_time"
+      },
+      {
+       "field": "sources",
+       "type": "quantitative",
+       "title": "Sources",
+       "format": ",.2~f"
+      },
+      {
+       "field": "sinks",
+       "type": "quantitative",
+       "title": "Sinks",
+       "format": ",.2~f"
+      },
+      {
+       "field": "net",
+       "type": "quantitative",
+       "title": "Net",
+       "format": ",.2~f"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "rows": [
+  {
+   "period": "2026-01-05T00:00:00",
+   "sources": 3049.0,
+   "sinks": -2205.0,
+   "net": 844.0
+  },
+  {
+   "period": "2026-01-06T00:00:00",
+   "sources": 3302.0,
+   "sinks": -3372.0,
+   "net": -70.0
+  },
+  {
+   "period": "2026-01-07T00:00:00",
+   "sources": 3948.0,
+   "sinks": -3032.0,
+   "net": 916.0
+  },
+  {
+   "period": "2026-01-08T00:00:00",
+   "sources": 1808.0,
+   "sinks": -5213.0,
+   "net": -3405.0
+  },
+  {
+   "period": "2026-01-09T00:00:00",
+   "sources": 2976.0,
+   "sinks": -3635.0,
+   "net": -659.0
+  },
+  {
+   "period": "2026-01-10T00:00:00",
+   "sources": 2072.0,
+   "sinks": -3257.0,
+   "net": -1185.0
+  },
+  {
+   "period": "2026-01-11T00:00:00",
+   "sources": 2773.0,
+   "sinks": -2984.0,
+   "net": -211.0
+  },
+  {
+   "period": "2026-01-12T00:00:00",
+   "sources": 2653.0,
+   "sinks": -3012.0,
+   "net": -359.0
+  },
+  {
+   "period": "2026-01-13T00:00:00",
+   "sources": 3087.0,
+   "sinks": -1732.0,
+   "net": 1355.0
+  },
+  {
+   "period": "2026-01-14T00:00:00",
+   "sources": 3279.0,
+   "sinks": -2982.0,
+   "net": 297.0
+  },
+  {
+   "period": "2026-01-15T00:00:00",
+   "sources": 3349.0,
+   "sinks": -4212.0,
+   "net": -863.0
+  },
+  {
+   "period": "2026-01-16T00:00:00",
+   "sources": 2935.0,
+   "sinks": -2941.0,
+   "net": -6.0
+  },
+  {
+   "period": "2026-01-17T00:00:00",
+   "sources": 2728.0,
+   "sinks": -2943.0,
+   "net": -215.0
+  },
+  {
+   "period": "2026-01-18T00:00:00",
+   "sources": 2547.0,
+   "sinks": -2956.0,
+   "net": -409.0
+  },
+  {
+   "period": "2026-01-19T00:00:00",
+   "sources": 3400.0,
+   "sinks": -3603.0,
+   "net": -203.0
+  },
+  {
+   "period": "2026-01-20T00:00:00",
+   "sources": 2463.0,
+   "sinks": -3825.0,
+   "net": -1362.0
+  },
+  {
+   "period": "2026-01-21T00:00:00",
+   "sources": 2786.0,
+   "sinks": -3066.0,
+   "net": -280.0
+  },
+  {
+   "period": "2026-01-22T00:00:00",
+   "sources": 3393.0,
+   "sinks": -4288.0,
+   "net": -895.0
+  },
+  {
+   "period": "2026-01-23T00:00:00",
+   "sources": 3916.0,
+   "sinks": -2870.0,
+   "net": 1046.0
+  },
+  {
+   "period": "2026-01-24T00:00:00",
+   "sources": 2992.0,
+   "sinks": -2993.0,
+   "net": -1.0
+  },
+  {
+   "period": "2026-01-25T00:00:00",
+   "sources": 2283.0,
+   "sinks": -4432.0,
+   "net": -2149.0
+  },
+  {
+   "period": "2026-01-26T00:00:00",
+   "sources": 1814.0,
+   "sinks": -5722.0,
+   "net": -3908.0
+  },
+  {
+   "period": "2026-01-27T00:00:00",
+   "sources": 2531.0,
+   "sinks": -5463.0,
+   "net": -2932.0
+  },
+  {
+   "period": "2026-01-28T00:00:00",
+   "sources": 1443.0,
+   "sinks": -4116.0,
+   "net": -2673.0
+  },
+  {
+   "period": "2026-01-29T00:00:00",
+   "sources": 2734.0,
+   "sinks": -3888.0,
+   "net": -1154.0
+  },
+  {
+   "period": "2026-01-30T00:00:00",
+   "sources": 2576.0,
+   "sinks": -2816.0,
+   "net": -240.0
+  },
+  {
+   "period": "2026-01-31T00:00:00",
+   "sources": 1471.0,
+   "sinks": -5238.0,
+   "net": -3767.0
+  },
+  {
+   "period": "2026-02-01T00:00:00",
+   "sources": 1629.0,
+   "sinks": -5904.0,
+   "net": -4275.0
+  }
+ ]
+}

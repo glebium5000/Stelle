@@ -1,0 +1,15 @@
+line_no,line_item,half,amount
+1,Revenue,H1,611665.17
+2,Cost of sales,H1,-223716.16
+3,Salaries,H1,-153793.68
+4,Marketing,H1,-65033.40
+5,Rent,H1,-23945.25
+6,Other income,H1,15027.62
+7,Tax,H1,-31033.91
+1,Revenue,H2,603970.95
+2,Cost of sales,H2,-220157.37
+3,Salaries,H2,-166026.45
+4,Marketing,H2,-62471.88
+5,Rent,H2,-20738.72
+6,Other income,H2,13879.97
+7,Tax,H2,-32212.02

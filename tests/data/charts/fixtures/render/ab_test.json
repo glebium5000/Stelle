@@ -1,0 +1,109 @@
+{
+ "template": "ab_test",
+ "name": "A/B result with confidence intervals",
+ "group": "product",
+ "mapping": {
+  "variant": "variant",
+  "outcome": "converted"
+ },
+ "options": {
+  "confidence": "95"
+ },
+ "prep": "with outcomes as (\n  select\n    \"variant\"::varchar as variant,\n    \"converted\"::double as outcome,\n    case 95 when 90 then 1.645 when 99 then 2.576 else 1.96 end as z\n  from \"rows\"\n  where \"variant\" is not null and \"converted\" is not null\n)\nselect\n  variant,\n  count(*) as row_count,\n  avg(outcome) as mean,\n  avg(outcome) - any_value(z) * stddev_samp(outcome) / sqrt(count(*)) as lower,\n  avg(outcome) + any_value(z) * stddev_samp(outcome) / sqrt(count(*)) as upper\nfrom outcomes\ngroup by variant\norder by variant",
+ "spec": {
+  "encoding": {
+   "y": {
+    "field": "variant",
+    "type": "nominal",
+    "title": "variant"
+   },
+   "color": {
+    "field": "variant",
+    "type": "nominal",
+    "legend": null
+   }
+  },
+  "layer": [
+   {
+    "mark": {
+     "type": "rule",
+     "strokeWidth": 2
+    },
+    "encoding": {
+     "x": {
+      "field": "lower",
+      "type": "quantitative",
+      "title": "Mean of converted, with its 95% interval",
+      "scale": {
+       "zero": false
+      }
+     },
+     "x2": {
+      "field": "upper"
+     }
+    }
+   },
+   {
+    "mark": {
+     "type": "point",
+     "size": 90,
+     "opacity": 1
+    },
+    "encoding": {
+     "x": {
+      "field": "mean",
+      "type": "quantitative",
+      "title": "Mean of converted, with its 95% interval"
+     },
+     "tooltip": [
+      {
+       "field": "variant",
+       "type": "nominal",
+       "title": "variant"
+      },
+      {
+       "field": "row_count",
+       "type": "quantitative",
+       "title": "Rows",
+       "format": ","
+      },
+      {
+       "field": "mean",
+       "type": "quantitative",
+       "title": "Mean",
+       "format": ",.4~f"
+      },
+      {
+       "field": "lower",
+       "type": "quantitative",
+       "title": "Lower bound",
+       "format": ",.4~f"
+      },
+      {
+       "field": "upper",
+       "type": "quantitative",
+       "title": "Upper bound",
+       "format": ",.4~f"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "rows": [
+  {
+   "variant": "control",
+   "row_count": 1214,
+   "mean": 0.11202635914332784,
+   "lower": 0.09427687159947873,
+   "upper": 0.12977584668717695
+  },
+  {
+   "variant": "treatment",
+   "row_count": 1186,
+   "mean": 0.14418212478920742,
+   "lower": 0.12418151285349478,
+   "upper": 0.16418273672492004
+  }
+ ]
+}

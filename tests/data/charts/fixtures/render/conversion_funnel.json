@@ -1,0 +1,119 @@
+{
+ "template": "conversion_funnel",
+ "name": "Conversion funnel",
+ "group": "product",
+ "mapping": {
+  "step": "step",
+  "user": "user_id",
+  "order": "step_order"
+ },
+ "options": {
+  "steps": 8
+ },
+ "prep": "with steps as (\n  select\n    \"step\"::varchar as step,\n    count(distinct \"user_id\") as users,\n    min(\"step_order\") as position\n  from \"rows\"\n  where \"step\" is not null\n  group by 1\n),\nranked as (\n  select\n    step,\n    users,\n    row_number() over (order by position nulls last, users desc, step) as step_number\n  from steps\n)\nselect\n  step_number,\n  step,\n  users,\n  users / first_value(users) over (order by step_number) as share_of_first,\n  users / lag(users) over (order by step_number) as share_of_previous\nfrom ranked\nwhere step_number <= 8\norder by step_number",
+ "spec": {
+  "encoding": {
+   "y": {
+    "field": "step",
+    "type": "nominal",
+    "sort": null,
+    "title": "step"
+   }
+  },
+  "layer": [
+   {
+    "mark": {
+     "type": "bar"
+    },
+    "encoding": {
+     "x": {
+      "field": "users",
+      "type": "quantitative",
+      "title": "Distinct user_id"
+     },
+     "tooltip": [
+      {
+       "field": "step",
+       "type": "nominal",
+       "title": "step"
+      },
+      {
+       "field": "users",
+       "type": "quantitative",
+       "title": "Distinct user_id",
+       "format": ","
+      },
+      {
+       "field": "share_of_first",
+       "type": "quantitative",
+       "title": "Of the first step",
+       "format": ".1%"
+      },
+      {
+       "field": "share_of_previous",
+       "type": "quantitative",
+       "title": "Of the step before",
+       "format": ".1%"
+      }
+     ]
+    }
+   },
+   {
+    "mark": {
+     "type": "text",
+     "align": "left",
+     "dx": 6
+    },
+    "encoding": {
+     "x": {
+      "field": "users",
+      "type": "quantitative",
+      "title": "Distinct user_id"
+     },
+     "text": {
+      "field": "share_of_first",
+      "type": "quantitative",
+      "format": ".0%"
+     }
+    }
+   }
+  ]
+ },
+ "rows": [
+  {
+   "step_number": 1,
+   "step": "visit",
+   "users": 500,
+   "share_of_first": 1.0,
+   "share_of_previous": null
+  },
+  {
+   "step_number": 2,
+   "step": "signup",
+   "users": 304,
+   "share_of_first": 0.608,
+   "share_of_previous": 0.608
+  },
+  {
+   "step_number": 3,
+   "step": "add_payment",
+   "users": 180,
+   "share_of_first": 0.36,
+   "share_of_previous": 0.5921052631578947
+  },
+  {
+   "step_number": 4,
+   "step": "first_purchase",
+   "users": 108,
+   "share_of_first": 0.216,
+   "share_of_previous": 0.6
+  },
+  {
+   "step_number": 5,
+   "step": "repeat_purchase",
+   "users": 36,
+   "share_of_first": 0.072,
+   "share_of_previous": 0.3333333333333333
+  }
+ ]
+}

@@ -1,0 +1,2 @@
+# The chart fixtures are compared byte for byte with what the seed makes.
+tests/data/charts/fixtures/** text eol=lf

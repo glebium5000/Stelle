@@ -1,0 +1,981 @@
+day,product,revenue
+2026-01-05,Stickers,2.69
+2026-01-05,Bookmarks,1.04
+2026-01-05,Notebook,12.97
+2026-01-05,Notebook,14.36
+2026-01-05,Notebook,14.89
+2026-01-05,Planner,4.92
+2026-01-05,Notebook,15.13
+2026-01-06,Desk lamp,7.85
+2026-01-06,Pen set,6.54
+2026-01-06,Planner,5.74
+2026-01-06,Pen set,6.23
+2026-01-06,Pen set,7.14
+2026-01-06,Pen set,8.94
+2026-01-06,Desk lamp,5.06
+2026-01-07,Notebook,13.59
+2026-01-07,Pen set,10.52
+2026-01-07,Pen set,11.35
+2026-01-07,Pen set,5.28
+2026-01-07,Backpack,9.51
+2026-01-07,Pen set,7.07
+2026-01-07,Stickers,1.81
+2026-01-08,Pen set,8.29
+2026-01-08,Backpack,5.34
+2026-01-08,Notebook,8.19
+2026-01-08,Notebook,17.37
+2026-01-08,Planner,5.11
+2026-01-08,Stickers,1.44
+2026-01-08,Notebook,9.87
+2026-01-09,Bookmarks,1.00
+2026-01-09,Backpack,4.76
+2026-01-09,Desk lamp,7.35
+2026-01-09,Planner,3.45
+2026-01-09,Desk lamp,9.53
+2026-01-09,Backpack,8.34
+2026-01-09,Pen set,5.55
+2026-01-10,Notebook,8.43
+2026-01-10,Backpack,6.03
+2026-01-10,Pen set,9.66
+2026-01-10,Desk lamp,4.52
+2026-01-10,Backpack,4.91
+2026-01-10,Pen set,11.26
+2026-01-10,Stickers,1.25
+2026-01-11,Desk lamp,8.40
+2026-01-11,Stickers,1.16
+2026-01-11,Pen set,5.21
+2026-01-11,Notebook,8.42
+2026-01-11,Pen set,14.39
+2026-01-11,Desk lamp,7.15
+2026-01-11,Pen set,9.16
+2026-01-12,Pen set,11.43
+2026-01-12,Notebook,8.74
+2026-01-12,Pen set,5.29
+2026-01-12,Notebook,18.57
+2026-01-12,Stickers,1.64
+2026-01-12,Notebook,20.36
+2026-01-12,Backpack,4.87
+2026-01-13,Backpack,7.30
+2026-01-13,Desk lamp,8.38
+2026-01-13,Bookmarks,1.00
+2026-01-13,Gift card,1.00
+2026-01-13,Desk lamp,11.91
+2026-01-13,Planner,3.60
+2026-01-13,Notebook,12.10
+2026-01-14,Backpack,9.75
+2026-01-14,Pen set,6.18
+2026-01-14,Planner,5.22
+2026-01-14,Notebook,22.33
+2026-01-14,Pen set,10.92
+2026-01-14,Notebook,18.36
+2026-01-14,Pen set,14.55
+2026-01-15,Planner,5.14
+2026-01-15,Pen set,6.93
+2026-01-15,Notebook,9.14
+2026-01-15,Desk lamp,12.20
+2026-01-15,Pen set,5.40
+2026-01-15,Desk lamp,7.13
+2026-01-15,Notebook,8.02
+2026-01-16,Notebook,14.12
+2026-01-16,Notebook,12.39
+2026-01-16,Bookmarks,1.76
+2026-01-16,Notebook,12.72
+2026-01-16,Backpack,6.24
+2026-01-16,Notebook,12.58
+2026-01-16,Planner,3.43
+2026-01-17,Pen set,13.92
+2026-01-17,Desk lamp,8.51
+2026-01-17,Pen set,10.42
+2026-01-17,Bookmarks,1.84
+2026-01-17,Pen set,10.97
+2026-01-17,Backpack,8.16
+2026-01-17,Backpack,5.85
+2026-01-18,Bookmarks,1.00
+2026-01-18,Backpack,7.24
+2026-01-18,Notebook,17.24
+2026-01-18,Notebook,12.74
+2026-01-18,Notebook,17.39
+2026-01-18,Backpack,4.03
+2026-01-18,Stickers,2.22
+2026-01-19,Desk lamp,8.07
+2026-01-19,Backpack,6.57
+2026-01-19,Pen set,5.97
+2026-01-19,Pen set,8.61
+2026-01-19,Notebook,23.33
+2026-01-19,Notebook,23.02
+2026-01-19,Pen set,14.42
+2026-01-20,Desk lamp,4.90
+2026-01-20,Pen set,15.12
+2026-01-20,Pen set,11.82
+2026-01-20,Notebook,8.71
+2026-01-20,Notebook,11.20
+2026-01-20,Desk lamp,10.38
+2026-01-20,Backpack,4.67
+2026-01-21,Pen set,6.11
+2026-01-21,Stickers,2.01
+2026-01-21,Pen set,13.36
+2026-01-21,Bookmarks,1.38
+2026-01-21,Planner,2.65
+2026-01-21,Notebook,15.58
+2026-01-21,Notebook,13.76
+2026-01-22,Pen set,9.17
+2026-01-22,Planner,4.49
+2026-01-22,Backpack,9.57
+2026-01-22,Backpack,8.66
+2026-01-22,Backpack,9.18
+2026-01-22,Desk lamp,5.81
+2026-01-22,Pen set,12.96
+2026-01-23,Backpack,5.03
+2026-01-23,Desk lamp,8.51
+2026-01-23,Notebook,18.41
+2026-01-23,Pen set,9.87
+2026-01-23,Notebook,20.23
+2026-01-23,Desk lamp,7.21
+2026-01-23,Stickers,1.65
+2026-01-24,Pen set,9.89
+2026-01-24,Notebook,21.57
+2026-01-24,Notebook,11.08
+2026-01-24,Pen set,12.72
+2026-01-24,Pen set,11.73
+2026-01-24,Bookmarks,1.61
+2026-01-24,Gift card,1.09
+2026-01-25,Notebook,9.95
+2026-01-25,Notebook,12.10
+2026-01-25,Desk lamp,9.24
+2026-01-25,Desk lamp,6.42
+2026-01-25,Desk lamp,7.33
+2026-01-25,Notebook,18.21
+2026-01-25,Planner,6.27
+2026-01-26,Planner,7.32
+2026-01-26,Desk lamp,5.68
+2026-01-26,Pen set,12.40
+2026-01-26,Pen set,14.61
+2026-01-26,Desk lamp,5.78
+2026-01-26,Pen set,7.73
+2026-01-26,Notebook,12.52
+2026-01-27,Notebook,26.33
+2026-01-27,Notebook,17.30
+2026-01-27,Pen set,13.37
+2026-01-27,Pen set,11.93
+2026-01-27,Desk lamp,8.79
+2026-01-27,Pen set,9.51
+2026-01-27,Desk lamp,10.96
+2026-01-28,Backpack,10.14
+2026-01-28,Planner,3.94
+2026-01-28,Desk lamp,4.81
+2026-01-28,Notebook,19.72
+2026-01-28,Notebook,25.82
+2026-01-28,Pen set,9.11
+2026-01-28,Gift card,1.00
+2026-01-29,Bookmarks,1.33
+2026-01-29,Backpack,5.52
+2026-01-29,Backpack,5.38
+2026-01-29,Pen set,15.97
+2026-01-29,Desk lamp,5.21
+2026-01-29,Pen set,11.30
+2026-01-29,Desk lamp,4.74
+2026-01-30,Planner,7.65
+2026-01-30,Backpack,6.80
+2026-01-30,Notebook,24.48
+2026-01-30,Pen set,8.10
+2026-01-30,Backpack,8.47
+2026-01-30,Backpack,8.38
+2026-01-30,Notebook,14.72
+2026-01-31,Notebook,12.27
+2026-01-31,Notebook,25.96
+2026-01-31,Desk lamp,5.06
+2026-01-31,Stickers,1.47
+2026-01-31,Pen set,15.41
+2026-01-31,Planner,4.76
+2026-01-31,Notebook,13.30
+2026-02-01,Backpack,5.99
+2026-02-01,Pen set,10.88
+2026-02-01,Notebook,14.78
+2026-02-01,Notebook,16.61
+2026-02-01,Stickers,2.25
+2026-02-01,Stickers,1.05
+2026-02-01,Pen set,13.88
+2026-02-02,Stickers,2.58
+2026-02-02,Desk lamp,11.34
+2026-02-02,Bookmarks,1.71
+2026-02-02,Desk lamp,11.71
+2026-02-02,Bookmarks,1.81
+2026-02-02,Planner,5.10
+2026-02-02,Notebook,21.05
+2026-02-03,Notebook,22.21
+2026-02-03,Bookmarks,1.00
+2026-02-03,Pen set,7.49
+2026-02-03,Gift card,1.26
+2026-02-03,Notebook,16.92
+2026-02-03,Notebook,21.53
+2026-02-03,Stickers,2.35
+2026-02-04,Pen set,13.55
+2026-02-04,Notebook,23.53
+2026-02-04,Notebook,26.88
+2026-02-04,Backpack,9.22
+2026-02-04,Stickers,1.83
+2026-02-04,Notebook,24.02
+2026-02-04,Desk lamp,9.96
+2026-02-05,Gift card,1.09
+2026-02-05,Stickers,1.54
+2026-02-05,Planner,4.94
+2026-02-05,Notebook,28.40
+2026-02-05,Stickers,2.73
+2026-02-05,Desk lamp,6.83
+2026-02-05,Notebook,22.50
+2026-02-06,Backpack,6.29
+2026-02-06,Notebook,10.41
+2026-02-06,Desk lamp,9.77
+2026-02-06,Pen set,12.79
+2026-02-06,Backpack,4.69
+2026-02-06,Backpack,5.58
+2026-02-06,Gift card,1.09
+2026-02-07,Pen set,18.26
+2026-02-07,Notebook,10.11
+2026-02-07,Pen set,6.75
+2026-02-07,Desk lamp,6.51
+2026-02-07,Backpack,6.75
+2026-02-07,Desk lamp,8.65
+2026-02-07,Bookmarks,1.00
+2026-02-08,Pen set,8.29
+2026-02-08,Bookmarks,1.13
+2026-02-08,Planner,6.07
+2026-02-08,Gift card,1.39
+2026-02-08,Desk lamp,4.42
+2026-02-08,Notebook,26.25
+2026-02-08,Notebook,25.04
+2026-02-09,Backpack,8.26
+2026-02-09,Notebook,28.53
+2026-02-09,Planner,6.52
+2026-02-09,Planner,3.10
+2026-02-09,Stickers,1.41
+2026-02-09,Notebook,24.57
+2026-02-09,Notebook,19.10
+2026-02-10,Desk lamp,7.78
+2026-02-10,Stickers,1.23
+2026-02-10,Stickers,1.95
+2026-02-10,Notebook,19.08
+2026-02-10,Notebook,10.31
+2026-02-10,Desk lamp,8.26
+2026-02-10,Backpack,9.48
+2026-02-11,Pen set,17.20
+2026-02-11,Notebook,23.15
+2026-02-11,Notebook,22.55
+2026-02-11,Desk lamp,7.81
+2026-02-11,Pen set,12.28
+2026-02-11,Backpack,4.79
+2026-02-11,Notebook,17.94
+2026-02-12,Planner,3.57
+2026-02-12,Bookmarks,1.00
+2026-02-12,Desk lamp,8.13
+2026-02-12,Backpack,8.35
+2026-02-12,Pen set,9.36
+2026-02-12,Desk lamp,6.27
+2026-02-12,Planner,7.14
+2026-02-13,Notebook,19.20
+2026-02-13,Desk lamp,9.35
+2026-02-13,Pen set,15.02
+2026-02-13,Pen set,16.08
+2026-02-13,Desk lamp,12.26
+2026-02-13,Planner,4.74
+2026-02-13,Pen set,16.90
+2026-02-14,Desk lamp,7.05
+2026-02-14,Backpack,9.22
+2026-02-14,Notebook,14.94
+2026-02-14,Notebook,30.58
+2026-02-14,Gift card,1.00
+2026-02-14,Backpack,5.54
+2026-02-14,Desk lamp,11.14
+2026-02-15,Gift card,1.00
+2026-02-15,Backpack,3.73
+2026-02-15,Notebook,11.47
+2026-02-15,Pen set,10.81
+2026-02-15,Desk lamp,12.82
+2026-02-15,Notebook,12.90
+2026-02-15,Notebook,14.62
+2026-02-16,Notebook,19.62
+2026-02-16,Pen set,13.68
+2026-02-16,Desk lamp,6.62
+2026-02-16,Bookmarks,1.68
+2026-02-16,Pen set,8.81
+2026-02-16,Backpack,8.51
+2026-02-16,Notebook,27.87
+2026-02-17,Notebook,24.68
+2026-02-17,Notebook,23.87
+2026-02-17,Planner,3.77
+2026-02-17,Bookmarks,1.86
+2026-02-17,Notebook,22.52
+2026-02-17,Pen set,10.31
+2026-02-17,Gift card,1.46
+2026-02-18,Notebook,14.19
+2026-02-18,Pen set,20.09
+2026-02-18,Pen set,7.48
+2026-02-18,Pen set,16.51
+2026-02-18,Pen set,10.99
+2026-02-18,Gift card,1.00
+2026-02-18,Pen set,14.98
+2026-02-19,Stickers,2.73
+2026-02-19,Stickers,1.66
+2026-02-19,Bookmarks,1.19
+2026-02-19,Pen set,7.72
+2026-02-19,Desk lamp,9.66
+2026-02-19,Planner,3.59
+2026-02-19,Planner,6.75
+2026-02-20,Pen set,10.04
+2026-02-20,Notebook,27.98
+2026-02-20,Notebook,31.38
+2026-02-20,Stickers,1.06
+2026-02-20,Planner,6.76
+2026-02-20,Notebook,11.14
+2026-02-20,Notebook,11.41
+2026-02-21,Desk lamp,6.37
+2026-02-21,Stickers,2.68
+2026-02-21,Pen set,9.87
+2026-02-21,Notebook,32.52
+2026-02-21,Backpack,4.99
+2026-02-21,Backpack,8.43
+2026-02-21,Backpack,6.80
+2026-02-22,Backpack,6.73
+2026-02-22,Notebook,25.75
+2026-02-22,Notebook,23.89
+2026-02-22,Stickers,2.70
+2026-02-22,Bookmarks,1.05
+2026-02-22,Planner,5.75
+2026-02-22,Stickers,2.71
+2026-02-23,Gift card,1.16
+2026-02-23,Planner,2.99
+2026-02-23,Backpack,8.23
+2026-02-23,Pen set,14.78
+2026-02-23,Pen set,11.28
+2026-02-23,Planner,4.78
+2026-02-23,Backpack,9.65
+2026-02-24,Backpack,9.29
+2026-02-24,Backpack,6.97
+2026-02-24,Notebook,19.70
+2026-02-24,Notebook,25.68
+2026-02-24,Desk lamp,12.96
+2026-02-24,Bookmarks,1.00
+2026-02-24,Backpack,8.08
+2026-02-25,Planner,5.04
+2026-02-25,Notebook,32.44
+2026-02-25,Backpack,6.01
+2026-02-25,Planner,2.83
+2026-02-25,Pen set,9.32
+2026-02-25,Notebook,19.17
+2026-02-25,Desk lamp,8.91
+2026-02-26,Pen set,11.25
+2026-02-26,Notebook,28.26
+2026-02-26,Planner,7.72
+2026-02-26,Stickers,2.17
+2026-02-26,Notebook,29.75
+2026-02-26,Pen set,8.70
+2026-02-26,Notebook,28.46
+2026-02-27,Notebook,28.34
+2026-02-27,Bookmarks,1.84
+2026-02-27,Pen set,21.78
+2026-02-27,Stickers,1.73
+2026-02-27,Pen set,12.52
+2026-02-27,Notebook,17.76
+2026-02-27,Planner,3.65
+2026-02-28,Gift card,1.00
+2026-02-28,Planner,5.56
+2026-02-28,Desk lamp,10.37
+2026-02-28,Backpack,8.62
+2026-02-28,Backpack,6.01
+2026-02-28,Pen set,20.95
+2026-02-28,Desk lamp,4.55
+2026-03-01,Planner,5.01
+2026-03-01,Backpack,4.48
+2026-03-01,Pen set,16.67
+2026-03-01,Backpack,8.44
+2026-03-01,Pen set,16.30
+2026-03-01,Backpack,9.82
+2026-03-01,Desk lamp,7.60
+2026-03-02,Backpack,9.73
+2026-03-02,Desk lamp,8.47
+2026-03-02,Gift card,1.01
+2026-03-02,Backpack,10.76
+2026-03-02,Bookmarks,1.53
+2026-03-02,Notebook,16.84
+2026-03-02,Notebook,21.80
+2026-03-03,Notebook,20.13
+2026-03-03,Stickers,2.76
+2026-03-03,Backpack,10.63
+2026-03-03,Notebook,23.13
+2026-03-03,Backpack,4.92
+2026-03-03,Notebook,20.25
+2026-03-03,Pen set,11.43
+2026-03-04,Bookmarks,1.19
+2026-03-04,Notebook,24.92
+2026-03-04,Planner,4.85
+2026-03-04,Backpack,6.90
+2026-03-04,Notebook,28.69
+2026-03-04,Desk lamp,5.79
+2026-03-04,Pen set,15.19
+2026-03-05,Pen set,9.58
+2026-03-05,Desk lamp,12.49
+2026-03-05,Notebook,22.40
+2026-03-05,Pen set,21.36
+2026-03-05,Backpack,8.25
+2026-03-05,Backpack,8.05
+2026-03-05,Notebook,23.37
+2026-03-06,Pen set,16.25
+2026-03-06,Pen set,16.58
+2026-03-06,Pen set,12.53
+2026-03-06,Notebook,13.14
+2026-03-06,Backpack,7.61
+2026-03-06,Backpack,5.09
+2026-03-06,Notebook,23.48
+2026-03-07,Stickers,2.78
+2026-03-07,Desk lamp,7.61
+2026-03-07,Stickers,2.33
+2026-03-07,Backpack,8.31
+2026-03-07,Notebook,18.07
+2026-03-07,Pen set,11.79
+2026-03-07,Stickers,1.87
+2026-03-08,Desk lamp,12.65
+2026-03-08,Notebook,36.58
+2026-03-08,Pen set,13.17
+2026-03-08,Bookmarks,1.09
+2026-03-08,Backpack,4.98
+2026-03-08,Notebook,25.76
+2026-03-08,Notebook,34.92
+2026-03-09,Notebook,33.84
+2026-03-09,Desk lamp,5.55
+2026-03-09,Stickers,1.95
+2026-03-09,Backpack,4.39
+2026-03-09,Notebook,25.25
+2026-03-09,Backpack,6.40
+2026-03-09,Notebook,25.55
+2026-03-10,Notebook,22.74
+2026-03-10,Stickers,2.88
+2026-03-10,Planner,6.65
+2026-03-10,Notebook,27.85
+2026-03-10,Notebook,32.38
+2026-03-10,Stickers,1.28
+2026-03-10,Notebook,24.29
+2026-03-11,Desk lamp,13.25
+2026-03-11,Desk lamp,10.63
+2026-03-11,Bookmarks,1.54
+2026-03-11,Planner,8.44
+2026-03-11,Notebook,30.09
+2026-03-11,Bookmarks,1.95
+2026-03-11,Desk lamp,6.12
+2026-03-12,Notebook,17.78
+2026-03-12,Planner,3.84
+2026-03-12,Desk lamp,8.42
+2026-03-12,Notebook,13.58
+2026-03-12,Pen set,9.65
+2026-03-12,Notebook,22.23
+2026-03-12,Stickers,1.81
+2026-03-13,Notebook,16.40
+2026-03-13,Backpack,6.67
+2026-03-13,Backpack,8.26
+2026-03-13,Desk lamp,10.72
+2026-03-13,Backpack,8.32
+2026-03-13,Bookmarks,1.00
+2026-03-13,Backpack,7.00
+2026-03-14,Notebook,17.17
+2026-03-14,Notebook,22.40
+2026-03-14,Pen set,12.34
+2026-03-14,Desk lamp,6.65
+2026-03-14,Notebook,38.11
+2026-03-14,Backpack,8.63
+2026-03-14,Planner,4.98
+2026-03-15,Backpack,10.89
+2026-03-15,Notebook,36.47
+2026-03-15,Backpack,10.34
+2026-03-15,Backpack,5.04
+2026-03-15,Planner,4.54
+2026-03-15,Notebook,13.73
+2026-03-15,Desk lamp,11.25
+2026-03-16,Pen set,23.65
+2026-03-16,Pen set,9.97
+2026-03-16,Planner,6.26
+2026-03-16,Stickers,2.90
+2026-03-16,Pen set,11.51
+2026-03-16,Notebook,29.60
+2026-03-16,Notebook,21.10
+2026-03-17,Desk lamp,6.75
+2026-03-17,Notebook,33.71
+2026-03-17,Notebook,33.90
+2026-03-17,Planner,6.87
+2026-03-17,Backpack,6.77
+2026-03-17,Desk lamp,6.41
+2026-03-17,Backpack,3.88
+2026-03-18,Bookmarks,1.69
+2026-03-18,Notebook,16.10
+2026-03-18,Bookmarks,1.41
+2026-03-18,Bookmarks,2.04
+2026-03-18,Backpack,6.02
+2026-03-18,Bookmarks,2.02
+2026-03-18,Notebook,31.80
+2026-03-19,Notebook,35.48
+2026-03-19,Pen set,15.65
+2026-03-19,Desk lamp,12.60
+2026-03-19,Notebook,22.90
+2026-03-19,Backpack,5.64
+2026-03-19,Notebook,39.13
+2026-03-19,Backpack,5.00
+2026-03-20,Notebook,26.24
+2026-03-20,Notebook,14.21
+2026-03-20,Backpack,7.79
+2026-03-20,Pen set,16.68
+2026-03-20,Backpack,8.70
+2026-03-20,Planner,5.18
+2026-03-20,Backpack,4.71
+2026-03-21,Pen set,20.21
+2026-03-21,Planner,5.72
+2026-03-21,Desk lamp,7.24
+2026-03-21,Backpack,4.16
+2026-03-21,Pen set,23.37
+2026-03-21,Notebook,20.12
+2026-03-21,Pen set,15.67
+2026-03-22,Bookmarks,1.20
+2026-03-22,Planner,6.53
+2026-03-22,Notebook,30.30
+2026-03-22,Pen set,16.83
+2026-03-22,Notebook,19.05
+2026-03-22,Bookmarks,1.00
+2026-03-22,Pen set,22.62
+2026-03-23,Notebook,23.05
+2026-03-23,Desk lamp,5.54
+2026-03-23,Backpack,7.43
+2026-03-23,Notebook,32.29
+2026-03-23,Notebook,27.16
+2026-03-23,Pen set,21.07
+2026-03-23,Backpack,4.44
+2026-03-24,Desk lamp,9.12
+2026-03-24,Pen set,26.02
+2026-03-24,Gift card,1.00
+2026-03-24,Backpack,11.15
+2026-03-24,Backpack,5.42
+2026-03-24,Backpack,7.40
+2026-03-24,Notebook,33.00
+2026-03-25,Notebook,25.94
+2026-03-25,Desk lamp,8.02
+2026-03-25,Gift card,1.43
+2026-03-25,Backpack,3.93
+2026-03-25,Pen set,19.49
+2026-03-25,Pen set,15.79
+2026-03-25,Notebook,38.85
+2026-03-26,Notebook,22.60
+2026-03-26,Desk lamp,5.61
+2026-03-26,Gift card,1.27
+2026-03-26,Notebook,31.06
+2026-03-26,Notebook,39.15
+2026-03-26,Pen set,22.10
+2026-03-26,Backpack,8.34
+2026-03-27,Backpack,11.16
+2026-03-27,Gift card,1.36
+2026-03-27,Stickers,2.71
+2026-03-27,Notebook,13.85
+2026-03-27,Notebook,31.75
+2026-03-27,Backpack,11.01
+2026-03-27,Notebook,34.81
+2026-03-28,Desk lamp,13.63
+2026-03-28,Notebook,25.27
+2026-03-28,Planner,6.67
+2026-03-28,Pen set,21.27
+2026-03-28,Gift card,1.10
+2026-03-28,Notebook,37.20
+2026-03-28,Backpack,4.58
+2026-03-29,Pen set,14.22
+2026-03-29,Backpack,5.98
+2026-03-29,Backpack,7.23
+2026-03-29,Stickers,2.25
+2026-03-29,Backpack,5.53
+2026-03-29,Backpack,5.52
+2026-03-29,Backpack,4.70
+2026-03-30,Gift card,1.00
+2026-03-30,Notebook,24.37
+2026-03-30,Desk lamp,12.41
+2026-03-30,Planner,6.77
+2026-03-30,Notebook,33.97
+2026-03-30,Notebook,28.28
+2026-03-30,Pen set,24.58
+2026-03-31,Pen set,12.20
+2026-03-31,Pen set,23.68
+2026-03-31,Notebook,21.05
+2026-03-31,Planner,5.40
+2026-03-31,Pen set,22.32
+2026-03-31,Bookmarks,1.65
+2026-03-31,Planner,7.57
+2026-04-01,Pen set,20.46
+2026-04-01,Notebook,42.45
+2026-04-01,Desk lamp,9.39
+2026-04-01,Backpack,6.26
+2026-04-01,Pen set,16.80
+2026-04-01,Stickers,1.29
+2026-04-01,Gift card,1.16
+2026-04-02,Notebook,25.96
+2026-04-02,Backpack,8.34
+2026-04-02,Stickers,2.43
+2026-04-02,Stickers,1.13
+2026-04-02,Pen set,18.84
+2026-04-02,Bookmarks,1.81
+2026-04-02,Stickers,2.62
+2026-04-03,Backpack,7.69
+2026-04-03,Backpack,10.86
+2026-04-03,Planner,7.22
+2026-04-03,Backpack,11.06
+2026-04-03,Desk lamp,8.05
+2026-04-03,Desk lamp,12.19
+2026-04-03,Notebook,35.03
+2026-04-04,Pen set,18.13
+2026-04-04,Desk lamp,10.08
+2026-04-04,Notebook,17.37
+2026-04-04,Backpack,6.09
+2026-04-04,Bookmarks,1.79
+2026-04-04,Notebook,21.36
+2026-04-04,Stickers,1.18
+2026-04-05,Gift card,1.00
+2026-04-05,Planner,5.52
+2026-04-05,Backpack,9.64
+2026-04-05,Pen set,17.16
+2026-04-05,Planner,7.74
+2026-04-05,Notebook,34.88
+2026-04-05,Notebook,28.68
+2026-04-06,Gift card,1.05
+2026-04-06,Planner,7.51
+2026-04-06,Notebook,27.37
+2026-04-06,Pen set,25.46
+2026-04-06,Stickers,1.34
+2026-04-06,Bookmarks,1.63
+2026-04-06,Planner,8.65
+2026-04-07,Notebook,39.11
+2026-04-07,Notebook,36.96
+2026-04-07,Pen set,12.47
+2026-04-07,Backpack,9.89
+2026-04-07,Notebook,31.09
+2026-04-07,Pen set,20.51
+2026-04-07,Planner,3.78
+2026-04-08,Desk lamp,7.67
+2026-04-08,Planner,7.64
+2026-04-08,Notebook,38.45
+2026-04-08,Pen set,21.80
+2026-04-08,Backpack,7.29
+2026-04-08,Gift card,1.20
+2026-04-08,Gift card,1.00
+2026-04-09,Notebook,39.56
+2026-04-09,Planner,3.18
+2026-04-09,Pen set,16.59
+2026-04-09,Gift card,1.00
+2026-04-09,Planner,8.59
+2026-04-09,Backpack,5.80
+2026-04-09,Pen set,25.34
+2026-04-10,Pen set,16.85
+2026-04-10,Pen set,16.62
+2026-04-10,Notebook,32.36
+2026-04-10,Backpack,5.10
+2026-04-10,Notebook,35.61
+2026-04-10,Notebook,36.50
+2026-04-10,Bookmarks,1.04
+2026-04-11,Desk lamp,5.16
+2026-04-11,Desk lamp,8.40
+2026-04-11,Pen set,28.52
+2026-04-11,Stickers,1.94
+2026-04-11,Desk lamp,14.22
+2026-04-11,Notebook,22.92
+2026-04-11,Backpack,6.52
+2026-04-12,Desk lamp,8.84
+2026-04-12,Notebook,39.86
+2026-04-12,Planner,4.62
+2026-04-12,Notebook,42.52
+2026-04-12,Desk lamp,7.94
+2026-04-12,Notebook,21.98
+2026-04-12,Planner,7.33
+2026-04-13,Stickers,3.18
+2026-04-13,Pen set,13.70
+2026-04-13,Notebook,34.31
+2026-04-13,Notebook,18.53
+2026-04-13,Notebook,34.23
+2026-04-13,Desk lamp,8.22
+2026-04-13,Backpack,8.27
+2026-04-14,Desk lamp,10.27
+2026-04-14,Notebook,27.99
+2026-04-14,Pen set,22.69
+2026-04-14,Desk lamp,12.17
+2026-04-14,Pen set,27.88
+2026-04-14,Notebook,40.00
+2026-04-14,Backpack,11.35
+2026-04-15,Notebook,36.57
+2026-04-15,Backpack,8.67
+2026-04-15,Pen set,23.06
+2026-04-15,Notebook,35.69
+2026-04-15,Pen set,23.58
+2026-04-15,Desk lamp,13.18
+2026-04-15,Backpack,9.50
+2026-04-16,Bookmarks,1.57
+2026-04-16,Desk lamp,8.39
+2026-04-16,Gift card,1.00
+2026-04-16,Planner,6.39
+2026-04-16,Planner,6.61
+2026-04-16,Notebook,26.37
+2026-04-16,Gift card,1.42
+2026-04-17,Planner,8.39
+2026-04-17,Notebook,18.60
+2026-04-17,Notebook,37.04
+2026-04-17,Desk lamp,12.07
+2026-04-17,Bookmarks,1.36
+2026-04-17,Pen set,13.51
+2026-04-17,Backpack,5.32
+2026-04-18,Notebook,20.34
+2026-04-18,Backpack,5.21
+2026-04-18,Notebook,44.75
+2026-04-18,Backpack,6.09
+2026-04-18,Desk lamp,6.20
+2026-04-18,Notebook,17.10
+2026-04-18,Desk lamp,9.68
+2026-04-19,Bookmarks,1.00
+2026-04-19,Stickers,1.57
+2026-04-19,Notebook,40.89
+2026-04-19,Planner,7.56
+2026-04-19,Planner,5.89
+2026-04-19,Gift card,1.36
+2026-04-19,Planner,5.74
+2026-04-20,Gift card,1.00
+2026-04-20,Pen set,24.45
+2026-04-20,Notebook,45.30
+2026-04-20,Notebook,35.50
+2026-04-20,Pen set,24.79
+2026-04-20,Notebook,27.59
+2026-04-20,Notebook,19.95
+2026-04-21,Planner,8.18
+2026-04-21,Pen set,16.51
+2026-04-21,Backpack,10.54
+2026-04-21,Pen set,23.75
+2026-04-21,Stickers,3.00
+2026-04-21,Desk lamp,8.23
+2026-04-21,Desk lamp,8.66
+2026-04-22,Notebook,42.04
+2026-04-22,Desk lamp,12.91
+2026-04-22,Notebook,42.81
+2026-04-22,Bookmarks,1.21
+2026-04-22,Backpack,8.43
+2026-04-22,Stickers,1.68
+2026-04-22,Desk lamp,12.97
+2026-04-23,Notebook,26.11
+2026-04-23,Pen set,25.79
+2026-04-23,Pen set,21.86
+2026-04-23,Notebook,27.80
+2026-04-23,Pen set,15.53
+2026-04-23,Bookmarks,1.37
+2026-04-23,Notebook,28.64
+2026-04-24,Desk lamp,13.19
+2026-04-24,Notebook,19.68
+2026-04-24,Desk lamp,10.70
+2026-04-24,Notebook,19.21
+2026-04-24,Backpack,4.65
+2026-04-24,Desk lamp,6.94
+2026-04-24,Pen set,23.53
+2026-04-25,Gift card,1.01
+2026-04-25,Backpack,5.18
+2026-04-25,Desk lamp,6.56
+2026-04-25,Gift card,1.00
+2026-04-25,Bookmarks,1.05
+2026-04-25,Pen set,21.86
+2026-04-25,Desk lamp,7.16
+2026-04-26,Planner,4.81
+2026-04-26,Pen set,13.00
+2026-04-26,Bookmarks,1.67
+2026-04-26,Stickers,1.61
+2026-04-26,Pen set,18.59
+2026-04-26,Backpack,7.61
+2026-04-26,Desk lamp,14.02
+2026-04-27,Desk lamp,13.65
+2026-04-27,Backpack,4.74
+2026-04-27,Planner,7.39
+2026-04-27,Desk lamp,14.18
+2026-04-27,Backpack,11.00
+2026-04-27,Desk lamp,14.51
+2026-04-27,Pen set,28.84
+2026-04-28,Backpack,10.07
+2026-04-28,Pen set,23.54
+2026-04-28,Planner,4.76
+2026-04-28,Planner,8.68
+2026-04-28,Notebook,28.67
+2026-04-28,Planner,4.88
+2026-04-28,Backpack,6.22
+2026-04-29,Pen set,16.78
+2026-04-29,Pen set,21.21
+2026-04-29,Notebook,32.80
+2026-04-29,Desk lamp,5.90
+2026-04-29,Backpack,8.68
+2026-04-29,Stickers,2.24
+2026-04-29,Pen set,29.93
+2026-04-30,Desk lamp,13.65
+2026-04-30,Pen set,16.58
+2026-04-30,Pen set,21.04
+2026-04-30,Backpack,9.63
+2026-04-30,Bookmarks,1.91
+2026-04-30,Pen set,26.15
+2026-04-30,Notebook,21.19
+2026-05-01,Pen set,25.72
+2026-05-01,Notebook,21.52
+2026-05-01,Notebook,26.20
+2026-05-01,Backpack,5.89
+2026-05-01,Pen set,23.31
+2026-05-01,Notebook,47.41
+2026-05-01,Desk lamp,6.52
+2026-05-02,Planner,5.43
+2026-05-02,Notebook,32.93
+2026-05-02,Notebook,32.22
+2026-05-02,Pen set,25.82
+2026-05-02,Desk lamp,5.76
+2026-05-02,Pen set,24.55
+2026-05-02,Desk lamp,8.32
+2026-05-03,Notebook,40.26
+2026-05-03,Backpack,9.51
+2026-05-03,Notebook,44.06
+2026-05-03,Gift card,1.35
+2026-05-03,Gift card,1.00
+2026-05-03,Planner,7.70
+2026-05-03,Notebook,32.09
+2026-05-04,Backpack,4.21
+2026-05-04,Backpack,5.83
+2026-05-04,Desk lamp,12.03
+2026-05-04,Pen set,15.71
+2026-05-04,Stickers,3.03
+2026-05-04,Pen set,22.49
+2026-05-04,Backpack,6.75
+2026-05-05,Notebook,46.26
+2026-05-05,Desk lamp,12.11
+2026-05-05,Pen set,16.57
+2026-05-05,Pen set,21.55
+2026-05-05,Gift card,1.00
+2026-05-05,Gift card,1.00
+2026-05-05,Backpack,8.14
+2026-05-06,Desk lamp,6.93
+2026-05-06,Pen set,11.59
+2026-05-06,Desk lamp,9.77
+2026-05-06,Desk lamp,9.81
+2026-05-06,Notebook,28.22
+2026-05-06,Notebook,40.69
+2026-05-06,Planner,3.49
+2026-05-07,Notebook,35.30
+2026-05-07,Notebook,40.55
+2026-05-07,Notebook,26.50
+2026-05-07,Notebook,23.88
+2026-05-07,Backpack,6.83
+2026-05-07,Backpack,8.65
+2026-05-07,Notebook,47.67
+2026-05-08,Pen set,20.40
+2026-05-08,Pen set,25.45
+2026-05-08,Pen set,23.03
+2026-05-08,Bookmarks,1.81
+2026-05-08,Bookmarks,1.32
+2026-05-08,Planner,7.35
+2026-05-08,Desk lamp,14.20
+2026-05-09,Notebook,36.80
+2026-05-09,Pen set,29.39
+2026-05-09,Stickers,2.21
+2026-05-09,Notebook,41.13
+2026-05-09,Planner,6.70
+2026-05-09,Planner,6.07
+2026-05-09,Desk lamp,10.32
+2026-05-10,Desk lamp,7.70
+2026-05-10,Planner,4.95
+2026-05-10,Bookmarks,1.29
+2026-05-10,Stickers,3.14
+2026-05-10,Pen set,19.94
+2026-05-10,Desk lamp,11.87
+2026-05-10,Notebook,30.55
+2026-05-11,Desk lamp,6.54
+2026-05-11,Backpack,9.68
+2026-05-11,Planner,7.13
+2026-05-11,Planner,8.18
+2026-05-11,Backpack,4.33
+2026-05-11,Pen set,19.53
+2026-05-11,Pen set,17.15
+2026-05-12,Notebook,32.72
+2026-05-12,Desk lamp,11.52
+2026-05-12,Planner,4.71
+2026-05-12,Desk lamp,9.79
+2026-05-12,Desk lamp,11.21
+2026-05-12,Pen set,15.99
+2026-05-12,Notebook,26.94
+2026-05-13,Desk lamp,6.56
+2026-05-13,Pen set,31.08
+2026-05-13,Desk lamp,10.51
+2026-05-13,Backpack,9.13
+2026-05-13,Desk lamp,13.52
+2026-05-13,Stickers,3.35
+2026-05-13,Backpack,10.86
+2026-05-14,Planner,8.33
+2026-05-14,Pen set,26.74
+2026-05-14,Planner,6.04
+2026-05-14,Bookmarks,2.01
+2026-05-14,Backpack,9.09
+2026-05-14,Pen set,18.38
+2026-05-14,Stickers,1.35
+2026-05-15,Pen set,19.20
+2026-05-15,Pen set,30.59
+2026-05-15,Notebook,23.24
+2026-05-15,Notebook,48.48
+2026-05-15,Pen set,30.78
+2026-05-15,Backpack,8.65
+2026-05-15,Notebook,25.23
+2026-05-16,Desk lamp,14.51
+2026-05-16,Notebook,48.43
+2026-05-16,Notebook,42.76
+2026-05-16,Notebook,21.65
+2026-05-16,Gift card,1.36
+2026-05-16,Notebook,37.15
+2026-05-16,Planner,4.45
+2026-05-17,Notebook,49.14
+2026-05-17,Pen set,31.51
+2026-05-17,Notebook,49.57
+2026-05-17,Pen set,12.00
+2026-05-17,Stickers,2.01
+2026-05-17,Notebook,30.29
+2026-05-17,Bookmarks,1.15
+2026-05-18,Backpack,7.20
+2026-05-18,Desk lamp,7.96
+2026-05-18,Pen set,26.09
+2026-05-18,Backpack,5.09
+2026-05-18,Desk lamp,10.56
+2026-05-18,Notebook,38.50
+2026-05-18,Pen set,20.65
+2026-05-19,Desk lamp,5.66
+2026-05-19,Backpack,10.93
+2026-05-19,Backpack,9.48
+2026-05-19,Backpack,11.42
+2026-05-19,Desk lamp,9.63
+2026-05-19,Backpack,5.88
+2026-05-19,Backpack,10.05
+2026-05-20,Gift card,1.30
+2026-05-20,Backpack,9.82
+2026-05-20,Notebook,25.82
+2026-05-20,Backpack,6.10
+2026-05-20,Bookmarks,1.99
+2026-05-20,Desk lamp,7.18
+2026-05-20,Backpack,11.57
+2026-05-21,Notebook,34.11
+2026-05-21,Backpack,10.99
+2026-05-21,Desk lamp,13.63
+2026-05-21,Planner,7.00
+2026-05-21,Desk lamp,14.94
+2026-05-21,Stickers,3.17
+2026-05-21,Notebook,47.57
+2026-05-22,Pen set,20.63
+2026-05-22,Bookmarks,1.23
+2026-05-22,Backpack,7.36
+2026-05-22,Backpack,10.60
+2026-05-22,Planner,8.21
+2026-05-22,Notebook,34.39
+2026-05-22,Pen set,14.98
+2026-05-23,Desk lamp,5.20
+2026-05-23,Bookmarks,1.87
+2026-05-23,Pen set,33.90
+2026-05-23,Notebook,41.75
+2026-05-23,Desk lamp,7.08
+2026-05-23,Notebook,51.36
+2026-05-23,Desk lamp,14.87
+2026-05-24,Notebook,42.41
+2026-05-24,Desk lamp,7.27
+2026-05-24,Notebook,41.70
+2026-05-24,Pen set,24.72
+2026-05-24,Backpack,11.57
+2026-05-24,Gift card,1.00
+2026-05-24,Pen set,12.17

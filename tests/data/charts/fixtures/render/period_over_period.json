@@ -1,0 +1,171 @@
+{
+ "template": "period_over_period",
+ "name": "Period over period",
+ "group": "finance",
+ "mapping": {
+  "time": "order_date",
+  "value": "revenue"
+ },
+ "options": {
+  "period": "year",
+  "periods": 2
+ },
+ "prep": "with points as (\n  select\n    date_trunc('year', \"order_date\")::date as period_start,\n    case 'year'\n      when 'year' then month(\"order_date\")\n      when 'month' then day(\"order_date\")\n      else isodow(\"order_date\")\n    end::integer as step,\n    sum(\"revenue\")::double as value\n  from \"rows\"\n  where \"order_date\" is not null\n  group by all\n),\nlatest as (\n  select distinct period_start\n  from points\n  order by period_start desc\n  limit 2\n)\nselect\n  case 'year'\n    when 'year' then strftime(period_start, '%Y')\n    when 'month' then strftime(period_start, '%Y-%m')\n    else strftime(period_start, 'Week of %Y-%m-%d')\n  end as period,\n  step,\n  value\nfrom points\nwhere period_start in (select period_start from latest)\norder by period_start, step",
+ "spec": {
+  "mark": {
+   "type": "line",
+   "point": true
+  },
+  "encoding": {
+   "x": {
+    "field": "step",
+    "type": "ordinal",
+    "title": "Step within the year",
+    "axis": {
+     "labelAngle": 0
+    }
+   },
+   "y": {
+    "field": "value",
+    "type": "quantitative",
+    "title": "Sum of revenue"
+   },
+   "color": {
+    "field": "period",
+    "type": "nominal",
+    "title": null,
+    "sort": "descending"
+   },
+   "tooltip": [
+    {
+     "field": "period",
+     "type": "nominal",
+     "title": "Period"
+    },
+    {
+     "field": "step",
+     "type": "ordinal",
+     "title": "Step"
+    },
+    {
+     "field": "value",
+     "type": "quantitative",
+     "title": "Sum of revenue",
+     "format": ",.2~f"
+    }
+   ]
+  }
+ },
+ "rows": [
+  {
+   "period": "2024",
+   "step": 1,
+   "value": 98890.91999999997
+  },
+  {
+   "period": "2024",
+   "step": 2,
+   "value": 85886.44
+  },
+  {
+   "period": "2024",
+   "step": 3,
+   "value": 104684.66
+  },
+  {
+   "period": "2024",
+   "step": 4,
+   "value": 105715.84999999999
+  },
+  {
+   "period": "2024",
+   "step": 5,
+   "value": 115597.59000000003
+  },
+  {
+   "period": "2024",
+   "step": 6,
+   "value": 115973.90999999999
+  },
+  {
+   "period": "2024",
+   "step": 7,
+   "value": 115184.59999999999
+  },
+  {
+   "period": "2024",
+   "step": 8,
+   "value": 102062.03
+  },
+  {
+   "period": "2024",
+   "step": 9,
+   "value": 117155.43
+  },
+  {
+   "period": "2024",
+   "step": 10,
+   "value": 128341.16000000002
+  },
+  {
+   "period": "2024",
+   "step": 11,
+   "value": 144255.35
+  },
+  {
+   "period": "2024",
+   "step": 12,
+   "value": 167051.18999999997
+  },
+  {
+   "period": "2025",
+   "step": 1,
+   "value": 111364.79000000002
+  },
+  {
+   "period": "2025",
+   "step": 2,
+   "value": 100824.67
+  },
+  {
+   "period": "2025",
+   "step": 3,
+   "value": 118601.31
+  },
+  {
+   "period": "2025",
+   "step": 4,
+   "value": 131113.55000000002
+  },
+  {
+   "period": "2025",
+   "step": 5,
+   "value": 136219.71
+  },
+  {
+   "period": "2025",
+   "step": 6,
+   "value": 137262.9
+  },
+  {
+   "period": "2025",
+   "step": 7,
+   "value": 137531.77999999997
+  },
+  {
+   "period": "2025",
+   "step": 8,
+   "value": 118200.77000000002
+  },
+  {
+   "period": "2025",
+   "step": 9,
+   "value": 138438.09
+  },
+  {
+   "period": "2025",
+   "step": 10,
+   "value": 148082.23999999996
+  }
+ ]
+}

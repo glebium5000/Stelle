@@ -1,0 +1,167 @@
+{
+ "template": "waterfall",
+ "name": "Waterfall",
+ "group": "finance",
+ "mapping": {
+  "label": "line_item",
+  "amount": "amount",
+  "order": "line_no"
+ },
+ "options": {},
+ "prep": "with rows as (\n  select\n    \"line_item\"::varchar as label,\n    \"amount\"::double as amount,\n    \"line_no\" as position,\n    row_number() over () as row_position\n  from \"rows\"\n  where \"line_item\" is not null and \"amount\" is not null\n),\nitems as (\n  select\n    label,\n    sum(amount) as amount,\n    row_number() over (order by min(position) nulls last, min(row_position)) as position\n  from rows\n  group by label\n),\nsteps as (\n  select\n    position,\n    label,\n    amount,\n    sum(amount) over (order by position) - amount as start,\n    sum(amount) over (order by position) as \"end\",\n    case when amount >= 0 then 'Increase' else 'Decrease' end as kind\n  from items\n),\ntotal as (\n  select\n    max(position) + 1 as position,\n    'Total' as label,\n    sum(amount) as amount,\n    0::double as start,\n    sum(amount) as \"end\",\n    'Total' as kind\n  from items\n  having count(*) > 0\n)\nselect position, label, amount, start, \"end\", greatest(start, \"end\") as top, kind\nfrom (select * from steps union all select * from total)\norder by position",
+ "spec": {
+  "encoding": {
+   "x": {
+    "field": "label",
+    "type": "nominal",
+    "sort": null,
+    "title": "line_item",
+    "axis": {
+     "labelAngle": 0,
+     "labelLimit": 120
+    }
+   }
+  },
+  "layer": [
+   {
+    "mark": {
+     "type": "bar"
+    },
+    "encoding": {
+     "y": {
+      "field": "start",
+      "type": "quantitative",
+      "title": "amount"
+     },
+     "y2": {
+      "field": "end"
+     },
+     "color": {
+      "field": "kind",
+      "type": "nominal",
+      "title": null,
+      "scale": {
+       "domain": [
+        "Increase",
+        "Decrease",
+        "Total"
+       ]
+      }
+     },
+     "tooltip": [
+      {
+       "field": "label",
+       "type": "nominal",
+       "title": "line_item"
+      },
+      {
+       "field": "amount",
+       "type": "quantitative",
+       "title": "amount",
+       "format": ",.2~f"
+      },
+      {
+       "field": "end",
+       "type": "quantitative",
+       "title": "Running total",
+       "format": ",.2~f"
+      }
+     ]
+    }
+   },
+   {
+    "mark": {
+     "type": "text",
+     "dy": -6,
+     "baseline": "bottom"
+    },
+    "encoding": {
+     "y": {
+      "field": "top",
+      "type": "quantitative",
+      "title": "amount"
+     },
+     "text": {
+      "field": "amount",
+      "type": "quantitative",
+      "format": ",.3~s"
+     }
+    }
+   }
+  ]
+ },
+ "rows": [
+  {
+   "position": 1,
+   "label": "Revenue",
+   "amount": 1215636.12,
+   "start": 0.0,
+   "end": 1215636.12,
+   "top": 1215636.12,
+   "kind": "Increase"
+  },
+  {
+   "position": 2,
+   "label": "Cost of sales",
+   "amount": -443873.53,
+   "start": 1215636.12,
+   "end": 771762.5900000001,
+   "top": 1215636.12,
+   "kind": "Decrease"
+  },
+  {
+   "position": 3,
+   "label": "Salaries",
+   "amount": -319820.13,
+   "start": 771762.5900000001,
+   "end": 451942.4600000001,
+   "top": 771762.5900000001,
+   "kind": "Decrease"
+  },
+  {
+   "position": 4,
+   "label": "Marketing",
+   "amount": -127505.28,
+   "start": 451942.4600000001,
+   "end": 324437.18000000005,
+   "top": 451942.4600000001,
+   "kind": "Decrease"
+  },
+  {
+   "position": 5,
+   "label": "Rent",
+   "amount": -44683.97,
+   "start": 324437.18000000005,
+   "end": 279753.2100000001,
+   "top": 324437.18000000005,
+   "kind": "Decrease"
+  },
+  {
+   "position": 6,
+   "label": "Other income",
+   "amount": 28907.59,
+   "start": 279753.2100000001,
+   "end": 308660.8000000001,
+   "top": 308660.8000000001,
+   "kind": "Increase"
+  },
+  {
+   "position": 7,
+   "label": "Tax",
+   "amount": -63245.93,
+   "start": 308660.8000000001,
+   "end": 245414.8700000001,
+   "top": 308660.8000000001,
+   "kind": "Decrease"
+  },
+  {
+   "position": 8,
+   "label": "Total",
+   "amount": 245414.8700000001,
+   "start": 0.0,
+   "end": 245414.8700000001,
+   "top": 245414.8700000001,
+   "kind": "Total"
+  }
+ ]
+}

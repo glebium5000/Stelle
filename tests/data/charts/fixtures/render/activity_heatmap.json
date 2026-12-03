@@ -1,0 +1,1102 @@
+{
+ "template": "activity_heatmap",
+ "name": "Activity by hour and weekday",
+ "group": "fraud",
+ "mapping": {
+  "time": "login_at"
+ },
+ "options": {},
+ "prep": "with counts as (\n  select\n    isodow(\"login_at\")::integer as weekday_number,\n    hour(\"login_at\")::integer as hour,\n    count(*) as row_count\n  from \"rows\"\n  where \"login_at\" is not null\n  group by all\n),\nweekdays as (\n  select *\n  from (values (1, 'Mon'), (2, 'Tue'), (3, 'Wed'), (4, 'Thu'), (5, 'Fri'), (6, 'Sat'), (7, 'Sun'))\n    as t(weekday_number, weekday)\n)\nselect\n  weekdays.weekday_number,\n  weekdays.weekday,\n  hours.hour::integer as hour,\n  coalesce(counts.row_count, 0) as row_count\nfrom weekdays\ncross join range(24) as hours(hour)\nleft join counts\n  on counts.weekday_number = weekdays.weekday_number and counts.hour = hours.hour\norder by weekdays.weekday_number, hours.hour",
+ "spec": {
+  "mark": {
+   "type": "rect"
+  },
+  "encoding": {
+   "x": {
+    "field": "hour",
+    "type": "ordinal",
+    "title": "Hour of login_at",
+    "axis": {
+     "labelAngle": 0
+    },
+    "scale": {
+     "domain": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23
+     ]
+    }
+   },
+   "y": {
+    "field": "weekday",
+    "type": "ordinal",
+    "title": null,
+    "scale": {
+     "domain": [
+      "Mon",
+      "Tue",
+      "Wed",
+      "Thu",
+      "Fri",
+      "Sat",
+      "Sun"
+     ]
+    }
+   },
+   "color": {
+    "field": "row_count",
+    "type": "quantitative",
+    "title": "Rows"
+   },
+   "tooltip": [
+    {
+     "field": "weekday",
+     "type": "nominal",
+     "title": "Weekday"
+    },
+    {
+     "field": "hour",
+     "type": "ordinal",
+     "title": "Hour"
+    },
+    {
+     "field": "row_count",
+     "type": "quantitative",
+     "title": "Rows",
+     "format": ","
+    }
+   ]
+  }
+ },
+ "rows": [
+  {
+   "weekday_number": 1,
+   "weekday": "Mon",
+   "hour": 0,
+   "row_count": 1
+  },
+  {
+   "weekday_number": 1,
+   "weekday": "Mon",
+   "hour": 1,
+   "row_count": 3
+  },
+  {
+   "weekday_number": 1,
+   "weekday": "Mon",
+   "hour": 2,
+   "row_count": 0
+  },
+  {
+   "weekday_number": 1,
+   "weekday": "Mon",
+   "hour": 3,
+   "row_count": 0
+  },
+  {
+   "weekday_number": 1,
+   "weekday": "Mon",
+   "hour": 4,
+   "row_count": 1
+  },
+  {
+   "weekday_number": 1,
+   "weekday": "Mon",
+   "hour": 5,
+   "row_count": 3
+  },
+  {
+   "weekday_number": 1,
+   "weekday": "Mon",
+   "hour": 6,
+   "row_count": 7
+  },
+  {
+   "weekday_number": 1,
+   "weekday": "Mon",
+   "hour": 7,
+   "row_count": 7
+  },
+  {
+   "weekday_number": 1,
+   "weekday": "Mon",
+   "hour": 8,
+   "row_count": 9
+  },
+  {
+   "weekday_number": 1,
+   "weekday": "Mon",
+   "hour": 9,
+   "row_count": 11
+  },
+  {
+   "weekday_number": 1,
+   "weekday": "Mon",
+   "hour": 10,
+   "row_count": 9
+  },
+  {
+   "weekday_number": 1,
+   "weekday": "Mon",
+   "hour": 11,
+   "row_count": 10
+  },
+  {
+   "weekday_number": 1,
+   "weekday": "Mon",
+   "hour": 12,
+   "row_count": 8
+  },
+  {
+   "weekday_number": 1,
+   "weekday": "Mon",
+   "hour": 13,
+   "row_count": 12
+  },
+  {
+   "weekday_number": 1,
+   "weekday": "Mon",
+   "hour": 14,
+   "row_count": 17
+  },
+  {
+   "weekday_number": 1,
+   "weekday": "Mon",
+   "hour": 15,
+   "row_count": 11
+  },
+  {
+   "weekday_number": 1,
+   "weekday": "Mon",
+   "hour": 16,
+   "row_count": 13
+  },
+  {
+   "weekday_number": 1,
+   "weekday": "Mon",
+   "hour": 17,
+   "row_count": 12
+  },
+  {
+   "weekday_number": 1,
+   "weekday": "Mon",
+   "hour": 18,
+   "row_count": 11
+  },
+  {
+   "weekday_number": 1,
+   "weekday": "Mon",
+   "hour": 19,
+   "row_count": 11
+  },
+  {
+   "weekday_number": 1,
+   "weekday": "Mon",
+   "hour": 20,
+   "row_count": 24
+  },
+  {
+   "weekday_number": 1,
+   "weekday": "Mon",
+   "hour": 21,
+   "row_count": 4
+  },
+  {
+   "weekday_number": 1,
+   "weekday": "Mon",
+   "hour": 22,
+   "row_count": 6
+  },
+  {
+   "weekday_number": 1,
+   "weekday": "Mon",
+   "hour": 23,
+   "row_count": 8
+  },
+  {
+   "weekday_number": 2,
+   "weekday": "Tue",
+   "hour": 0,
+   "row_count": 3
+  },
+  {
+   "weekday_number": 2,
+   "weekday": "Tue",
+   "hour": 1,
+   "row_count": 1
+  },
+  {
+   "weekday_number": 2,
+   "weekday": "Tue",
+   "hour": 2,
+   "row_count": 0
+  },
+  {
+   "weekday_number": 2,
+   "weekday": "Tue",
+   "hour": 3,
+   "row_count": 1
+  },
+  {
+   "weekday_number": 2,
+   "weekday": "Tue",
+   "hour": 4,
+   "row_count": 3
+  },
+  {
+   "weekday_number": 2,
+   "weekday": "Tue",
+   "hour": 5,
+   "row_count": 4
+  },
+  {
+   "weekday_number": 2,
+   "weekday": "Tue",
+   "hour": 6,
+   "row_count": 4
+  },
+  {
+   "weekday_number": 2,
+   "weekday": "Tue",
+   "hour": 7,
+   "row_count": 6
+  },
+  {
+   "weekday_number": 2,
+   "weekday": "Tue",
+   "hour": 8,
+   "row_count": 10
+  },
+  {
+   "weekday_number": 2,
+   "weekday": "Tue",
+   "hour": 9,
+   "row_count": 10
+  },
+  {
+   "weekday_number": 2,
+   "weekday": "Tue",
+   "hour": 10,
+   "row_count": 12
+  },
+  {
+   "weekday_number": 2,
+   "weekday": "Tue",
+   "hour": 11,
+   "row_count": 15
+  },
+  {
+   "weekday_number": 2,
+   "weekday": "Tue",
+   "hour": 12,
+   "row_count": 8
+  },
+  {
+   "weekday_number": 2,
+   "weekday": "Tue",
+   "hour": 13,
+   "row_count": 7
+  },
+  {
+   "weekday_number": 2,
+   "weekday": "Tue",
+   "hour": 14,
+   "row_count": 12
+  },
+  {
+   "weekday_number": 2,
+   "weekday": "Tue",
+   "hour": 15,
+   "row_count": 6
+  },
+  {
+   "weekday_number": 2,
+   "weekday": "Tue",
+   "hour": 16,
+   "row_count": 11
+  },
+  {
+   "weekday_number": 2,
+   "weekday": "Tue",
+   "hour": 17,
+   "row_count": 11
+  },
+  {
+   "weekday_number": 2,
+   "weekday": "Tue",
+   "hour": 18,
+   "row_count": 15
+  },
+  {
+   "weekday_number": 2,
+   "weekday": "Tue",
+   "hour": 19,
+   "row_count": 15
+  },
+  {
+   "weekday_number": 2,
+   "weekday": "Tue",
+   "hour": 20,
+   "row_count": 14
+  },
+  {
+   "weekday_number": 2,
+   "weekday": "Tue",
+   "hour": 21,
+   "row_count": 10
+  },
+  {
+   "weekday_number": 2,
+   "weekday": "Tue",
+   "hour": 22,
+   "row_count": 3
+  },
+  {
+   "weekday_number": 2,
+   "weekday": "Tue",
+   "hour": 23,
+   "row_count": 3
+  },
+  {
+   "weekday_number": 3,
+   "weekday": "Wed",
+   "hour": 0,
+   "row_count": 0
+  },
+  {
+   "weekday_number": 3,
+   "weekday": "Wed",
+   "hour": 1,
+   "row_count": 1
+  },
+  {
+   "weekday_number": 3,
+   "weekday": "Wed",
+   "hour": 2,
+   "row_count": 1
+  },
+  {
+   "weekday_number": 3,
+   "weekday": "Wed",
+   "hour": 3,
+   "row_count": 0
+  },
+  {
+   "weekday_number": 3,
+   "weekday": "Wed",
+   "hour": 4,
+   "row_count": 3
+  },
+  {
+   "weekday_number": 3,
+   "weekday": "Wed",
+   "hour": 5,
+   "row_count": 3
+  },
+  {
+   "weekday_number": 3,
+   "weekday": "Wed",
+   "hour": 6,
+   "row_count": 2
+  },
+  {
+   "weekday_number": 3,
+   "weekday": "Wed",
+   "hour": 7,
+   "row_count": 9
+  },
+  {
+   "weekday_number": 3,
+   "weekday": "Wed",
+   "hour": 8,
+   "row_count": 10
+  },
+  {
+   "weekday_number": 3,
+   "weekday": "Wed",
+   "hour": 9,
+   "row_count": 12
+  },
+  {
+   "weekday_number": 3,
+   "weekday": "Wed",
+   "hour": 10,
+   "row_count": 8
+  },
+  {
+   "weekday_number": 3,
+   "weekday": "Wed",
+   "hour": 11,
+   "row_count": 5
+  },
+  {
+   "weekday_number": 3,
+   "weekday": "Wed",
+   "hour": 12,
+   "row_count": 10
+  },
+  {
+   "weekday_number": 3,
+   "weekday": "Wed",
+   "hour": 13,
+   "row_count": 9
+  },
+  {
+   "weekday_number": 3,
+   "weekday": "Wed",
+   "hour": 14,
+   "row_count": 7
+  },
+  {
+   "weekday_number": 3,
+   "weekday": "Wed",
+   "hour": 15,
+   "row_count": 8
+  },
+  {
+   "weekday_number": 3,
+   "weekday": "Wed",
+   "hour": 16,
+   "row_count": 9
+  },
+  {
+   "weekday_number": 3,
+   "weekday": "Wed",
+   "hour": 17,
+   "row_count": 12
+  },
+  {
+   "weekday_number": 3,
+   "weekday": "Wed",
+   "hour": 18,
+   "row_count": 16
+  },
+  {
+   "weekday_number": 3,
+   "weekday": "Wed",
+   "hour": 19,
+   "row_count": 17
+  },
+  {
+   "weekday_number": 3,
+   "weekday": "Wed",
+   "hour": 20,
+   "row_count": 17
+  },
+  {
+   "weekday_number": 3,
+   "weekday": "Wed",
+   "hour": 21,
+   "row_count": 10
+  },
+  {
+   "weekday_number": 3,
+   "weekday": "Wed",
+   "hour": 22,
+   "row_count": 10
+  },
+  {
+   "weekday_number": 3,
+   "weekday": "Wed",
+   "hour": 23,
+   "row_count": 2
+  },
+  {
+   "weekday_number": 4,
+   "weekday": "Thu",
+   "hour": 0,
+   "row_count": 3
+  },
+  {
+   "weekday_number": 4,
+   "weekday": "Thu",
+   "hour": 1,
+   "row_count": 0
+  },
+  {
+   "weekday_number": 4,
+   "weekday": "Thu",
+   "hour": 2,
+   "row_count": 0
+  },
+  {
+   "weekday_number": 4,
+   "weekday": "Thu",
+   "hour": 3,
+   "row_count": 0
+  },
+  {
+   "weekday_number": 4,
+   "weekday": "Thu",
+   "hour": 4,
+   "row_count": 0
+  },
+  {
+   "weekday_number": 4,
+   "weekday": "Thu",
+   "hour": 5,
+   "row_count": 1
+  },
+  {
+   "weekday_number": 4,
+   "weekday": "Thu",
+   "hour": 6,
+   "row_count": 10
+  },
+  {
+   "weekday_number": 4,
+   "weekday": "Thu",
+   "hour": 7,
+   "row_count": 11
+  },
+  {
+   "weekday_number": 4,
+   "weekday": "Thu",
+   "hour": 8,
+   "row_count": 9
+  },
+  {
+   "weekday_number": 4,
+   "weekday": "Thu",
+   "hour": 9,
+   "row_count": 13
+  },
+  {
+   "weekday_number": 4,
+   "weekday": "Thu",
+   "hour": 10,
+   "row_count": 7
+  },
+  {
+   "weekday_number": 4,
+   "weekday": "Thu",
+   "hour": 11,
+   "row_count": 6
+  },
+  {
+   "weekday_number": 4,
+   "weekday": "Thu",
+   "hour": 12,
+   "row_count": 8
+  },
+  {
+   "weekday_number": 4,
+   "weekday": "Thu",
+   "hour": 13,
+   "row_count": 13
+  },
+  {
+   "weekday_number": 4,
+   "weekday": "Thu",
+   "hour": 14,
+   "row_count": 10
+  },
+  {
+   "weekday_number": 4,
+   "weekday": "Thu",
+   "hour": 15,
+   "row_count": 7
+  },
+  {
+   "weekday_number": 4,
+   "weekday": "Thu",
+   "hour": 16,
+   "row_count": 8
+  },
+  {
+   "weekday_number": 4,
+   "weekday": "Thu",
+   "hour": 17,
+   "row_count": 6
+  },
+  {
+   "weekday_number": 4,
+   "weekday": "Thu",
+   "hour": 18,
+   "row_count": 21
+  },
+  {
+   "weekday_number": 4,
+   "weekday": "Thu",
+   "hour": 19,
+   "row_count": 14
+  },
+  {
+   "weekday_number": 4,
+   "weekday": "Thu",
+   "hour": 20,
+   "row_count": 14
+  },
+  {
+   "weekday_number": 4,
+   "weekday": "Thu",
+   "hour": 21,
+   "row_count": 12
+  },
+  {
+   "weekday_number": 4,
+   "weekday": "Thu",
+   "hour": 22,
+   "row_count": 8
+  },
+  {
+   "weekday_number": 4,
+   "weekday": "Thu",
+   "hour": 23,
+   "row_count": 4
+  },
+  {
+   "weekday_number": 5,
+   "weekday": "Fri",
+   "hour": 0,
+   "row_count": 0
+  },
+  {
+   "weekday_number": 5,
+   "weekday": "Fri",
+   "hour": 1,
+   "row_count": 1
+  },
+  {
+   "weekday_number": 5,
+   "weekday": "Fri",
+   "hour": 2,
+   "row_count": 1
+  },
+  {
+   "weekday_number": 5,
+   "weekday": "Fri",
+   "hour": 3,
+   "row_count": 1
+  },
+  {
+   "weekday_number": 5,
+   "weekday": "Fri",
+   "hour": 4,
+   "row_count": 2
+  },
+  {
+   "weekday_number": 5,
+   "weekday": "Fri",
+   "hour": 5,
+   "row_count": 6
+  },
+  {
+   "weekday_number": 5,
+   "weekday": "Fri",
+   "hour": 6,
+   "row_count": 4
+  },
+  {
+   "weekday_number": 5,
+   "weekday": "Fri",
+   "hour": 7,
+   "row_count": 8
+  },
+  {
+   "weekday_number": 5,
+   "weekday": "Fri",
+   "hour": 8,
+   "row_count": 14
+  },
+  {
+   "weekday_number": 5,
+   "weekday": "Fri",
+   "hour": 9,
+   "row_count": 6
+  },
+  {
+   "weekday_number": 5,
+   "weekday": "Fri",
+   "hour": 10,
+   "row_count": 11
+  },
+  {
+   "weekday_number": 5,
+   "weekday": "Fri",
+   "hour": 11,
+   "row_count": 14
+  },
+  {
+   "weekday_number": 5,
+   "weekday": "Fri",
+   "hour": 12,
+   "row_count": 8
+  },
+  {
+   "weekday_number": 5,
+   "weekday": "Fri",
+   "hour": 13,
+   "row_count": 10
+  },
+  {
+   "weekday_number": 5,
+   "weekday": "Fri",
+   "hour": 14,
+   "row_count": 8
+  },
+  {
+   "weekday_number": 5,
+   "weekday": "Fri",
+   "hour": 15,
+   "row_count": 11
+  },
+  {
+   "weekday_number": 5,
+   "weekday": "Fri",
+   "hour": 16,
+   "row_count": 9
+  },
+  {
+   "weekday_number": 5,
+   "weekday": "Fri",
+   "hour": 17,
+   "row_count": 4
+  },
+  {
+   "weekday_number": 5,
+   "weekday": "Fri",
+   "hour": 18,
+   "row_count": 12
+  },
+  {
+   "weekday_number": 5,
+   "weekday": "Fri",
+   "hour": 19,
+   "row_count": 22
+  },
+  {
+   "weekday_number": 5,
+   "weekday": "Fri",
+   "hour": 20,
+   "row_count": 20
+  },
+  {
+   "weekday_number": 5,
+   "weekday": "Fri",
+   "hour": 21,
+   "row_count": 8
+  },
+  {
+   "weekday_number": 5,
+   "weekday": "Fri",
+   "hour": 22,
+   "row_count": 4
+  },
+  {
+   "weekday_number": 5,
+   "weekday": "Fri",
+   "hour": 23,
+   "row_count": 2
+  },
+  {
+   "weekday_number": 6,
+   "weekday": "Sat",
+   "hour": 0,
+   "row_count": 1
+  },
+  {
+   "weekday_number": 6,
+   "weekday": "Sat",
+   "hour": 1,
+   "row_count": 1
+  },
+  {
+   "weekday_number": 6,
+   "weekday": "Sat",
+   "hour": 2,
+   "row_count": 2
+  },
+  {
+   "weekday_number": 6,
+   "weekday": "Sat",
+   "hour": 3,
+   "row_count": 124
+  },
+  {
+   "weekday_number": 6,
+   "weekday": "Sat",
+   "hour": 4,
+   "row_count": 3
+  },
+  {
+   "weekday_number": 6,
+   "weekday": "Sat",
+   "hour": 5,
+   "row_count": 2
+  },
+  {
+   "weekday_number": 6,
+   "weekday": "Sat",
+   "hour": 6,
+   "row_count": 6
+  },
+  {
+   "weekday_number": 6,
+   "weekday": "Sat",
+   "hour": 7,
+   "row_count": 12
+  },
+  {
+   "weekday_number": 6,
+   "weekday": "Sat",
+   "hour": 8,
+   "row_count": 7
+  },
+  {
+   "weekday_number": 6,
+   "weekday": "Sat",
+   "hour": 9,
+   "row_count": 11
+  },
+  {
+   "weekday_number": 6,
+   "weekday": "Sat",
+   "hour": 10,
+   "row_count": 11
+  },
+  {
+   "weekday_number": 6,
+   "weekday": "Sat",
+   "hour": 11,
+   "row_count": 8
+  },
+  {
+   "weekday_number": 6,
+   "weekday": "Sat",
+   "hour": 12,
+   "row_count": 10
+  },
+  {
+   "weekday_number": 6,
+   "weekday": "Sat",
+   "hour": 13,
+   "row_count": 10
+  },
+  {
+   "weekday_number": 6,
+   "weekday": "Sat",
+   "hour": 14,
+   "row_count": 8
+  },
+  {
+   "weekday_number": 6,
+   "weekday": "Sat",
+   "hour": 15,
+   "row_count": 12
+  },
+  {
+   "weekday_number": 6,
+   "weekday": "Sat",
+   "hour": 16,
+   "row_count": 4
+  },
+  {
+   "weekday_number": 6,
+   "weekday": "Sat",
+   "hour": 17,
+   "row_count": 9
+  },
+  {
+   "weekday_number": 6,
+   "weekday": "Sat",
+   "hour": 18,
+   "row_count": 14
+  },
+  {
+   "weekday_number": 6,
+   "weekday": "Sat",
+   "hour": 19,
+   "row_count": 18
+  },
+  {
+   "weekday_number": 6,
+   "weekday": "Sat",
+   "hour": 20,
+   "row_count": 21
+  },
+  {
+   "weekday_number": 6,
+   "weekday": "Sat",
+   "hour": 21,
+   "row_count": 7
+  },
+  {
+   "weekday_number": 6,
+   "weekday": "Sat",
+   "hour": 22,
+   "row_count": 10
+  },
+  {
+   "weekday_number": 6,
+   "weekday": "Sat",
+   "hour": 23,
+   "row_count": 1
+  },
+  {
+   "weekday_number": 7,
+   "weekday": "Sun",
+   "hour": 0,
+   "row_count": 0
+  },
+  {
+   "weekday_number": 7,
+   "weekday": "Sun",
+   "hour": 1,
+   "row_count": 1
+  },
+  {
+   "weekday_number": 7,
+   "weekday": "Sun",
+   "hour": 2,
+   "row_count": 1
+  },
+  {
+   "weekday_number": 7,
+   "weekday": "Sun",
+   "hour": 3,
+   "row_count": 126
+  },
+  {
+   "weekday_number": 7,
+   "weekday": "Sun",
+   "hour": 4,
+   "row_count": 1
+  },
+  {
+   "weekday_number": 7,
+   "weekday": "Sun",
+   "hour": 5,
+   "row_count": 1
+  },
+  {
+   "weekday_number": 7,
+   "weekday": "Sun",
+   "hour": 6,
+   "row_count": 6
+  },
+  {
+   "weekday_number": 7,
+   "weekday": "Sun",
+   "hour": 7,
+   "row_count": 13
+  },
+  {
+   "weekday_number": 7,
+   "weekday": "Sun",
+   "hour": 8,
+   "row_count": 15
+  },
+  {
+   "weekday_number": 7,
+   "weekday": "Sun",
+   "hour": 9,
+   "row_count": 13
+  },
+  {
+   "weekday_number": 7,
+   "weekday": "Sun",
+   "hour": 10,
+   "row_count": 10
+  },
+  {
+   "weekday_number": 7,
+   "weekday": "Sun",
+   "hour": 11,
+   "row_count": 8
+  },
+  {
+   "weekday_number": 7,
+   "weekday": "Sun",
+   "hour": 12,
+   "row_count": 14
+  },
+  {
+   "weekday_number": 7,
+   "weekday": "Sun",
+   "hour": 13,
+   "row_count": 7
+  },
+  {
+   "weekday_number": 7,
+   "weekday": "Sun",
+   "hour": 14,
+   "row_count": 9
+  },
+  {
+   "weekday_number": 7,
+   "weekday": "Sun",
+   "hour": 15,
+   "row_count": 5
+  },
+  {
+   "weekday_number": 7,
+   "weekday": "Sun",
+   "hour": 16,
+   "row_count": 10
+  },
+  {
+   "weekday_number": 7,
+   "weekday": "Sun",
+   "hour": 17,
+   "row_count": 11
+  },
+  {
+   "weekday_number": 7,
+   "weekday": "Sun",
+   "hour": 18,
+   "row_count": 12
+  },
+  {
+   "weekday_number": 7,
+   "weekday": "Sun",
+   "hour": 19,
+   "row_count": 17
+  },
+  {
+   "weekday_number": 7,
+   "weekday": "Sun",
+   "hour": 20,
+   "row_count": 13
+  },
+  {
+   "weekday_number": 7,
+   "weekday": "Sun",
+   "hour": 21,
+   "row_count": 13
+  },
+  {
+   "weekday_number": 7,
+   "weekday": "Sun",
+   "hour": 22,
+   "row_count": 6
+  },
+  {
+   "weekday_number": 7,
+   "weekday": "Sun",
+   "hour": 23,
+   "row_count": 2
+  }
+ ]
+}

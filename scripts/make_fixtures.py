@@ -4,6 +4,7 @@
     uv run python scripts/make_fixtures.py game-events --out data/game_events.parquet
     uv run python scripts/make_fixtures.py messy --out data/messy
     uv run python scripts/make_fixtures.py big-parquet --out data/big.parquet
+    uv run python scripts/make_fixtures.py charts --out tests/data/charts/fixtures
 
 big-parquet writes more than 4 GB. It's never run by the tests.
 """
@@ -12,7 +13,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from fixtures import big_parquet, game_events, messy, transactions
+from fixtures import big_parquet, charts, game_events, messy, transactions
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -38,6 +39,10 @@ def main(argv: list[str] | None = None) -> int:
     bp.add_argument("--seed", type=int, default=42)
     bp.add_argument("--out", type=Path, required=True)
 
+    ch = sub.add_parser("charts", help="one small dataset per chart template, and what it draws")
+    ch.add_argument("--seed", type=int, default=charts.DEFAULT_SEED)
+    ch.add_argument("--out", type=Path, required=True)
+
     args = parser.parse_args(argv)
     if args.what == "transactions":
         written = [transactions.generate(args.out, rows=args.rows, seed=args.seed)]
@@ -45,6 +50,8 @@ def main(argv: list[str] | None = None) -> int:
         written = [game_events.generate(args.out, players=args.players, seed=args.seed)]
     elif args.what == "messy":
         written = messy.generate(args.out, seed=args.seed)
+    elif args.what == "charts":
+        written = charts.generate(args.out, seed=args.seed)
     else:
         written = [big_parquet.generate(args.out, target_bytes=args.bytes, seed=args.seed)]
     for path in written:
