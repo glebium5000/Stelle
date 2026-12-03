@@ -56,7 +56,9 @@ def write_export(
     tmp = path.with_name(path.name + ".tmp")
     try:
         if fmt == "csv":
-            with pacsv.CSVWriter(str(tmp), schema) as writer:
+            # Open the file here so it's closed before the rename. On Windows a
+            # CSVWriter given a path can keep its handle, and the rename fails.
+            with pa.OSFile(str(tmp), "wb") as sink, pacsv.CSVWriter(sink, schema) as writer:  # pyright: ignore[reportArgumentType]
                 for batch in batches:
                     writer.write_batch(batch)
         elif fmt == "parquet":
