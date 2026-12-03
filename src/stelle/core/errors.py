@@ -93,6 +93,11 @@ ErrorCode = Literal[
     # API client: import (STL-11)
     "import_failed",
     "import_changed",
+    # Chart templates (STL-15)
+    "chart_template_not_found",
+    "chart_template_exists",
+    "invalid_chart_template",
+    "chart_template_mismatch",
 ]
 
 

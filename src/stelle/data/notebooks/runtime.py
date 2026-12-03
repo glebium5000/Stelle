@@ -1306,7 +1306,7 @@ class NotebookManager:
             notebook, cell=cell, language=language, source=source, after=after, data=data
         )
         _, before, changed, _, _ = result
-        if language != "python" and _python_cells(before) != _python_cells(changed.to_bytes()):
+        if language != "python" and python_cells(before) != python_cells(changed.to_bytes()):
             # Only the always-asking Python actions may add or change Python code.
             raise StelleError(
                 "invalid_cell",
@@ -1371,6 +1371,31 @@ class NotebookManager:
         )
         return path, before, changed, existing.id, kind
 
+    def write_file(self, notebook: str, data: bytes) -> str | None:
+        """Write a notebook's file and let its open copy pick the change up.
+
+        Returns a note for the caller when the web UI holds unsaved edits, since
+        the user then has to pick which version to keep.
+        """
+        path = self.path_of(notebook)
+        self.folder.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
+        try:
+            tmp.write_bytes(data)
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
+        session = self.open_session(notebook)
+        if session is not None:
+            with contextlib.suppress(StelleError):
+                session.sync(force=True)
+            if session.conflict:
+                return (
+                    "The web UI has unsaved edits to this notebook. The user will be "
+                    "asked which version to keep."
+                )
+        return None
+
     def proposal_diff(
         self,
         notebook: str,
@@ -1421,22 +1446,7 @@ class NotebookManager:
         diff = unified_diff(before, after_bytes, self.relative(path))
         note: str | None = None
         if change != "unchanged" or before is None:
-            self.folder.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
-            try:
-                tmp.write_bytes(after_bytes)
-                os.replace(tmp, path)
-            finally:
-                tmp.unlink(missing_ok=True)
-            session = self.open_session(notebook)
-            if session is not None:
-                with contextlib.suppress(StelleError):
-                    session.sync(force=True)
-                if session.conflict:
-                    note = (
-                        "The web UI has unsaved edits to this notebook. The user will be "
-                        "asked which version to keep."
-                    )
+            note = self.write_file(notebook, after_bytes)
         return ProposeCellOut(
             notebook=notebook,
             path=self.relative(path),
@@ -1449,7 +1459,7 @@ class NotebookManager:
         )
 
 
-def _python_cells(data: bytes | None) -> list[tuple[str | None, str]]:
+def python_cells(data: bytes | None) -> list[tuple[str | None, str]]:
     """The Python cells a file holds, as Stelle reads it: id and source, in order."""
     if data is None:
         return []

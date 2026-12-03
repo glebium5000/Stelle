@@ -1052,6 +1052,20 @@ class DataEngine:
         self._save_profile(key, fingerprint, settings, profile)
         return ProfileResult(profile=profile, from_cache=False)
 
+    def cached_profile(self, table: str) -> TableProfile | None:
+        """The profile last kept for a table, if there is one. Nothing runs.
+
+        It isn't checked against the table as it is now, so it suits hints such
+        as how many distinct values a column has, and nothing that must be exact.
+        """
+        try:
+            key = ".".join(_parts(table)).lower()
+            path = self._profile_path(key)
+            cached = _CachedProfile.model_validate_json(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, StelleError):
+            return None
+        return cached.profile if cached.table == key else None
+
     def _fingerprint(
         self,
         cur: duckdb.DuckDBPyConnection,

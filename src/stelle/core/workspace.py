@@ -3,6 +3,7 @@
 Nothing else in the codebase builds these paths by hand.
 """
 
+import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,6 +21,27 @@ _SOURCES_TEMPLATE = """\
 # Refer to passwords and tokens as secret:<name>, never by value.
 sources: []
 """
+
+CONFIG_DIR_ENV = "STELLE_CONFIG_DIR"
+
+
+def user_config_dir() -> Path:
+    """The folder for things every workspace of this user shares, such as chart templates.
+
+    `STELLE_CONFIG_DIR` if it's set. Otherwise `%APPDATA%\\Stelle` on Windows,
+    `~/Library/Application Support/Stelle` on macOS, and `$XDG_CONFIG_HOME/stelle`
+    or `~/.config/stelle` elsewhere. It isn't created until something is saved there.
+    """
+    override = os.environ.get(CONFIG_DIR_ENV)
+    if override:
+        return Path(override).expanduser()
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA")
+        return (Path(base) if base else Path.home() / "AppData" / "Roaming") / "Stelle"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "Stelle"
+    base = os.environ.get("XDG_CONFIG_HOME")
+    return (Path(base) if base else Path.home() / ".config") / "stelle"
 
 
 @dataclass(frozen=True)
@@ -85,6 +107,11 @@ class Workspace:
     @property
     def recipes(self) -> Path:
         return self.root / "recipes"
+
+    @property
+    def chart_templates(self) -> Path:
+        """Chart templates saved to this workspace. Made when the first one is saved."""
+        return self.root / "charts" / "templates"
 
     # Machine state, gitignored
 

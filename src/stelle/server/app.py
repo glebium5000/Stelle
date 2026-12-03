@@ -105,6 +105,8 @@ STATUS: dict[str, int] = {
     "login_not_found": 404,
     "secret_exists": 409,
     "literal_not_found": 404,
+    "chart_template_not_found": 404,
+    "chart_template_exists": 409,
 }
 """HTTP status for each core error code. Anything else is 400."""
 
