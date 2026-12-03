@@ -1,0 +1,45 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:08.664
+Stelle runs on your machine. stelle serve opens it in the browser, signed in.
+
+2
+00:00:08.664 --> 00:00:23.220
+Add a source: a Parquet file of a million card transactions in the workspace.
+
+3
+00:00:23.220 --> 00:00:35.547
+Query it in SQL. Ctrl+Enter runs the statement under the cursor.
+
+4
+00:00:35.547 --> 00:00:49.923
+Every row of every result can be scrolled. The grid keeps three pages in memory.
+
+5
+00:00:49.923 --> 00:01:06.606
+Profile a table: types, nulls, ranges, histograms, and flags that say why.
+
+6
+00:01:06.606 --> 00:01:28.084
+Explain a query: each table, join, filter and column, linked to its SQL.
+
+7
+00:01:28.084 --> 00:01:34.302
+Notebooks are Markdown files with SQL, Python and chart cells.
+
+8
+00:01:34.302 --> 00:01:50.219
+Run all runs each cell in order. Changing a SQL cell reruns the cells that read it.
+
+9
+00:01:50.219 --> 00:02:03.100
+Claude Code asks through stelle mcp. A write waits in Approvals until you decide.
+
+10
+00:02:03.100 --> 00:02:14.958
+Approve it here, with stelle approvals approve, or through the API with the CLI token.
+
+11
+00:02:14.958 --> 00:02:30.062
+Every MCP call is in the audit log. Verify checks the hash chain from end to end.
