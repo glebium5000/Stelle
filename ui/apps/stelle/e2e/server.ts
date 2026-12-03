@@ -1,5 +1,13 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -22,13 +30,48 @@ export type Server = {
   stop: () => void;
 };
 
+/** The chart template fixtures, one CSV per template, named after it. */
+const CHART_FIXTURES = join(REPO, "tests", "data", "charts", "fixtures");
+
+export function chartFixtures(): string[] {
+  return readdirSync(CHART_FIXTURES)
+    .filter((name) => name.endsWith(".csv"))
+    .map((name) => name.slice(0, -".csv".length))
+    .sort();
+}
+
+/**
+ * A notebook with one SQL cell per chart fixture, `<template>_rows`, reading the table
+ * `<template>_sample`. The tables are named so no chart cell shares a name with one.
+ */
+function chartNotebook(title: string): string {
+  const cells = chartFixtures().map(
+    (name) => `\`\`\`sql {#${name}_rows}\nselect * from ${name}_sample\n\`\`\`\n`,
+  );
+  return `# ${title}\n\n${cells.join("\n")}`;
+}
+
 /**
  * A new workspace with the transactions fixture in data/ and the demo notebook in
- * notebooks/, served on a free port.
+ * notebooks/, served on a free port. With `charts`, it also has the chart fixtures in
+ * data/charts/ and two notebooks that read them, `charts` and `every`.
  */
-export async function startServer(rows: number): Promise<Server> {
+export async function startServer(rows: number, { charts = false } = {}): Promise<Server> {
   const workspace = mkdtempSync(join(tmpdir(), "stelle-e2e-"));
+  // Templates saved "for all my workspaces" go here, not into the real config folder.
+  const config = mkdtempSync(join(tmpdir(), "stelle-e2e-config-"));
   stelle(["init", workspace]);
+  if (charts) {
+    mkdirSync(join(workspace, "data", "charts"), { recursive: true });
+    for (const name of chartFixtures()) {
+      copyFileSync(
+        join(CHART_FIXTURES, `${name}.csv`),
+        join(workspace, "data", "charts", `${name}.csv`),
+      );
+    }
+    writeFileSync(join(workspace, "notebooks", "charts.md"), chartNotebook("Charts"));
+    writeFileSync(join(workspace, "notebooks", "every.md"), chartNotebook("Every template"));
+  }
   copyFileSync(
     join(REPO, "examples", "demo", "notebooks", "demo.md"),
     join(workspace, "notebooks", "demo.md"),
@@ -69,7 +112,7 @@ export async function startServer(rows: number): Promise<Server> {
       "-w",
       workspace,
     ],
-    { cwd: REPO, stdio: "ignore" },
+    { cwd: REPO, stdio: "ignore", env: { ...process.env, STELLE_CONFIG_DIR: config } },
   );
   const deadline = Date.now() + 60_000;
   for (;;) {
@@ -98,6 +141,7 @@ export async function startServer(rows: number): Promise<Server> {
       } finally {
         child.kill();
         rmSync(workspace, { recursive: true, force: true });
+        rmSync(config, { recursive: true, force: true });
       }
     },
   };
