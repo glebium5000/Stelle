@@ -38,7 +38,7 @@ Importing `stelle.data` registers the actions. Each workspace gets one `DataEngi
 | `data_job_status` | read | Status of a running query |
 | `data_cancel_job` | read | Stops a running query |
 | `data_history` | read | Searches past queries |
-| `data_schema` | read | Every source, table and column, with types and row counts |
+| `data_schema` | read | Every source with its kind and whether it is linked or imported, and every table and column, with types and row counts |
 | `data_profile_table` | read | A cached or fresh profile of a table |
 | `data_explain_sql` | read | The parts of a statement, each tied to its place in the SQL. Runs nothing |
 | `data_format_sql` | read | Pretty-prints SQL |
