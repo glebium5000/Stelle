@@ -2,6 +2,105 @@
 
 Newest first. Each entry names the task it came from.
 
+## STL-11, 3 Dec 2026
+
+### Dependencies and checks
+
+- No new runtime dependency. The importers, the curl parser and every code generator are written here with the standard library and ruamel.yaml, which STL-10 added.
+- requests 2.34 (Apache-2.0) is a dev dependency, so the tests can run the requests export against the test server. It brings charset-normalizer 3.5 (MIT) and urllib3 2.8 (MIT); idna and certifi were already there. Licence checked in the requests repository's LICENSE file and on each package's PyPI page.
+- Context7 wasn't available in this session, and the Bruno and Insomnia documentation sites didn't resolve from it. The formats were checked against each tool's own source on GitHub: Bruno's `bruno-lang` grammar and Insomnia's v4 and v5 importers. Postman v2.1 and OpenAPI 3.0 and 3.1 were checked against their published schemas.
+- Insomnia's `addTo` values for API key auth (`header`, `queryParams`, `cookie`) come from its source and aren't in its documentation. A value Stelle doesn't know is reported and the request gets no auth.
+
+### Actions
+
+- There are three actions: `api_import` (write), `api_import_preview` (read) and `api_export_code` (read). The brief names two. The preview exists because an approval's summary only sees the call's arguments and can't read the source file, the same reason STL-10 added `api_request_diff`.
+- An MCP client previews, then passes the preview's `requests` as `creates`. The approval lists them. When the approved import runs, it works the plan out again, and if it would create anything else it stops with `import_changed` and writes nothing.
+- A curl command can hold a token, and the arguments go into the approval and the audit log. The input model replaces the command with a masked copy, credentials as references, before anything stores it. Notes about the command, such as unknown options, travel in a hidden field beside it. A command that can't be read doesn't fail during validation, where the error would quote it; the action fails when it runs.
+- From MCP, `api_import` reads only inside the workspace or a folder in `[api] allowed_folders`, never `.stelle/`, with the same checks as body files. The user's own calls read from anywhere.
+- Two new error codes: `import_failed` and `import_changed`.
+
+### What every import does
+
+- One import is one collection: a new one named after the source, or an existing one with `into`.
+- A request whose file is already there is skipped and reported, never overwritten. Into an existing collection, the collection's own base URL, auth, variables and settings stay, and the report says what of the source's was left out.
+- Names become file names: lower case, ASCII, hyphens, at most 60 characters, numbered when two siblings would clash. Order is kept with `order` in the collection or folder file when it isn't alphabetical.
+- Files over 20 MB, more than 5,000 requests, or folders nested more than 10 deep are refused or flattened, and the report says so. JSON and YAML are read with no object construction. YAML is composed, then converted with limits on nodes, depth and aliases, so an alias bomb fails instead of filling memory.
+- Errors name the file and the place, such as `item[2].request.url` or a line and column, and never quote the content. YAML errors give the line and column only, since ruamel's message can quote the text it stopped at.
+
+### Credentials
+
+- Spotted by place and by name: the token of bearer auth, the password of basic and digest auth, an API key's value; the value of `Authorization`, `Proxy-Authorization` and `Cookie` headers and of any header the core's redactor treats as secret; query parameters, form fields, multipart text parts and JSON keys with a secret-looking name (the redactor's list, plus `key`, `apikey`, `access_key`, `sig` and `signature`); variables with such a name or that the source marks as secret (Postman's `secret` type, Bruno's `vars:secret`); and a password in a URL, which moves to basic auth.
+- A value that's a template, like `{{token}}`, isn't a credential. The variable it names is checked where it's defined.
+- Each becomes `{{secret:<collection>_<kind>}}`, such as `bookshop_api_token` or `bookshop_api_x_api_key`. The same value used twice gets one name. A scheme word stays in front: `Bearer {{secret:...}}`.
+- The report lists each secret with where it was found and the hosts its requests go to, from every environment's `base_url`, so the person can store it and set its hosts. The value is only in memory for the length of the import.
+- JSON bodies are changed as text, so a body that's only JSON once its variables are filled in is covered, and its layout stays.
+- The whole `Cookie` header becomes one secret, not each cookie.
+
+### Postman
+
+- v2.1 only. v2.0 and older are refused with a message to export again as v2.1.
+- Folders become folders; folder auth, variables and settings come with them. Request auth `inherit` or none written stays inherited; `noauth` is `none`.
+- Bodies: raw (JSON when the language or content type says so, otherwise text with its content type), urlencoded, formdata with files, file (binary, with the `Content-Type` header as its type), graphql.
+- `:name` path variables become `{{name}}` with the value as a request variable. `{{$guid}}` and `{{$randomUUID}}` become `{{$uuid}}`; other dynamic values are reported.
+- Environment files come with `--env-file`, or on their own into a collection with `into`.
+- Skipped and reported: scripts, saved example responses, turned-off variables, and OAuth 2.0 and AWS Signature auth until STL-12. Other auth types are reported and the request gets none.
+
+### Bruno
+
+- A parser for `.bru` written here, from the `bruno-lang` grammar: blocks at the start of a line, `key: value` entries split at the first colon, `~` for turned off, quoted keys, `'''` multi-line values, text blocks with their two-space indent taken off.
+- The folder must hold `bruno.json`. The collection's name comes from it. `collection.bru` gives the collection's headers, auth and variables. Headers are copied into each request, since Stelle has no collection headers.
+- Requests are ordered by `meta.seq`, folders before requests. `type: graphql` and `type: http` come in; other types are reported.
+- `params:query` replaces the URL's own query; `params:path` gives `:name` its value. `settings` gives timeout, redirects and max redirects.
+- Environments come from `environments/*.bru`. Variables listed in `vars:secret` become references.
+- Skipped and reported: scripts, tests, assertions, post-response variables, `process.env` references, and OAuth 2.0 and AWS auth. File paths are kept as Bruno wrote them, relative to the Bruno folder, and the report says to copy the files.
+
+### Insomnia
+
+- v4 JSON (`__export_format: 4`) and v5 YAML (`type: collection.insomnia.rest/5.0`).
+- Request groups are folders, in Insomnia's order. Several workspaces in one export become top-level folders.
+- The base environment holds the collection's variables; each sub-environment is an environment. Nested values are flattened with dots, so `admin.password`.
+- `{{ _.name }}` becomes `{{name}}`. `{% %}` tags, which come from Insomnia and its plugins, are left as text and reported.
+- In v5, folder headers are copied into each request.
+- Bearer auth with a prefix other than `Bearer` becomes an `Authorization` header. Auth marked `disabled` is none.
+- Skipped and reported: gRPC, WebSocket and Socket.IO requests, tests, scripts, cookie jars that hold cookies, and OAuth 2.0 and AWS IAM auth until STL-12.
+
+### OpenAPI
+
+- 3.0 and 3.1, JSON or YAML. Swagger 2.0 is refused with a message to convert it.
+- One request per operation, in folders by tag, in the order of `tags` and then as found. Untagged operations sit at the top.
+- Named by `summary`, then `operationId`, then `METHOD /path`; the file is named by `operationId` when there is one.
+- Path parameters become `{{name}}` in the URL. Path, query and header parameters become request variables with their example. A query or header parameter that isn't required is written turned off. Cookie parameters are reported.
+- The body is the first example, else built from the schema: examples, defaults, enums, `allOf`, `oneOf` and `anyOf`, eight levels deep, with a schema that refers to itself stopping at `null`. JSON is preferred, then form, multipart and plain text. A multipart file points at a placeholder under `files/`, and the report says so.
+- `servers` become environments with `base_url`, server variables taking their defaults, and the first is the collection's base URL.
+- Security: HTTP bearer, basic and digest, and API keys in a header or the query, with the secret named after the scheme. OAuth 2.0 and OpenID Connect are reported until STL-12. The operation's security wins over the file's.
+- `$ref`s inside the file are followed. A loop fails with `import_failed` naming the chain. A `$ref` to another file or URL is reported and the part is left out.
+- Webhooks and callbacks are reported.
+
+### curl
+
+- One command. Text after a pipe, `;`, `&&` or a redirect is ignored and reported.
+- bash quoting: single quotes, double quotes with `\` before `$`, `` ` ``, `"`, `\` and a newline, `$'...'` with C escapes, backslash outside quotes, line continuations and `#` comments. Nothing is expanded: `$HOME` stays as text.
+- Windows cmd quoting is used when the command has `^"`, a caret at a line end, or `curl.exe`. Carets come out first, outside double quotes only, the way cmd does it, and then the words are split by the rules Windows programs use for their arguments.
+- Options: `-X`, `-H`, `-d`, `--data-raw`, `--data-binary`, `--data-urlencode`, `--json`, `-F`, `--form-string`, `-u`, `--digest`, `--oauth2-bearer`, `-b`, `-G`, `-I`, `-L`, `--max-redirs`, `-k`, `--http2`, `-m`, `-A`, `-e`, and `--compressed` (Stelle always asks for compressed responses). Short options can be grouped. Options that change nothing about the request, like `-s` and `-v`, are dropped quietly. Others are reported with whether a value was taken with them.
+- With no `-L`, the request doesn't follow redirects, because curl doesn't.
+- The body type comes from the data and `Content-Type`: JSON, form when every piece is `name=value`, binary for `--data-binary @file`, text otherwise. `-d @file` reads nothing and is reported.
+- A single `Authorization: Bearer` or `Basic` header becomes auth.
+
+### Export
+
+- Built from the same plan a send uses, so headers, auth, query and body come out in the order Stelle sends them, with the chosen environment's variables filled in.
+- Secrets are never resolved. curl keeps `{{secret:name}}`. Code reads each one from `STELLE_SECRET_<NAME>`, the variable the env secret store reads, with a comment saying which.
+- For an MCP client, a credential written out in the request file, rather than kept in the secret store, comes out as `[redacted]`. The user's own calls get the file as it is.
+- Body files are written as paths relative to the workspace, and the notes say to run the code from there.
+- curl for bash: words in single quotes, `'` written as `'\''`, and words made only of letters, digits and `_./:=@,+-` left bare. `-X` only when the method isn't what curl would pick. `--globoff` when the URL has brackets or braces.
+- curl for PowerShell: `curl.exe`, so PowerShell's own `curl` alias doesn't take it, words in single quotes with `'` doubled, words starting with `@` always quoted, lines joined with a backtick. JSON needs PowerShell 7.3 or later, which passes quotes inside arguments through, and the notes say so.
+- Python: httpx with a `Client` that carries redirects, timeout and TLS; requests with a `Session`. fetch: an ES module for Node 20 or later. Go: one `main` with only the imports it uses.
+- What a library can't do is a comment in the code: digest auth in fetch and Go, TLS checks in fetch, HTTP/2 in requests.
+
+### Found along the way
+
+- `RequestSettings` writes `timeout_seconds: null` whenever any other setting is set, because its field serializer stops `exclude_defaults` from leaving the field out. The file still reads back the same. It's in the STL-10 model, which this task doesn't touch, so it's left for a follow-up.
+
 ## STL-12, 3 Dec 2026
 
 ### Dependencies and checks

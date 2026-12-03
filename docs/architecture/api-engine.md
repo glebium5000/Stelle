@@ -29,6 +29,9 @@ There is no UI for it yet. You use it through `stelle api send`, the actions ove
 | `quiet.py` | Silences httpx, httpcore and Authlib logging while a request or token call is in flight |
 
 Routes that aren't actions are in `src/stelle/server/api_routes.py`: browser sign-in, token status, moving a credential, and `/oauth/callback`.
+| `transfer.py` | The import and export actions |
+| `importers/` | Reading Postman, Bruno, Insomnia, OpenAPI and curl, taking credentials out, and laying the result out as files |
+| `exporters/` | Writing a request as curl or code |
 
 ## Actions
 
@@ -45,6 +48,9 @@ Routes that aren't actions are in `src/stelle/server/api_routes.py`: browser sig
 | `api_send_saved` | network | Sends a saved request |
 | `api_send` | network | Sends a request that isn't saved |
 | `api_save_request` | write | Creates or changes one request file |
+| `api_import_preview` | read | What `api_import` would bring in, without writing anything |
+| `api_import` | write | Imports a file or a curl command into a new or existing collection |
+| `api_export_code` | read | A saved request as curl or code |
 
 `api_send_status` and `api_cancel_send` follow a send that outlasts `wait_seconds`, the way `data_job_status` and `data_cancel_job` follow a query. `api_request_diff` is how an approval shows its diff: a summary can't read the workspace, so the approvals screen calls this with the waiting call's arguments. Once a save is approved, the diff that was applied is in the result.
 
@@ -331,6 +337,39 @@ Compressed responses are decoded: gzip, deflate and Brotli.
 
 `api_cancel_send` stops a send at once, whether it's connecting, waiting or downloading. The send is recorded as `cancelled`, without a response, and a half-written cache file is removed.
 
+## Import and export
+
+`stelle.api.importers` reads a Postman v2.1 collection or environment, a Bruno folder, an Insomnia v4 or v5 export, an OpenAPI 3.0 or 3.1 file, or one curl command, and turns it into collection files. `stelle.api.exporters` writes a saved request as curl for bash or PowerShell, or as httpx, requests, fetch or Go code. Neither uses a third-party converter. `docs/decisions.md` has how each format maps, under STL-11.
+
+### Importing
+
+An import goes through four steps:
+
+1. Read the source. From MCP, only a file inside the workspace or a folder in `[api] allowed_folders`, never `.stelle/`. Files over 20 MB are refused.
+2. Turn it into a draft with the format's importer: folders, requests, environments, collection variables and auth, and a list of what was left out.
+3. Replace every credential with a `{{secret:<name>}}` reference (`importers/credentials.py`).
+4. Lay the draft out as files (`importers/writer.py`), skipping any request whose file is already there.
+
+`api_import_preview` stops after step 4 and returns the report. `api_import` writes the files. Everything goes into one collection: a new one named after the source, or an existing one with `into`, which keeps its own base URL, auth and variables.
+
+The report lists the requests, folders and environments that came in, each thing left out with where it was and why, and `credentials`: each secret the imported files refer to, where the source had it, and the hosts its requests go to. Put each value in the secret store and set its hosts before sending.
+
+An MCP client calls `api_import_preview` first and passes its `requests` as `creates`. The approval lists them. If the import would create anything else by the time it's approved, it stops with `import_changed`.
+
+A curl command can hold a token, and an MCP call's arguments are kept in the approval and the audit log. So the input model replaces the command with a copy that has its credentials as references before anything keeps it.
+
+### Exporting
+
+An export starts from the same plan a send uses, with the chosen environment's variables filled in, so the code sends the same method, address, headers, auth and body in the same order.
+
+Secrets are never filled in. curl keeps `{{secret:name}}`. Code reads each secret from its `STELLE_SECRET_<NAME>` environment variable, the one the env secret store reads, with a comment saying which. `uses` in the result lists them. For an MCP client, a credential written out in the request file comes out as `[redacted]`.
+
+Body files are paths relative to the workspace, so run the code from there. What a library can't do, such as digest auth in fetch, is a comment in the code and a line in `notes`.
+
+### Tests
+
+`tests/api/fixtures/import/` has a hand-written export for each format with folders, variables, several body types, auth and credentials, and broken ones: bad JSON, an old version of each format, a `$ref` loop and a Bruno folder without `bruno.json`. `test_export_against_server.py` sends a set of requests with Stelle, then runs the curl export in bash and the httpx and requests exports in Python against the test server and checks the server got the same thing. It parses the fetch export with Node and the Go export with gofmt. Each is skipped if its tool isn't installed.
+
 ## History
 
 Every send that reaches the network is recorded under `.stelle/api/history/`: one row in `history.sqlite`, and the response body in `bodies/`. An entry holds:
@@ -371,6 +410,9 @@ stelle api cookies clear <collection> [--env name]
 stelle api auth login <collection>/<path> [--env name] [--no-browser]
 stelle api auth status [<collection>/<path>] [--env name] [--json]
 stelle api secrets move <collection>/<path> <field> <name> --host <host> [--host <host> ...]
+stelle api import <file> [--into collection] [--format auto|postman|bruno|insomnia|openapi|curl] [--name name] [--env-file file ...] [--json]
+stelle api import --curl '<command>' [--into collection] [--json]
+stelle api export <collection>/<path> [--as curl|curl-ps|httpx|requests|fetch|go] [--env name] [--json]
 ```
 
 `stelle api send` goes through the running server when there is one, so it shares that server's history and cookies. Otherwise it runs in the command's own process. Either way it goes through the dispatcher as `cli`. It prints the request line, the status line, the response headers and the body. `--json` prints the whole result.
@@ -413,6 +455,8 @@ history_max_mb = 500
 | `login_not_found` | No sign-in with that id |
 | `secret_exists` | Moving a credential to a secret name that's taken |
 | `literal_not_found` | Moving a field that holds no written-out credential |
+| `import_failed` | The source can't be read or isn't what it should be. The message names the file and the place |
+| `import_changed` | An approved import would now create other requests than the ones approved |
 
 ## Tests
 
