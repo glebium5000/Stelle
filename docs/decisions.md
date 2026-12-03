@@ -2,6 +2,41 @@
 
 Newest first. Each entry names the task it came from.
 
+## STL-09, 2 Dec 2026
+
+### Review items from STL-07 and STL-08
+
+- Explain refuses SQL over 100,000 characters, 500 levels of nesting or 10,000 items with `explain_too_complex`, and stops after 10 seconds. About 1,000 chained `OR`s used to hit Python's recursion limit and come back as `internal_error`. Trees are walked without recursion, and lineage no longer copies the whole tree for each output column.
+- `data_schema` returns each source's mode, and the Sources tree shows whether a file is linked or imported.
+- Unsaved notebook edits are written to `.stelle/drafts/` on every edit. After a restart the UI offers the draft back. Saving, discarding or deleting the notebook removes it.
+- With `log_ui_and_cli` on, notebook save, create, rename and delete, and setting or deleting a secret, write audit entries as `ui` or `cli`, named `notebook_save`, `notebook_create`, `notebook_rename`, `notebook_delete`, `secret_set` and `secret_delete`. They stay routes and commands, not MCP tools.
+- A cell inserted before a bare LF line in a file with CR line endings no longer joins the two into one CRLF. Hypothesis found it.
+
+### Windows and process handling
+
+- On Windows, private files and `.stelle/` get a protected access list with one entry for the current user, set through the Windows API. `icacls /inheritance:r` left the login's default entries in place, which the release workflow's Windows job caught.
+- File moves retry briefly, and deletes skip files Windows still has open. CSV exports open their own file so it's closed before the rename.
+- `stelle stop` no longer waits on a server that has exited but wasn't reaped, which happened when the MCP bridge had started it. On Windows, cancelling a cell wakes one that's sleeping.
+- Tests stop the servers they start with `stelle stop`. On Windows the venv's `python.exe` is a launcher, so the server is its child, and Popen can't send SIGINT there.
+
+### Security
+
+- Every finding and fix is in `docs/release/v0.1.0-security.md`, with what was accepted and why.
+- A network call that sends a secret always asks, even with network allowed for the session. Attaching a database with a password therefore always needs an approval from MCP.
+- `data_create_table` takes one read-only `SELECT`, checked by both parsers and run with file access off. It used to accept any SQL, which made the write allowance much wider than it looked.
+- Spreadsheets are read in a child process with a memory cap on Linux and a 10-minute limit everywhere.
+- Results stop at `[data] max_result_mb`, 8192 by default.
+- Sign-in links reach the browser through a private file, `.stelle/ui/open.html`, not its command line, and the server answers them with a page rather than a redirect.
+
+### Release
+
+- The version is 0.1.0. `release.yml` runs on tags and on `workflow_dispatch`: it builds the UI and the wheel, installs and smoke-tests the wheel on Linux, Windows and macOS, runs the OS-dependent tests on Windows and macOS, and publishes the GitHub release on a tag. It never runs on ordinary pushes.
+- The README installs the wheel from the GitHub release. The brief asked for `uv tool install git+https://github.com/glebium5000/Stelle`, but that installs without the web UI, since the built UI isn't in the repository. For Gleb: keep the wheel, commit the built UI, or build it in a hatch hook that needs Node at install time.
+- E2E runs every spec in Chromium and Firefox. Heap is read through the DevTools protocol, so only Chromium checks it; Firefox checks the pages held.
+- The demo is recorded by a Playwright script in `ui/apps/stelle/demo/`, outside the E2E suite, and re-encoded with ffmpeg to 2.4 MB so it can live in the repository.
+- Context7 wasn't available in this session. APIs were checked against the installed packages, their type declarations and by running them: the Windows security API through ctypes, pyarrow's CSV writer, Playwright's projects and video, and the MCP SDK client.
+- No new dependencies.
+
 ## STL-07 review, 2 Dec 2026
 
 - Keep `data_propose_python_cell` as its own destructive-class action. A write allowance must never let a client plant Python that runs on the next Run all.
