@@ -1,17 +1,22 @@
 name: Release
 
-# Release tags, plus a manual run that does everything except publish, to try a
-# release before tagging. Never on ordinary pushes.
+# Release tags, a release published on GitHub's website (which creates its tag),
+# and a manual run that does everything except publish, to try a release first.
+# Never on ordinary pushes.
 on:
   push:
     tags: ["v*"]
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A release made on the website can fire both the tag push and the release
+# event. One run at a time per tag, and the publish step is safe to repeat.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref_name }}
 
 jobs:
   build:
@@ -145,7 +150,7 @@ jobs:
   publish:
     name: Publish the GitHub release
     needs: [build, smoke, platform]
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: (github.event_name == 'push' && github.ref_type == 'tag') || github.event_name == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -158,11 +163,17 @@ jobs:
           name: dist
           path: dist
 
-      - name: Create the release
+      - name: Create or update the release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           python3 scripts/release_check.py notes "$VERSION" > notes.md
-          gh release create "$GITHUB_REF_NAME" dist/stelle-* \
-            --title "Stelle $VERSION" --notes-file notes.md --verify-tag
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            # Made on the website: attach the files and use the changelog notes.
+            gh release upload "$GITHUB_REF_NAME" dist/stelle-* --clobber
+            gh release edit "$GITHUB_REF_NAME" --title "Stelle $VERSION" --notes-file notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" dist/stelle-* \
+              --title "Stelle $VERSION" --notes-file notes.md --verify-tag
+          fi
