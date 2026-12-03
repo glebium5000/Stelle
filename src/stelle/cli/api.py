@@ -380,3 +380,113 @@ def secrets_move(
             close_engine(ws)
     echo(f"{moved.path}: {moved.field} now reads {{{{secret:{name}}}}}.")
     echo(f"secret:{name} may be sent to {', '.join(moved.hosts)} and nowhere else.")
+
+
+# Import and export
+
+
+@app.command("import")
+@handle_errors
+def import_command(
+    source: Annotated[
+        str | None,
+        typer.Argument(
+            help="The file to import, or a Bruno collection's folder.", show_default=False
+        ),
+    ] = None,
+    curl: Annotated[
+        str | None, typer.Option("--curl", help="Import this curl command instead of a file.")
+    ] = None,
+    into: Annotated[
+        str | None,
+        typer.Option("--into", help="Add the requests to this collection instead of a new one."),
+    ] = None,
+    format: Annotated[
+        str,
+        typer.Option(
+            "--format", help="auto, postman, bruno, insomnia, openapi or curl. auto works it out."
+        ),
+    ] = "auto",
+    name: Annotated[
+        str | None, typer.Option("--name", help="A name for the new collection.")
+    ] = None,
+    env_files: Annotated[
+        list[str] | None,
+        typer.Option("--env-file", help="A Postman environment file to import too. Repeatable."),
+    ] = None,
+    workspace: WorkspaceOption = HERE,
+    as_json: JsonOption = False,
+) -> None:
+    """Import requests from Postman, Bruno, Insomnia, OpenAPI or a curl command."""
+    from pathlib import Path
+
+    ws = open_workspace(workspace)
+    _require_extra()
+    from stelle.api.importers.writer import ImportReport
+
+    if (source is None) == (curl is None):
+        fail("Give a file to import, or a curl command with --curl.")
+    args: dict[str, JsonValue] = {"format": format}
+    if source is not None:
+        # Relative to where you are, not to the workspace.
+        args["path"] = str(Path(source).expanduser().resolve())
+    if curl is not None:
+        args["curl"] = curl
+    if into:
+        args["into"] = into
+    if name:
+        args["name"] = name
+    if env_files:
+        args["environment_files"] = [str(Path(f).expanduser().resolve()) for f in env_files]
+    report = ImportReport.model_validate(_call(ws, "api_import", args))
+    if as_json:
+        print_json(report)
+        return
+    count = len(report.requests)
+    where = "a new collection" if report.new_collection else "the collection"
+    echo(f"Imported {count} request{'' if count == 1 else 's'} into {where} {report.collection}.")
+    for path in report.requests:
+        echo(f"  {path}")
+    if report.environments:
+        echo(f"Environments: {', '.join(report.environments)}")
+    if report.skipped:
+        echo("Left out:")
+        for item in report.skipped:
+            echo(f"  {item.where}: {item.what}. {item.reason[:1].upper()}{item.reason[1:]}.")
+    if report.credentials:
+        echo("Credentials in the source were replaced by secret references. Store each value")
+        echo("with `stelle secrets set <name>` and allow its hosts with `stelle api hosts set`:")
+        for found in report.credentials:
+            hosts = f" (sent to {', '.join(found.hosts)})" if found.hosts else ""
+            echo(f"  secret:{found.name}{hosts}, from {'; '.join(found.where)}")
+
+
+@app.command("export")
+@handle_errors
+def export_command(
+    request: Annotated[str, typer.Argument(help="The request, as <collection>/<path>, or its id.")],
+    as_format: Annotated[
+        str,
+        typer.Option("--as", help="curl, curl-ps, httpx, requests, fetch or go."),
+    ] = "curl",
+    env: Annotated[
+        str | None, typer.Option("--env", "-e", help="The environment to fill variables from.")
+    ] = None,
+    workspace: WorkspaceOption = HERE,
+    as_json: JsonOption = False,
+) -> None:
+    """Print a saved request as a curl command or as code. Secrets are never filled in."""
+    ws = open_workspace(workspace)
+    _require_extra()
+    from stelle.api.transfer import ExportOut
+
+    args: dict[str, JsonValue] = {"request": request, "format": as_format}
+    if env:
+        args["environment"] = env
+    out = ExportOut.model_validate(_call(ws, "api_export_code", args))
+    if as_json:
+        print_json(out)
+        return
+    typer.echo(out.code, nl=False)
+    for note in out.notes:
+        echo(note, err=True)
