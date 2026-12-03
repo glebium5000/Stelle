@@ -74,13 +74,16 @@ def test_secret_never_written(
 
     # A session allowance, then allowed calls.
     d.allowances.grant("network", "ui")
+    # A network call that sends a secret by reference always asks, allowance or not.
+    assert isinstance(keep(d.call("db_connect", by_ref, mcp)), Pending)
+    assert isinstance(keep(d.call("db_fail", by_ref, mcp)), Pending)
+    assert isinstance(keep(d.call("db_connect", by_value, mcp)), Completed)
+    with pytest.raises(StelleError) as unexpected:
+        d.call("db_fail", by_value, mcp)
+    assert unexpected.value.code == "internal_error"
+    assert unexpected.value.message.startswith("RuntimeError: login failed for password ")
+    returned.append(unexpected.value.message)
     for args in (by_ref, by_value):
-        assert isinstance(keep(d.call("db_connect", args, mcp)), Completed)
-        with pytest.raises(StelleError) as unexpected:
-            d.call("db_fail", args, mcp)
-        assert unexpected.value.code == "internal_error"
-        assert unexpected.value.message.startswith("RuntimeError: login failed for password ")
-        returned.append(unexpected.value.message)
         with pytest.raises(StelleError) as stelle_err:
             d.call("db_fail_stelle", args, mcp)
         returned.append(str(stelle_err.value))

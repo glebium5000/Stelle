@@ -245,8 +245,7 @@ def test_errors_are_json_with_code(clients: Clients) -> None:
 def test_unexpected_error_has_no_details(
     clients: Clients, dispatcher: Dispatcher, caplog: pytest.LogCaptureFixture
 ) -> None:
-    dispatcher.allowances.grant("network", "ui")
-    response = clients.mcp.post(
+    response = clients.ui.post(
         "/api/actions/db_fail", json={"host": "h", "password": "secret:db_pass"}
     )
     assert response.status_code == 500

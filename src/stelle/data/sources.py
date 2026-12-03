@@ -27,7 +27,7 @@ DATABASE_KINDS: frozenset[str] = frozenset({"postgres", "mysql", "sqlite"})
 
 OptionValue = str | int | float | bool | None
 
-_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
+_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}\Z")
 
 _HEADER = """\
 # Data sources for this workspace.
@@ -211,12 +211,21 @@ def resolve_path(workspace: Workspace, settings: Settings, value: str) -> Path:
 
     Relative paths are relative to the workspace. The result has to be inside the
     workspace or a folder in `[data] allowed_folders`, and never inside `.stelle/`.
+
+    Network and device paths (`\\\\server\\share`, `//server/share`, `\\\\?\\...`) are refused
+    before anything touches them: on Windows, even resolving one can send your
+    login to the server it names.
     """
+    if _network_or_device(value):
+        raise StelleError(
+            "path_not_allowed",
+            f"{value} is a network or device path. Copy the file into the workspace first.",
+        )
     path = Path(value).expanduser()
     if not path.is_absolute():
         path = workspace.root / path
     resolved = path.resolve()
-    if resolved.is_relative_to(workspace.root / STATE_DIR):
+    if _inside_ignoring_case(resolved, workspace.root / STATE_DIR):
         raise StelleError(
             "path_not_allowed",
             f"{value} is inside .stelle/, which holds Stelle's own state. "
@@ -229,6 +238,23 @@ def resolve_path(workspace: Workspace, settings: Settings, value: str) -> Path:
             "folder to [data] allowed_folders in stelle.toml.",
         )
     return resolved
+
+
+def _inside_ignoring_case(path: Path, folder: Path) -> bool:
+    """Whether `path` is `folder` or inside it, comparing names without regard to case.
+
+    macOS and Windows disks usually ignore case, and `resolve()` keeps the case
+    it was given, so `.STELLE/cli.json` is `.stelle/cli.json` there.
+    """
+    inner = [p.casefold() for p in path.parts]
+    outer = [p.casefold() for p in folder.resolve().parts]
+    return inner[: len(outer)] == outer
+
+
+def _network_or_device(value: str) -> bool:
+    """A UNC path or a Windows device path, written with either kind of slash."""
+    head = value.strip()[:2]
+    return len(head) == 2 and all(c in "\\/" for c in head)
 
 
 def stored_path(workspace: Workspace, path: Path) -> str:

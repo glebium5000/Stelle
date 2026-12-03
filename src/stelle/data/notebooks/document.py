@@ -26,8 +26,8 @@ _INFO = re.compile(
     re.DOTALL,
 )
 _TOKEN = re.compile(r"""[^\s=]+=(?:"[^"]*"|'[^']*')|\S+""")
-_CELL_ID = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
-_BARE_VALUE = re.compile(r"^[^\s\"'{}=]+$")
+_CELL_ID = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}\Z")
+_BARE_VALUE = re.compile(r"^[^\s\"'{}=]+\Z")
 
 
 def split_lines(text: str) -> list[str]:

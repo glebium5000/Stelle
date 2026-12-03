@@ -446,4 +446,4 @@ class Graph:
 
 
 _KIND = {"python": "Python cell", "vega-lite": "chart", "sql": "SQL cell"}
-_PLAIN_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_$]*$")
+_PLAIN_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_$]*\Z")

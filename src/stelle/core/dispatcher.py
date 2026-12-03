@@ -32,7 +32,7 @@ from stelle.core.actions import (
 from stelle.core.approvals import Approval, ApprovalQueue, SessionAllowances, error_info
 from stelle.core.audit import AuditApproval, AuditLog, ChangeRecord, user_change
 from stelle.core.errors import ErrorInfo, StelleError
-from stelle.core.redact import Redactor
+from stelle.core.redact import SECRET_REF_PREFIX, Redactor
 from stelle.core.secrets import Secrets, open_store
 from stelle.core.settings import Settings
 from stelle.core.workspace import Workspace
@@ -101,7 +101,7 @@ class Dispatcher:
 
         approval: AuditApproval = "not_required"
         if who.kind == "mcp" and spec.action_class != ActionClass.READ:
-            if self._needs_approval(spec.action_class):
+            if self._needs_approval(spec.action_class, parsed.model_dump(mode="json")):
                 pending = self.approvals.create(spec, parsed, who)
                 self.audit.append(
                     actor=str(who),
@@ -173,8 +173,11 @@ class Dispatcher:
             return StelleError(exc.code, info.message)
         return StelleError("internal_error", info.message)
 
-    def _needs_approval(self, action_class: ActionClass) -> bool:
+    def _needs_approval(self, action_class: ActionClass, args: JsonValue) -> bool:
         if action_class == ActionClass.DESTRUCTIVE:
+            return True
+        if action_class == ActionClass.NETWORK and _refers_to_secret(args):
+            # The client picks the host, so a secret could go anywhere. Always ask.
             return True
         return not self.allowances.allows(action_class)
 
@@ -245,3 +248,14 @@ def _invalid_arguments(name: str, exc: ValidationError) -> StelleError:
         "invalid_arguments",
         f"The arguments for {name} aren't valid: {problems}. Fix them and call it again.",
     )
+
+
+def _refers_to_secret(value: JsonValue) -> bool:
+    """Whether any string in `value` is a `secret:<name>` reference."""
+    if isinstance(value, str):
+        return value.startswith(SECRET_REF_PREFIX)
+    if isinstance(value, dict):
+        return any(_refers_to_secret(v) for v in value.values())
+    if isinstance(value, list):
+        return any(_refers_to_secret(v) for v in value)
+    return False

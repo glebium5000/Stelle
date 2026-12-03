@@ -30,7 +30,7 @@ from stelle.data.results import ResultColumn
 log = logging.getLogger(__name__)
 
 SCHEMA_PREFIX = "nb_"
-_PLAIN = re.compile(r"^[a-z0-9_]+$")
+_PLAIN = re.compile(r"^[a-z0-9_]+\Z")
 _MISSING_TABLE = re.compile(r"Table with name (\S+) does not exist", re.IGNORECASE)
 _KNOWN_TTL = 2.0
 

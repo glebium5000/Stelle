@@ -12,7 +12,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from stelle.core.dispatcher import Completed, Dispatcher
+from stelle.core.dispatcher import Completed, Dispatcher, Pending
 from stelle.core.errors import StelleError
 from stelle.core.jobs import JobStatus
 from stelle.core.secrets import EnvStore, Secrets
@@ -73,10 +73,13 @@ def test_password_never_written_when_attach_fails(
         "password": f"secret:{SECRET_NAME}",
     }
     dispatcher.allowances.grant("network", "ui")
-    with pytest.raises(StelleError) as err:
-        dispatcher.call("data_attach_database", args, "mcp:test")
-    assert err.value.code == "attach_failed"
-    assert SECRET_VALUE not in err.value.message
+    # Sending a secret to a host the client picked always asks, allowance or not.
+    pending = dispatcher.call("data_attach_database", args, "mcp:test")
+    assert isinstance(pending, Pending)
+    approved = dispatcher.approve(pending.approval_id, "ui")
+    assert approved.error is not None
+    assert approved.error.code == "attach_failed"
+    assert SECRET_VALUE not in approved.error.message
     assert SECRET_VALUE not in _everything_written(workspace)
     assert "crm" not in workspace.sources_file.read_text(encoding="utf-8")
 

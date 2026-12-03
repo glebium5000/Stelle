@@ -31,7 +31,7 @@ from stelle.core.redact import SECRET_REF_PREFIX
 from stelle.core.settings import Settings
 from stelle.core.workspace import Workspace
 
-_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
 
 ENV_PREFIX = "STELLE_SECRET_"
 KEYRING_SERVICE = "stelle"
@@ -347,6 +347,11 @@ class Secrets:
         secret = self.store.get(check_name(name))
         self._resolved[secret] = value
         return secret
+
+    def remember(self, name: str, value: str) -> None:
+        """A value just saved under `name`, so the redactor knows it from now on."""
+        if value:
+            self._resolved[value] = f"{SECRET_REF_PREFIX}{check_name(name)}"
 
     def resolved(self) -> Mapping[str, str]:
         """Values resolved so far, each mapped to its `secret:<name>` reference."""

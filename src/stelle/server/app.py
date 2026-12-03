@@ -4,6 +4,7 @@ Routes only call the dispatcher and the core objects it holds. No logic lives he
 """
 
 import contextlib
+import html
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import datetime
@@ -96,6 +97,8 @@ ARROW_STREAM = "application/vnd.apache.arrow.stream"
 TOTAL_ROWS_HEADER = "X-Stelle-Total-Rows"
 MAX_PAGE_ROWS = 10_000
 MAX_AUDIT_PAGE = 500
+MAX_BODY_BYTES = 64 * 1024**2
+"""Bigger request bodies get 413. Notebooks and SQL are far smaller."""
 
 INTERNAL_ERROR = (
     "Something went wrong inside Stelle. The details are in the server's log. "
@@ -285,13 +288,31 @@ def create_app(
                     status_code=401,
                     headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
                 )
-            response = RedirectResponse(without_param(request, "login"), status_code=303)
+            # A page that moves on by itself, not a redirect. `stelle open` and `stelle
+            # serve` open this link from a local file, so a redirect would keep counting
+            # as a navigation from another site and the SameSite=Strict cookie it sets
+            # wouldn't be sent to the next page. A refresh from this page is same-site.
+            target = html.escape(without_param(request, "login"), quote=True)
+            response = HTMLResponse(
+                _page(
+                    "Stelle",
+                    f'<p>Signed in. <a href="{target}">Open Stelle</a>.</p>',
+                    head=f'<meta http-equiv="refresh" content="0;url={target}">',
+                ),
+                headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+            )
             set_ui_cookie(response)
             return response
 
         caller = _authenticate(request, credentials, cookie)
         if isinstance(caller, Response):
             return caller
+        if _too_large(request.headers.get("content-length")):
+            return _error(
+                413,
+                "request_too_large",
+                f"Stelle takes request bodies up to {MAX_BODY_BYTES // 1024**2} MB.",
+            )
         request.state.caller = caller
         try:
             return await call_next(request)
@@ -486,6 +507,7 @@ def create_app(
         # The audit entry, when there is one, names the secret. The value never goes in it.
         with dispatcher.user_change(caller.actor, "secret_set", {"name": name}, ActionClass.WRITE):
             store.set(check_name(name), body.value)
+        dispatcher.secrets.remember(name, body.value)
         return SecretSaved(name=name, reference=f"{SECRET_REF_PREFIX}{name}")
 
     @app.post("/api/session/ui-link")
@@ -518,12 +540,22 @@ def create_app(
         if not index.is_file():
             return HTMLResponse(_PLACEHOLDER, headers={"Cache-Control": "no-store"})
         root = ui_dir.resolve()
-        wanted = (root / path).resolve()
-        if path and wanted.is_relative_to(root) and wanted.is_file():
+        # The built UI's file names never hold backslashes or colons or start with a
+        # slash. Refusing those first keeps Windows from resolving a drive or network path.
+        plain = bool(path) and not path.startswith("/") and not any(c in path for c in "\\:")
+        wanted = (root / path).resolve() if plain else root
+        if plain and wanted.is_relative_to(root) and wanted.is_file():
             return FileResponse(wanted)
         return FileResponse(index, headers={"Cache-Control": "no-store"})
 
     return app
+
+
+def _too_large(length: str | None) -> bool:
+    try:
+        return length is not None and int(length) > MAX_BODY_BYTES
+    except ValueError:
+        return True
 
 
 def _data_engine(dispatcher: Dispatcher, caller: Caller) -> "DataEngine":
@@ -578,10 +610,10 @@ def _unauthenticated(request: Request) -> Response:
     return HTMLResponse(_page("Stelle", f"<p>{message}</p>"), status_code=401)
 
 
-def _page(title: str, body: str) -> str:
+def _page(title: str, body: str, head: str = "") -> str:
     return f"""<!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><title>{title}</title>
+<head><meta charset="utf-8"><title>{title}</title>{head}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>body{{font-family:system-ui,sans-serif;max-width:36rem;margin:4rem auto;padding:0 1rem;
 line-height:1.5}}code{{font-size:.95em}}</style></head>

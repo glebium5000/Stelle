@@ -163,8 +163,8 @@ def test_ui_link_signs_in_once(clients: Clients) -> None:
     path = url.removeprefix(BASE)
 
     first = clients.anon.get(path)
-    assert first.status_code == 303
-    assert first.headers["location"] == "/"
+    assert first.status_code == 200
+    assert '<meta http-equiv="refresh" content="0;url=/">' in first.text
     cookie = first.cookies.get(cookie_name(PORT))
     assert cookie
     assert "httponly" in first.headers["set-cookie"].lower()

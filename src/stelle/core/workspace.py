@@ -3,10 +3,12 @@
 Nothing else in the codebase builds these paths by hand.
 """
 
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
 from stelle.core.errors import StelleError
+from stelle.core.private_files import restrict_folder_to_owner
 from stelle.core.settings import Settings
 
 SETTINGS_FILE = "stelle.toml"
@@ -142,7 +144,14 @@ class Workspace:
         return self.cache_dir / "duckdb"
 
     def _ensure_state(self) -> None:
-        for folder in (self.state, self.cache_dir, self.audit_dir, self.approvals_dir):
+        # Approvals, the audit log and cached results are yours alone, like the token
+        # files. On Linux and macOS this runs on every open, which also fixes
+        # workspaces made before it; on Windows only when .stelle/ is created.
+        new = not self.state.is_dir()
+        self.state.mkdir(exist_ok=True)
+        if new or sys.platform != "win32":
+            restrict_folder_to_owner(self.state)
+        for folder in (self.cache_dir, self.audit_dir, self.approvals_dir):
             folder.mkdir(exist_ok=True)
 
     def _ensure_gitignore(self) -> None:

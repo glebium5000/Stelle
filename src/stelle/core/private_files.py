@@ -43,12 +43,28 @@ def restrict_to_owner(path: Path) -> None:
     if sys.platform != "win32":
         path.chmod(0o600)
         return
+    _icacls(path, "(F)")
+
+
+def restrict_folder_to_owner(path: Path) -> None:
+    """The same for a folder and everything made in it later: chmod 700, or one ACL entry."""
+    if sys.platform != "win32":
+        try:
+            path.chmod(0o700)
+        except OSError as exc:
+            log.warning("Couldn't make %s private: %s", path, exc)
+        return
+    # (OI)(CI): files and folders created inside inherit the same single entry.
+    _icacls(path, "(OI)(CI)(F)")
+
+
+def _icacls(path: Path, rights: str) -> None:
     sid = _current_sid()
     if sid is None:
         log.warning("Couldn't find the current user's SID, so %s keeps its default access", path)
         return
     result = subprocess.run(
-        ["icacls", str(path), "/inheritance:r", "/grant:r", f"*{sid}:(F)"],
+        ["icacls", str(path), "/inheritance:r", "/grant:r", f"*{sid}:{rights}"],
         capture_output=True,
         text=True,
         check=False,

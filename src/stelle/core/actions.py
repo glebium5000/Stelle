@@ -28,7 +28,7 @@ class ActionClass(StrEnum):
     DESTRUCTIVE = "destructive"
 
 
-_ACTOR = re.compile(r"^(ui|cli|mcp:[A-Za-z0-9._-]{1,64})$")
+_ACTOR = re.compile(r"^(ui|cli|mcp:[A-Za-z0-9._-]{1,64})\Z")
 
 
 @dataclass(frozen=True)
@@ -163,7 +163,7 @@ def describe(spec: "ActionSpec[Any, Any]") -> ActionInfo:
     )
 
 
-_ACTION_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+_ACTION_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}\Z")
 
 
 class ActionRegistry:

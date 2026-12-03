@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 from typing import Any
+from urllib.parse import quote
 
 import anyio
 import httpx
@@ -188,7 +189,7 @@ def make_server(workspace: Workspace) -> Server[dict[str, Any]]:
         try:
             response = await upstream.request(
                 "POST",
-                f"/api/actions/{params.name}",
+                f"/api/actions/{quote(params.name, safe='')}",
                 client_name(ctx),
                 dict(params.arguments or {}),
             )

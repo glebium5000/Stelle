@@ -33,7 +33,7 @@ from stelle.core.workspace import Workspace
 
 log = logging.getLogger(__name__)
 
-_ID = re.compile(r"^ap_[0-9a-f]{12}$")
+_ID = re.compile(r"^ap_[0-9a-f]{12}\Z")
 
 
 class ApprovalStatus(StrEnum):
@@ -251,10 +251,12 @@ def _approval_path(approvals_dir: Path, approval_id: str) -> Path:
 
 
 def _not_found(approval_id: str) -> StelleError:
+    # Echo the id only when it looks like one, so a caller can't send arbitrary text
+    # through the redactor and read back what it changed.
+    which = f"with id {approval_id!r}" if _ID.match(approval_id) else "with that id"
     return StelleError(
         "approval_not_found",
-        f"There's no approval with id {approval_id!r}. List pending ones with "
-        "`stelle approvals list`.",
+        f"There's no approval {which}. List pending ones with `stelle approvals list`.",
     )
 
 
