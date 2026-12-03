@@ -511,7 +511,11 @@ class Document:
         following = split_lines(after)
         if following and not is_blank(following[0]):
             tail = newline
-        return _keyed(self, _scan(before + glue + block + tail + after), self.segments)
+        head = before + glue + block + tail
+        if head.endswith("\r") and after.startswith("\n"):
+            # A CR next to the following LF would read as one CRLF and swallow that line.
+            head += "\n"
+        return _keyed(self, _scan(head + after), self.segments)
 
 
 def _ends_with_blank_line(text: str) -> bool:

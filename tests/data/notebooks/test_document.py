@@ -538,3 +538,11 @@ def test_inserting_a_cell_keeps_every_line_that_was_there(case: Case, data: st.D
     old_lines = [line.rstrip("\r\n") for line in split_lines(doc.text)]
     remaining = iter(line.rstrip("\r\n") for line in split_lines(edited.text))
     assert all(line in remaining for line in old_lines)
+
+
+def test_inserting_before_a_bare_line_feed_in_a_cr_file_keeps_it() -> None:
+    # Found by Hypothesis: the new cell's last CR and the next line's LF read as one CRLF.
+    doc = Document.parse("\n`````\r`````\r")
+    edited = doc.insert_cell(0, language="sql", source="select 1", cell_id="brand_new")
+    assert edited.text == "```sql {#brand_new}\rselect 1\r```\r\n\n`````\r`````\r"
+    assert edited.text.endswith(doc.text)
