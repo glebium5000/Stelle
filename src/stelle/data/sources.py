@@ -222,6 +222,13 @@ def resolve_path(workspace: Workspace, settings: Settings, value: str) -> Path:
             f"{value} is a network or device path. Copy the file into the workspace first.",
         )
     path = Path(value).expanduser()
+    if path.drive and not path.root:
+        # C:data.csv is relative to whatever folder drive C: was last in, not the workspace.
+        raise StelleError(
+            "path_not_allowed",
+            f"{value} is relative to a drive's current folder. "
+            "Give a path inside the workspace, or a full path.",
+        )
     if not path.is_absolute():
         path = workspace.root / path
     resolved = path.resolve()
