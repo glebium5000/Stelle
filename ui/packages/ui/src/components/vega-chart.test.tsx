@@ -1,7 +1,13 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { createRef } from "react";
 import { beforeEach, expect, test, vi } from "vitest";
-import { blockedLoader, type ChartHandle, chartConfig, VegaChart } from "./vega-chart";
+import {
+  blockedLoader,
+  type ChartHandle,
+  chartConfig,
+  thumbnailSpec,
+  VegaChart,
+} from "./vega-chart";
 
 type Call = { spec: Record<string, unknown>; options: Record<string, unknown> };
 const calls: Call[] = [];
@@ -91,6 +97,46 @@ test("draws the spec with the rows, through the interpreter, with nothing it can
     tooltip: { theme: "light" },
   });
   expect(typeof calls[0]?.options.expr).toBe("function");
+});
+
+test("a thumbnail is drawn at its own size, with no legend and no tooltips", async () => {
+  const spec = { ...SPEC, height: 400 };
+  render(
+    <VegaChart
+      spec={spec}
+      rows={[{ a: "x" }]}
+      theme="light"
+      label="Preview"
+      thumbnail={{ width: 340, height: 150 }}
+    />,
+  );
+  await waitFor(() => expect(calls).toHaveLength(1));
+  expect(calls[0]?.spec).toMatchObject({
+    width: 340,
+    height: 150,
+    autosize: { type: "fit", contains: "padding" },
+    data: { values: [{ a: "x" }] },
+  });
+  expect(calls[0]?.options.tooltip).toBe(false);
+  const config = calls[0]?.options.config as { legend: { disable: boolean }; padding: number };
+  expect(config.legend.disable).toBe(true);
+  expect(config.padding).toBe(4);
+  // The usual config keeps its legend.
+  expect((chartConfig() as { legend: { disable: boolean } }).legend.disable).toBe(false);
+});
+
+test("a facet's thumbnail gets small panels and is otherwise left alone", () => {
+  const facet = {
+    facet: { field: "region" },
+    columns: 3,
+    spec: { width: 220, height: 110, mark: "area" },
+  };
+  expect(thumbnailSpec(facet, { width: 340, height: 150 })).toEqual({
+    ...facet,
+    spec: { width: 77, height: 47, mark: "area" },
+  });
+  const joined = { hconcat: [{ mark: "bar" }, { mark: "line" }] };
+  expect(thumbnailSpec(joined, { width: 340, height: 150 })).toBe(joined);
 });
 
 test("rows replace whatever data the spec names", async () => {

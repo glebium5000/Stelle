@@ -1,5 +1,7 @@
 /** The icons Stelle uses, from Lucide (ISC). Import them from here, not from lucide-react. */
 export {
+  ArrowLeft,
+  BookmarkPlus,
   Braces,
   ChartColumn,
   ChartLine,
@@ -19,6 +21,7 @@ export {
   FileSpreadsheet,
   FileText,
   Info,
+  LayoutGrid,
   ListFilter,
   ListTree,
   LoaderCircle,
@@ -31,6 +34,7 @@ export {
   RefreshCw,
   Save,
   ScrollText,
+  Search,
   Sheet,
   ShieldCheck,
   Square,

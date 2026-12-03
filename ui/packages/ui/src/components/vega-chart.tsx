@@ -22,7 +22,14 @@ export type VegaChartProps = {
   ref?: Ref<ChartHandle>;
   /** Called with the problem when the spec can't be drawn, and with null once it can. */
   onError?: (message: string | null) => void;
+  /**
+   * Draw a small still picture of this size: no legend, no tooltips, and scaled to fit
+   * its box. For a gallery of charts, where the chart is there to be recognised.
+   */
+  thumbnail?: ChartSize;
 };
+
+export type ChartSize = { width: number; height: number };
 
 const NO_LOADING =
   "Charts draw the rows of a notebook cell. They can't load data, images or links from an address.";
@@ -63,7 +70,7 @@ function token(name: string): string {
 }
 
 /** A Vega config built from the design tokens as they are right now. */
-export function chartConfig(): Record<string, unknown> {
+export function chartConfig(thumbnail = false): Record<string, unknown> {
   const fg = token("--st-fg");
   const muted = token("--st-muted");
   const series = [1, 2, 3, 4, 5, 6].map((n) => token(`--st-chart-${n}`));
@@ -73,7 +80,7 @@ export function chartConfig(): Record<string, unknown> {
   return {
     background: token("--st-surface"),
     font,
-    padding: 8,
+    padding: thumbnail ? 4 : 8,
     title: { color: fg, fontSize: 13, fontWeight: 600, anchor: "start", offset: 10 },
     axis: {
       ...text,
@@ -83,8 +90,10 @@ export function chartConfig(): Record<string, unknown> {
       domainColor: token("--st-line-strong"),
       tickColor: token("--st-line-strong"),
       labelLimit: 160,
+      // In a thumbnail there isn't room for every label, so the ones that collide go.
+      ...(thumbnail ? { labelOverlap: "greedy", labelLimit: 90 } : {}),
     },
-    legend: { ...text, titleFontWeight: 500, symbolType: "square" },
+    legend: { ...text, titleFontWeight: 500, symbolType: "square", disable: thumbnail },
     header: { ...text },
     view: { stroke: "transparent" },
     range: {
@@ -126,16 +135,52 @@ export function sizedSpec(spec: Record<string, unknown>): Record<string, unknown
 }
 
 /**
+ * A spec as a thumbnail. One view is drawn at exactly the given size, axes included.
+ * A facet gets small panels, and the whole picture is then scaled to fit by the box
+ * it is shown in.
+ */
+export function thumbnailSpec(
+  spec: Record<string, unknown>,
+  size: ChartSize,
+): Record<string, unknown> {
+  if (!COMPOSED.some((key) => key in spec)) {
+    return { ...spec, ...size, autosize: { type: "fit", contains: "padding" } };
+  }
+  const inner = spec.spec;
+  if (!("facet" in spec) || typeof inner !== "object" || inner === null) return spec;
+  const columns = typeof spec.columns === "number" && spec.columns > 0 ? spec.columns : 3;
+  return {
+    ...spec,
+    spec: {
+      ...inner,
+      width: Math.round(size.width / columns) - 36,
+      height: Math.round(size.height / 2) - 28,
+    },
+  };
+}
+
+/**
  * A Vega-Lite chart drawn with vega-embed, in the design tokens' colours. Vega is
  * loaded the first time a chart is drawn, so screens without charts don't pay for it.
  * Specs run through Vega's interpreter, not `eval`, and can't load anything.
  */
-export function VegaChart({ spec, rows, theme, label, className, ref, onError }: VegaChartProps) {
+export function VegaChart({
+  spec,
+  rows,
+  theme,
+  label,
+  className,
+  ref,
+  onError,
+  thumbnail,
+}: VegaChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<View | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
+  const thumbWidth = thumbnail?.width;
+  const thumbHeight = thumbnail?.height;
 
   useImperativeHandle(ref, () => {
     const view = () => {
@@ -165,8 +210,12 @@ export function VegaChart({ spec, rows, theme, label, className, ref, onError }:
           import("vega-interpreter"),
         ]);
         if (cancelled) return;
+        const small =
+          thumbWidth !== undefined && thumbHeight !== undefined
+            ? { width: thumbWidth, height: thumbHeight }
+            : null;
         const full = {
-          ...sizedSpec(spec),
+          ...(small ? thumbnailSpec(spec, small) : sizedSpec(spec)),
           ...(rows ? { data: { values: rows } } : {}),
         };
         const result = await embed(element, full as never, {
@@ -176,8 +225,8 @@ export function VegaChart({ spec, rows, theme, label, className, ref, onError }:
           ast: true,
           expr: expressionInterpreter,
           loader: blockedLoader,
-          config: chartConfig() as never,
-          tooltip: { theme: theme === "dark" ? "dark" : "light" },
+          config: chartConfig(small !== null) as never,
+          tooltip: small ? false : { theme: theme === "dark" ? "dark" : "light" },
           logLevel: 0,
         });
         if (cancelled) {
@@ -196,14 +245,22 @@ export function VegaChart({ spec, rows, theme, label, className, ref, onError }:
       viewRef.current = null;
       finalize?.();
     };
-  }, [spec, rows, theme]);
+  }, [spec, rows, theme, thumbWidth, thumbHeight]);
 
   return (
     <div className={cn("w-full", className)}>
       {/* Vega puts its own role and label on the element it draws in, so the name goes
           on a wrapper it doesn't touch. */}
       <div role="img" aria-label={label} className="w-full" hidden={failed !== null}>
-        <div ref={host} className="w-full" />
+        <div
+          ref={host}
+          style={thumbnail ? { height: thumbnail.height } : undefined}
+          className={cn(
+            "w-full",
+            // The picture keeps its own proportions and shrinks to the box.
+            thumbnail && "flex justify-center [&_svg]:h-full [&_svg]:w-auto [&_svg]:max-w-full",
+          )}
+        />
       </div>
       {failed !== null ? (
         <p role="alert" className="text-danger text-sm">

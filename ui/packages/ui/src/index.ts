@@ -76,8 +76,10 @@ export { Tree, type TreeNode } from "./components/tree";
 export {
   blockedLoader,
   type ChartHandle,
+  type ChartSize,
   chartConfig,
   sizedSpec,
+  thumbnailSpec,
   VegaChart,
   type VegaChartProps,
 } from "./components/vega-chart";

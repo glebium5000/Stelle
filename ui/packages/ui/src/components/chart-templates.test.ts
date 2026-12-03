@@ -6,7 +6,7 @@ import { parse, View } from "vega";
 import { expressionInterpreter } from "vega-interpreter";
 import { compile } from "vega-lite";
 import { expect, test } from "vitest";
-import { blockedLoader, chartConfig, sizedSpec } from "./vega-chart";
+import { blockedLoader, chartConfig, sizedSpec, thumbnailSpec } from "./vega-chart";
 
 /**
  * Every built-in chart template, drawn from its own fixture. The render cases are
@@ -47,16 +47,24 @@ function collector() {
   return { logger, messages };
 }
 
-async function draw(item: RenderCase): Promise<{ svg: string; messages: string[] }> {
+const THUMB = { width: 340, height: 150 };
+
+async function draw(
+  item: RenderCase,
+  { thumbnail = false } = {},
+): Promise<{ svg: string; messages: string[] }> {
   const { logger, messages } = collector();
   // Headless there is no container to measure, so a fixed width stands in for it.
-  const sized = sizedSpec(item.spec);
+  const sized = thumbnail ? thumbnailSpec(item.spec, THUMB) : sizedSpec(item.spec);
   const spec = {
     ...sized,
     ...(sized.width === "container" ? { width: 640 } : {}),
     data: { values: item.rows },
   };
-  const compiled = compile(spec as never, { config: chartConfig() as never, logger: logger as never });
+  const compiled = compile(spec as never, {
+    config: chartConfig(thumbnail) as never,
+    logger: logger as never,
+  });
   // The same way the app runs a spec: through the interpreter, with nothing loadable.
   const view = new View(parse(compiled.spec, undefined, { ast: true }), {
     renderer: "none",
@@ -85,6 +93,22 @@ test.each(cases.map((c) => [c.template, c] as const))(
     expect(svg).toMatch(/role="graphics-symbol"/);
     expect(svg).not.toMatch(/role="graphics-symbol"[^>]* d="M[-\d.,e]+h0v/);
     expect(svg).not.toContain("NaN");
+    if (item.template === "waterfall") expect(svg).toContain('aria-roledescription="legend"');
+  },
+);
+
+test.each(cases.map((c) => [c.template, c] as const))(
+  "%s draws as a gallery thumbnail without errors or warnings",
+  async (_name, item) => {
+    const { svg, messages } = await draw(item, { thumbnail: true });
+    expect(messages).toEqual([]);
+    expect(svg).toMatch(/role="graphics-symbol"/);
+    expect(svg).not.toContain("NaN");
+    // A thumbnail has no legend, and one view is exactly the size asked for.
+    expect(svg).not.toContain('aria-roledescription="legend"');
+    if (!("facet" in item.spec)) {
+      expect(svg).toMatch(/<svg[^>]* width="340" height="150"/);
+    }
   },
 );
 
