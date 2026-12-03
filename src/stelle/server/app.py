@@ -42,7 +42,9 @@ from stelle.server.workspace_files import DataFiles, list_data_files
 
 # Each tool's actions register on import. A tool whose extra isn't installed is skipped.
 with contextlib.suppress(ImportError):
-    import stelle.data  # noqa: F401  # pyright: ignore[reportUnusedImport]
+    import stelle.data  # pyright: ignore[reportUnusedImport]
+with contextlib.suppress(ImportError):
+    import stelle.api  # noqa: F401  # pyright: ignore[reportUnusedImport]
 
 notebook_router = None
 with contextlib.suppress(ImportError):
