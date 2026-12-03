@@ -2,6 +2,16 @@
 
 Newest first. Each entry names the task it came from.
 
+## STL-10 review, 3 Dec 2026
+
+- Sends declare their secrets in `uses`, and an undeclared secret is refused. It fails closed and leaves the dispatcher alone. Accepted.
+- `api_request_diff` as a read action for the approvals screen, and the three extra actions, are accepted.
+- `stelle api hosts` and `stelle api cookies clear` are accepted. STL-13 adds a UI-only route for host lists.
+- Async httpx on its own loop so cancel works: accepted. Folder variables between collection and environment: accepted. Cross-host means cross-origin, with the http-to-https upgrade allowed: accepted.
+- Redaction and request files: a value that is only a `{{variable}}` template isn't a secret and shouldn't be hidden; literal tokens stay hidden and the editor offers to move them to the secret store. Gap found in review: an API key auth `value` written literally in a file isn't hidden from MCP callers, because its key name doesn't match. Both fixed in STL-12.
+- Map `*_not_found` errors to 404 in the server's status table. STL-13.
+- No DNS timing: accepted. README stays as it is until STL-14.
+
 ## STL-10, 3 Dec 2026
 
 ### Dependencies and checks
