@@ -321,7 +321,7 @@ test("the groups and the search box narrow the list", async () => {
   fireEvent.change(screen.getByRole("searchbox", { name: "Search charts" }), {
     target: { value: "nothing like it" },
   });
-  expect(screen.getByText("No chart here matches “nothing like it”.")).toBeTruthy();
+  expect(screen.getByText('No chart here matches "nothing like it".')).toBeTruthy();
 });
 
 test("a group with nothing that fits says how to see the rest", async () => {

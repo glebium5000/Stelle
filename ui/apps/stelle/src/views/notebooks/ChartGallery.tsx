@@ -618,7 +618,7 @@ export function ChartGallery({
               ) : shown.length === 0 ? (
                 <p className="max-w-[72ch] p-4 text-muted text-sm">
                   {words.length > 0
-                    ? `No chart here matches “${search.trim()}”.`
+                    ? `No chart here matches "${search.trim()}".`
                     : tab === "yours"
                       ? "You haven't saved a template yet. Open a chart cell's menu and pick Save as template."
                       : showAll
