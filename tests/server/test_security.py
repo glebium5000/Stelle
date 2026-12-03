@@ -447,26 +447,19 @@ def test_token_files_are_restricted_on_windows(
 
 
 def test_secret_never_leaks_through_data_history_notebooks_or_drafts(
-    clients: Clients, workspace: Workspace, caplog: pytest.LogCaptureFixture
+    clients: Clients,
+    workspace: Workspace,
+    dispatcher: Dispatcher,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     caplog.set_level(logging.DEBUG)
     ref = f"secret:{SECRET_NAME}"
     seen: list[str] = []
 
-    # Resolve the secret, so the redactor knows its value from here on.
-    attach = clients.ui.post(
-        "/api/actions/data_attach_database",
-        json={
-            "name": "crm",
-            "kind": "postgres",
-            "host": "127.0.0.1",
-            "port": 1,
-            "database": "crm",
-            "user": "app",
-            "password": ref,
-        },
-    )
-    seen.append(attach.text)
+    # Resolve the secret as an action does at the moment of use, so the redactor knows
+    # its value from here on. Not through data_attach_database: that loads DuckDB's
+    # postgres extension first, and where it can't be downloaded nothing is resolved.
+    assert dispatcher.secrets.resolve(ref) == SECRET_VALUE
 
     # The value typed as plain text into a query, by each kind of caller.
     sql = f"SELECT '{SECRET_VALUE}' AS leaked"
