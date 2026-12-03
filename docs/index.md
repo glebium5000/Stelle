@@ -14,6 +14,7 @@ This page lists every document in the repository and what it covers. Start with 
 - [Data engine](architecture/data-engine.md): sources, the read-only query path, results, history, profiles, explain and paths.
 - [API engine](architecture/api-engine.md): collection files, variables, sending, history and what MCP clients get back.
 - [Notebooks](architecture/notebooks.md): the file format, how cells depend on each other, SQL and Python execution, and outputs.
+- [Chart templates](architecture/chart-templates.md): the template file, matching templates to columns, applying, saving your own, and how to add one.
 - [Security](architecture/security.md): what approvals, the local server and secret host binding protect against, and what they don't.
 
 ## Design and plans
@@ -47,3 +48,4 @@ Each task's GitHub issue, saved as it was given:
 - [STL-08](handoffs/STL-08.md): profile, explain, approvals and audit in the UI
 - [STL-09](handoffs/STL-09.md): hardening and the v0.1.0 release
 - [STL-10](handoffs/STL-10.md): API client engine
+- [STL-15](handoffs/STL-15.md): chart templates and gallery

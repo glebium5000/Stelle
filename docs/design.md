@@ -122,6 +122,12 @@ Add buttons for SQL, Python and Text sit between cells and show when you point t
 
 A chart cell has the form on one row (chart, x, y, colour, aggregation, title), the chart under it, and the spec behind a Spec button for editing by hand.
 
+The chart gallery is a dialog over the notebook, opened from the Chart gallery button on a result's row-count line or from a chart cell's menu. Its header names the cell and says how many templates fit its columns. Under it are tabs for All, the four groups and Yours, each with a count, then a search box and a Show all switch. The templates are a grid three across, divided by hairlines like the results grid. A tile is a thumbnail of the chart drawn from the cell's own rows, the template's name, the question it answers in muted text, and the columns picked for its slots in mono. A template of yours has a small Yours badge. With Show all on, a template that doesn't fit has no thumbnail and says in amber which slots it's missing.
+
+Picking a tile swaps the grid for the chart at full size on the left and a panel on the right: one column picker per slot, with the reason for the guess under it, then the template's options and notes. The footer says which cells will be added, and Add to notebook is the one blue button. All charts goes back to the grid. The whole dialog works from the keyboard: Tab reaches every tile and Enter picks it.
+
+Save as template is a dialog with the form on the left and the YAML it would write on the right, in mono, updating as you type.
+
 Charts take their colours from the tokens, so they follow the theme:
 
 | Token | Light | Dark | Use |

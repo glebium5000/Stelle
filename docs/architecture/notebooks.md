@@ -16,6 +16,8 @@
 
 `server/notebook_routes.py` holds the routes the web UI uses for the open copy of a notebook.
 
+Chart templates are in `src/stelle/data/charts`, with their own page: [Chart templates](chart-templates.md).
+
 ## File format
 
 A cell is a fenced code block whose language is `sql`, `python` or `vega-lite`. Its id and other attributes go in braces after the language:
@@ -219,9 +221,15 @@ A notebook's name is its file name without `.md`: up to 80 characters, no slashe
 
 ## Charts
 
-A chart is a Vega-Lite spec. The form in the UI writes specs for six kinds: line, bar, scatter, histogram, heatmap and box plot, from x, y, colour, aggregation and title. A spec written by hand draws too.
+A chart is a Vega-Lite spec in a `vega-lite` cell, with `data=` naming the cell it draws. There are three ways to get one:
 
-The UI draws charts with vega-embed from the first 5,000 rows of the data cell's output and says so when there are more. Aggregation happens in the browser on those rows, so aggregate in SQL to chart a larger result. PNG and SVG export come from the drawn chart, in the theme on screen.
+- The form in the UI writes specs for six kinds: line, bar, scatter, histogram, heatmap and box plot, from x, y, colour, aggregation and title.
+- The chart gallery offers the templates that fit a result's columns, with the columns filled in. Applying one adds the chart and, for most templates, a SQL cell before it that aggregates. [Chart templates](chart-templates.md) covers the format, the matching and the three chart template actions.
+- You can write the spec by hand.
+
+Any chart cell can be saved as a template of your own from its menu.
+
+The UI draws charts with vega-embed from the first 5,000 rows of the data cell's output and says so when there are more. Aggregation in a spec happens in the browser on those rows, so aggregate in SQL to chart a larger result. Templates with a prep step do this for you. Dates and timestamps reach the chart as local time. PNG and SVG export come from the drawn chart, in the theme on screen.
 
 Specs run through Vega's expression interpreter, not `eval`, and with a loader that loads nothing: a spec can't make the browser fetch data, images or links.
 

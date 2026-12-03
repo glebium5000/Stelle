@@ -28,6 +28,13 @@ Python has its own actions because of the write allowance. If changing a Python 
 
 An MCP client can't edit the open copy of a notebook, save it, or create, rename or delete notebooks. Those routes take the UI and CLI tokens only. It also can't run cells while the UI holds unsaved edits, because what would run isn't what's in the file it read.
 
+### Chart templates
+
+- `data_apply_chart_template` adds a chart, and for most templates a SQL cell, to a notebook's file. It is a write action. The approval shows the cells as a diff of the file. The SQL comes from the template's prep with quoted column names and checked option values, and goes through the same read-only guard as any SQL cell. It can't add or change Python.
+- `data_save_chart_template` writes one YAML file into the workspace's `charts/templates/`. It is a write action, and the approval shows the file. The file's name is made from the template's name, so it is lower-case letters, digits and underscores and can't leave that folder. Saving to your config folder is a route that refuses the MCP token.
+- Template files are data. They're read with a YAML loader that builds no objects, and a file that doesn't validate is skipped. A template's SQL only runs in two places: in a gallery preview, over the cell's first rows in a DuckDB that holds nothing else and has file and network access off, and as a SQL cell in the notebook once you apply it, where you can read it.
+- A template's spec draws like any other: through the interpreter, with the loader that loads nothing.
+
 ### What a Python cell can reach
 
 A Python cell runs in a separate process, one per notebook, as your user. It is not a sandbox. The code can do what you can do:
@@ -103,6 +110,7 @@ The link isn't passed to the browser on its command line, where other programs o
 | `POST /api/data/notebooks`, `DELETE /api/data/notebooks/{name}`, `POST /api/data/notebooks/{name}/rename` | Yes | Yes | 403 |
 | `POST /api/data/notebooks/{name}/edit`, `/save`, `/resolve`, `/discard`, `/draft`, `/cancel` and `/close` | Yes | Yes | 403 |
 | `GET /api/data/notebooks/{name}/outputs/{key}/pages`, `POST /api/data/notebooks/proposal-diff` | Yes | Yes | 403 |
+| `POST /api/data/charts/preview`, `/render`, `/apply-diff`, `/save-draft` and `/save` | Yes | Yes | 403 |
 | `GET /api/workspace/files`, `GET` and `PUT /api/workspace/editor-tabs` | Yes | 403 | 403 |
 | `GET /api/secrets`, `PUT /api/secrets/{name}` | Yes | 403 | 403 |
 | `POST /api/session/ui-link`, `POST /api/server/stop` | 403 | Yes | 403 |

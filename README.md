@@ -77,7 +77,7 @@ df.assign(change=df["revenue"].pct_change())
 ```
 ````
 
-Open Notebooks in the left rail to make one or open one. A SQL cell with an id can be read by other cells as a table, and when you run it the SQL cells that read it run again. Python cells run when you run them, in one Python process per notebook, and read other cells with `stelle.cell("id")`. Charts are Vega-Lite specs, built with a small form or written by hand, and export as PNG or SVG.
+Open Notebooks in the left rail to make one or open one. A SQL cell with an id can be read by other cells as a table, and when you run it the SQL cells that read it run again. Python cells run when you run them, in one Python process per notebook, and read other cells with `stelle.cell("id")`. Charts are Vega-Lite specs, built with a small form, picked from the chart gallery or written by hand, and export as PNG or SVG. The gallery opens from any result and shows the chart templates that fit its columns, such as a waterfall, a funnel or a time series with anomaly bands. A chart of your own can be saved as a template.
 
 Results are never written into the file, so it stays readable on GitHub and small in a diff. Saving a notebook you didn't edit leaves it byte for byte the same.
 
@@ -111,7 +111,7 @@ Claude Code then has these tools:
 | `stelle_note` | Adds a line to `.stelle/notes.txt`. A demo of the approval flow | Needed |
 | `approval_status` | Returns a waiting call's status and, once it has run, its result | None |
 
-With the `data` extra installed it also has the data workbench's `data_*` tools: sixteen for sources and queries, listed in [docs/architecture/data-engine.md](docs/architecture/data-engine.md), and six for notebooks, listed in [docs/architecture/notebooks.md](docs/architecture/notebooks.md). Claude can read notebooks and propose cells. You see each proposal as a diff before it's written, and anything that adds or runs Python asks every time.
+With the `data` extra installed it also has the data workbench's `data_*` tools: sixteen for sources and queries, listed in [docs/architecture/data-engine.md](docs/architecture/data-engine.md), six for notebooks, listed in [docs/architecture/notebooks.md](docs/architecture/notebooks.md), and three for chart templates, listed in [docs/architecture/chart-templates.md](docs/architecture/chart-templates.md). Claude can read notebooks, propose cells and add a chart from a template. You see each proposal as a diff before it's written, and anything that adds or runs Python asks every time.
 
 A call that needs approval doesn't run. Claude gets back `pending` and an approval id. Approve it on the Approvals screen in the browser, or in your own terminal:
 
