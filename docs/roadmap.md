@@ -16,7 +16,7 @@ Brief: `docs/brief-data-stage1.md`.
 | STL-06 | Design system, app shell and Data view | Done |
 | STL-07 | Notebooks and charts | Done |
 | STL-08 | Profile and explain panels, approvals and audit views, MCP polish | Done |
-| STL-09 | Hardening and v0.1.0 release | In review |
+| STL-09 | Hardening and v0.1.0 release | Done |
 
 ## Later
 

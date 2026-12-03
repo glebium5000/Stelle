@@ -2,6 +2,14 @@
 
 Newest first. Each entry names the task it came from.
 
+## STL-09 review, 3 Dec 2026
+
+- Install from the release wheel, as the README says. Committing the built UI or building it at install time with Node are both worse.
+- An MCP network call that sends a secret always asks, even with network allowed. Accepted.
+- `data_create_table` takes one read-only `SELECT` only. Accepted.
+- The 2.4 MB demo video stays in the repository.
+- Firefox E2E checks pages held but not heap. Accepted.
+
 ## STL-09, 2 Dec 2026
 
 ### Review items from STL-07 and STL-08
