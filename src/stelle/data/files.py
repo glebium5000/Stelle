@@ -7,7 +7,10 @@ file DuckDB can read. Running it is up to `engine.py`.
 import codecs
 import datetime as dt
 import hashlib
+import json
 import os
+import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -366,7 +369,83 @@ def _workbook(path: Path) -> CalamineWorkbook:
     return CalamineWorkbook.from_path(str(path))  # pyright: ignore[reportUnknownMemberType]
 
 
+EXCEL_MEMORY_BYTES = 4 * 1024**3
+"""How much memory the process that reads a spreadsheet may use, on Linux and macOS."""
+
+EXCEL_TIMEOUT_SECONDS = 600
+
+
 def excel_sheets(path: Path) -> list[str]:
+    """The sheet names of a spreadsheet, read in a separate process (see `_in_child`)."""
+    names = _in_child({"op": "sheets", "path": str(path)}, path)
+    return [str(n) for n in cast(list[Any], names)]
+
+
+def excel_to_parquet(
+    path: Path, sheet: str, out: Path, *, header_row: int, header_rows: int
+) -> int:
+    """Convert one sheet to Parquet so DuckDB can read it. Returns the number of data rows.
+
+    `header_row` is the 1-based row holding the column names. With `header_rows` above 1,
+    names from stacked header rows are joined, and merged cells fill every column they span.
+    The work happens in a separate process (see `_in_child`).
+    """
+    request = {
+        "op": "convert",
+        "path": str(path),
+        "sheet": sheet,
+        "out": str(out),
+        "header_row": header_row,
+        "header_rows": header_rows,
+    }
+    return int(cast(int, _in_child(request, path)))
+
+
+def _in_child(request: dict[str, Any], path: Path) -> object:
+    """Run one spreadsheet request in `stelle.data.excel_child` and return its answer.
+
+    The spreadsheet library builds each sheet as one block of cells from the first
+    to the last. A few kilobytes of file with one cell far away, or a file that
+    unpacks to gigabytes, can ask for more memory than the machine has, and the
+    library then ends the whole process. In a child process, that ends the child
+    and the server carries on. On Linux and macOS the child also has a memory cap.
+    """
+    try:
+        result = subprocess.run(
+            [sys.executable, "-I", "-X", "utf8", "-m", "stelle.data.excel_child"],
+            input=json.dumps({**request, "memory_bytes": EXCEL_MEMORY_BYTES}).encode("utf-8"),
+            capture_output=True,
+            timeout=EXCEL_TIMEOUT_SECONDS,
+            check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except subprocess.TimeoutExpired:
+        raise StelleError(
+            "unsupported_file",
+            f"Reading {path.name} took longer than {EXCEL_TIMEOUT_SECONDS // 60} minutes, "
+            "so Stelle stopped. Save the sheet as CSV and import that instead.",
+        ) from None
+    try:
+        answer = json.loads(result.stdout.decode("utf-8"))
+    except ValueError:
+        answer = None
+    if isinstance(answer, dict):
+        reply = cast(dict[str, Any], answer)
+        if "ok" in reply:
+            return reply["ok"]
+        error = cast(dict[str, str], reply.get("error") or {})
+        if error.get("code"):
+            raise StelleError(error["code"], error.get("message", ""))  # pyright: ignore[reportArgumentType]
+    raise StelleError(
+        "unsupported_file",
+        f"Stelle couldn't read {path.name}: it needed more memory than a spreadsheet is "
+        "allowed. A sheet with cells very far apart, or a file that unpacks to a huge "
+        "size, does this. Save the sheet as CSV and import that instead.",
+    )
+
+
+def read_excel_sheets(path: Path) -> list[str]:
+    """In this process. Only `stelle.data.excel_child` calls it."""
     try:
         with _workbook(path) as workbook:
             return list(workbook.sheet_names)
@@ -378,14 +457,10 @@ def excel_sheets(path: Path) -> list[str]:
         ) from None
 
 
-def excel_to_parquet(
+def convert_excel_sheet(
     path: Path, sheet: str, out: Path, *, header_row: int, header_rows: int
 ) -> int:
-    """Convert one sheet to Parquet so DuckDB can read it. Returns the number of data rows.
-
-    `header_row` is the 1-based row holding the column names. With `header_rows` above 1,
-    names from stacked header rows are joined, and merged cells fill every column they span.
-    """
+    """In this process. Only `stelle.data.excel_child` calls it."""
     try:
         with _workbook(path) as workbook:
             if sheet not in workbook.sheet_names:
