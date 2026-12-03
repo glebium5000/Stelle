@@ -57,7 +57,13 @@ from stelle.data.charts.render import (
     resolve_options,
     spec_text,
 )
-from stelle.data.charts.store import Loaded, TemplateStore, check_saved, dump_template
+from stelle.data.charts.store import (
+    SUFFIX,
+    Loaded,
+    TemplateStore,
+    check_saved,
+    dump_template,
+)
 from stelle.data.guard import check_read_only
 from stelle.data.models import MCP_MAX_CHARS, Column
 from stelle.data.notebooks.document import Document, valid_cell_id
@@ -604,8 +610,24 @@ def template_id(name: str) -> str:
     return made
 
 
+@dataclass(frozen=True)
+class Draft:
+    """A chart cell turned into a template, before it is saved."""
+
+    template: ChartTemplate
+    picks: list[SlotPick]
+    """The slots as picked, with the names and kinds that were left out filled in."""
+
+    columns: list[Column]
+    """The columns of the charted cell that the spec uses, so the ones that can be slots."""
+
+
 def draft_template(manager: NotebookManager, args: SaveChartTemplateIn) -> ChartTemplate:
     """Turn a chart cell into a template: the picked columns become slots in its spec."""
+    return draft(manager, args).template
+
+
+def draft(manager: NotebookManager, args: SaveChartTemplateIn) -> Draft:
     session = manager.session(args.notebook)
     view = session.view()
     wanted = args.cell.lower()
@@ -648,6 +670,7 @@ def draft_template(manager: NotebookManager, args: SaveChartTemplateIn) -> Chart
             )
     slots: list[Slot] = []
     names: dict[str, str] = {}
+    resolved: list[SlotPick] = []
     for pick in picks:
         column = by_name.get(pick.column)
         if column is None:
@@ -692,6 +715,7 @@ def draft_template(manager: NotebookManager, args: SaveChartTemplateIn) -> Chart
                 "Pick another kind for it.",
             )
         slots.append(slot)
+        resolved.append(pick.model_copy(update={"slot": slot_name, "kind": kind}))
     swapped = _Slotter(names).swap(spec)
     assert isinstance(swapped, dict)
     try:
@@ -709,7 +733,11 @@ def draft_template(manager: NotebookManager, args: SaveChartTemplateIn) -> Chart
             f"This chart can't be saved as a template: {_first_problem(exc)}.",
         ) from None
     check_saved(template)
-    return template
+    return Draft(
+        template=template,
+        picks=resolved,
+        columns=[c for c in data.columns if c.name in probe.used],
+    )
 
 
 def _first_problem(exc: ValueError) -> str:
@@ -743,13 +771,21 @@ def save(
 def save_draft(
     manager: NotebookManager, args: SaveChartTemplateIn, scope: SaveScope
 ) -> SaveDraftOut:
-    """The file a waiting save would write, for the approvals screen. Writes nothing."""
+    """The file a save would write, for the save dialog and the approvals screen. Writes nothing."""
     store = TemplateStore(manager.engine.workspace)
     try:
-        template = draft_template(manager, args)
-        path, replaces = store.target(template, scope, args.replace)
+        made = draft(manager, args)
     except StelleError as exc:
         return SaveDraftOut(path="", error=exc.info())
-    return SaveDraftOut(
-        path=store.shown(path, scope), yaml=dump_template(template), replaces=replaces
+    out = SaveDraftOut(
+        id=made.template.id,
+        path=store.shown(store.folder(scope) / f"{made.template.id}{SUFFIX}", scope),
+        yaml=dump_template(made.template),
+        slots=made.picks,
+        columns=made.columns,
     )
+    try:
+        _, out.replaces = store.target(made.template, scope, args.replace)
+    except StelleError as exc:
+        out.error = exc.info()
+    return out

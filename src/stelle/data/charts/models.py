@@ -483,9 +483,17 @@ class ApplyDiffOut(BaseModel):
 
 
 class SaveDraftOut(BaseModel):
-    """What a waiting `data_save_chart_template` would write, without writing it."""
+    """What saving a chart as a template would write, without writing it."""
 
+    id: str = ""
     path: str
     yaml: str = ""
     replaces: bool = False
+    slots: list[SlotPick] = []
+    """The slots, with the names and kinds that were left out filled in."""
+
+    columns: list[Column] = []
+    """The columns the chart's spec uses: the ones that can be slots."""
+
     error: ErrorInfo | None = None
+    """Why it can't be saved as it stands. The draft is still returned when there is one."""

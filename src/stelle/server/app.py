@@ -56,6 +56,10 @@ notebook_router = None
 with contextlib.suppress(ImportError):
     from stelle.server.notebook_routes import notebook_router
 
+chart_router = None
+with contextlib.suppress(ImportError):
+    from stelle.server.chart_routes import chart_router
+
 if TYPE_CHECKING:
     from stelle.data.engine import DataEngine
 
@@ -553,6 +557,8 @@ def create_app(
 
     if notebook_router is not None:
         app.include_router(notebook_router(dispatcher, _user))
+    if chart_router is not None:
+        app.include_router(chart_router(dispatcher, _user))
 
     if api_router is not None:
         app.include_router(api_router(dispatcher, _user, port, _page))
