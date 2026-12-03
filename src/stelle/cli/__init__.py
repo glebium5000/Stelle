@@ -6,7 +6,7 @@ from typing import Annotated
 import typer
 
 from stelle import __version__
-from stelle.cli import api, approvals, audit, secrets
+from stelle.cli import api, approvals, audit, data, secrets
 from stelle.cli.common import (
     HERE,
     WorkspaceOption,
@@ -28,6 +28,7 @@ app = typer.Typer(
 app.add_typer(api.app, name="api")
 app.add_typer(approvals.app, name="approvals")
 app.add_typer(audit.app, name="audit")
+app.add_typer(data.app, name="data")
 app.add_typer(secrets.app, name="secrets")
 
 
