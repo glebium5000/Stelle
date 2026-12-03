@@ -2,6 +2,13 @@
 
 Newest first. Each entry names the task it came from.
 
+## Chart gallery, 3 Dec 2026
+
+- The data workbench gets a chart template library: around 30 to 40 templates grouped by use (fraud and AML, product and games, finance, general), rather than as many as possible.
+- Templates are data files: a Vega-Lite spec with typed slots, optional SQL prep that aggregates in DuckDB, and options. Matching to columns is deterministic, with no AI.
+- Two sessions. STL-15 builds the format, matching, gallery, saving your own, MCP tools and 15 plain Vega-Lite templates. STL-16 adds charts that need other libraries (network, Sankey, cohort, maps) and the rest.
+- IDs STL-11 to STL-14 stay with the API client, so the gallery starts at STL-15. It runs alongside STL-11 and STL-12 and comes before STL-13, so two UI sessions don't overlap.
+
 ## STL-10 review, 3 Dec 2026
 
 - Sends declare their secrets in `uses`, and an undeclared secret is refused. It fails closed and leaves the dispatcher alone. Accepted.

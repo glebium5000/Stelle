@@ -30,6 +30,15 @@ Brief: `docs/brief-api-stage1.md`.
 | STL-13 | API view in the UI | Planned |
 | STL-14 | Hardening and v0.2.0 release | Planned |
 
+## Data workbench, chart gallery
+
+Chart templates matched to the data's columns, a gallery in notebooks, and MCP tools to list and apply them. Runs alongside the API client.
+
+| ID | Task | Status |
+| --- | --- | --- |
+| STL-15 | Template format, matching, gallery, saving your own, MCP tools, first 15 templates | Planned |
+| STL-16 | Network, Sankey, cohort and map charts, and the rest of the templates | Planned |
+
 ## Later
 
 PDF toolkit stage 1, then the deeper stages of each tool.
