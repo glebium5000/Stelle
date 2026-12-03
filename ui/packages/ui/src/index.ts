@@ -77,6 +77,7 @@ export {
   blockedLoader,
   type ChartHandle,
   chartConfig,
+  sizedSpec,
   VegaChart,
   type VegaChartProps,
 } from "./components/vega-chart";

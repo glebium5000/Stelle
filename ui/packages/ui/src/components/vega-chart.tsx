@@ -100,6 +100,10 @@ export function chartConfig(): Record<string, unknown> {
     circle: { color: first, size: 40, opacity: 0.8 },
     area: { color: first, opacity: 0.7 },
     rect: { color: first },
+    // Labels on marks are text to read, and rules are guides, so neither takes a series colour.
+    text: { color: fg, fontSize: 11 },
+    rule: { color: muted },
+    tick: { color: fg },
     boxplot: {
       box: { color: first },
       median: { color: token("--st-surface") },
@@ -107,6 +111,18 @@ export function chartConfig(): Record<string, unknown> {
       outliers: { color: first, size: 16, opacity: 0.6 },
     },
   };
+}
+
+const COMPOSED = ["facet", "concat", "hconcat", "vconcat", "repeat"];
+
+/**
+ * A spec with the size a chart gets when it doesn't set one: as wide as its container
+ * and 260 pixels high. A spec made of several views (facets, concatenations, repeats)
+ * is left alone, because Vega-Lite sizes those from the views inside.
+ */
+export function sizedSpec(spec: Record<string, unknown>): Record<string, unknown> {
+  if (COMPOSED.some((key) => key in spec)) return spec;
+  return { width: "container", height: 260, ...spec };
 }
 
 /**
@@ -150,9 +166,7 @@ export function VegaChart({ spec, rows, theme, label, className, ref, onError }:
         ]);
         if (cancelled) return;
         const full = {
-          width: "container",
-          height: 260,
-          ...spec,
+          ...sizedSpec(spec),
           ...(rows ? { data: { values: rows } } : {}),
         };
         const result = await embed(element, full as never, {
