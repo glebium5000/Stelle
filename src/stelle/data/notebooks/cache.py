@@ -7,7 +7,6 @@ so an old output can't be mistaken for a current one.
 """
 
 import contextlib
-import os
 import re
 import secrets
 import shutil
@@ -20,6 +19,7 @@ from typing import Literal
 import pyarrow as pa
 from pydantic import BaseModel
 
+from stelle.core import fileops
 from stelle.core.errors import ErrorInfo
 from stelle.data.results import ResultColumn, read_arrow_page, table_to_ipc, write_arrow_file
 
@@ -110,9 +110,9 @@ class OutputCache:
         path = self._meta(output.key)
         tmp = self.temp / f"{output.key}.{secrets.token_hex(4)}.json"
         tmp.write_text(output.model_dump_json(), encoding="utf-8")
-        os.replace(tmp, path)
+        fileops.replace(tmp, path)
         if output.table is None:
-            self.table_path(output.key).unlink(missing_ok=True)
+            fileops.unlink_quietly(self.table_path(output.key))
         with self._lock:
             self._loaded[output.key] = output
 
@@ -127,7 +127,7 @@ class OutputCache:
         tmp = self.temp_path(".arrow")
         total, starts = write_arrow_file(tmp, reader, check)
         size = tmp.stat().st_size
-        os.replace(tmp, self.table_path(key))
+        fileops.replace(tmp, self.table_path(key))
         return OutputTable(columns=columns, total_rows=total, batch_starts=starts, size_bytes=size)
 
     def page(self, key: str, offset: int, limit: int) -> pa.Table | None:

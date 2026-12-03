@@ -19,6 +19,7 @@ import pyarrow as pa
 from pydantic import BaseModel
 
 from stelle.core.errors import StelleError
+from stelle.core.fileops import unlink_quietly
 
 _ID = re.compile(r"^res_[0-9a-f]{12}$")
 
@@ -200,12 +201,13 @@ class ResultStore:
         # Data files whose metadata was never written (a crash mid-write).
         for data in self.folder.glob("res_*.arrow"):
             if not self._meta(data.stem).exists() and data.stem != keep:
-                data.unlink(missing_ok=True)
+                unlink_quietly(data)
         return dropped
 
     def drop(self, result_id: str) -> None:
+        # Metadata first: a data file still being read on Windows stays until the next prune.
         self._meta(result_id).unlink(missing_ok=True)
-        self._data(result_id).unlink(missing_ok=True)
+        unlink_quietly(self._data(result_id))
 
     def _data(self, result_id: str) -> Path:
         return self.folder / f"{result_id}.arrow"

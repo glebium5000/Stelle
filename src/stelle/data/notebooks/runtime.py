@@ -36,6 +36,7 @@ from typing import Any, Literal
 import duckdb
 import pyarrow as pa
 
+from stelle.core import fileops
 from stelle.core.actions import ActionContext
 from stelle.core.errors import ErrorInfo, StelleError
 from stelle.core.jobs import JobCancelled
@@ -259,7 +260,7 @@ class NotebookSession:
             tmp = self.path.with_name(f".{self.path.name}.{secrets.token_hex(4)}.tmp")
             try:
                 tmp.write_bytes(data)
-                os.replace(tmp, self.path)
+                fileops.replace(tmp, self.path)
             finally:
                 tmp.unlink(missing_ok=True)
             self.saved = data

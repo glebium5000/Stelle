@@ -22,6 +22,7 @@ from types import FrameType
 import uvicorn
 from pydantic import BaseModel, ValidationError
 
+from stelle.core import private_files
 from stelle.core.dispatcher import Dispatcher
 from stelle.core.errors import StelleError
 from stelle.core.secrets import Secrets, open_store
@@ -98,15 +99,8 @@ if sys.platform == "win32":
 
 
 def write_private(path: Path, model: BaseModel) -> None:
-    """Write JSON readable by the owner only (0600), replacing the file in one step."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    with contextlib.suppress(FileNotFoundError):
-        tmp.unlink()
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write(model.model_dump_json(indent=2))
-    os.replace(tmp, path)
+    """Write JSON only the current user can read, replacing the file in one step."""
+    private_files.write_private(path, model.model_dump_json(indent=2).encode("utf-8"))
 
 
 def _read[M: BaseModel](path: Path, model: type[M]) -> M | None:

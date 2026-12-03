@@ -26,6 +26,7 @@ from keyring.backends import fail, null
 from pydantic import BaseModel, ValidationError
 
 from stelle.core.errors import StelleError
+from stelle.core.private_files import write_private
 from stelle.core.redact import SECRET_REF_PREFIX
 from stelle.core.settings import Settings
 from stelle.core.workspace import Workspace
@@ -282,12 +283,7 @@ class FileStore(SecretStore):
     def _save(self, data: Mapping[str, str]) -> None:
         token = self._fernet.encrypt(json.dumps(dict(data)).encode("utf-8"))
         payload = _SecretsFile(kdf=self._kdf, data=token.decode("ascii"))
-        self._path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self._path.with_name(self._path.name + ".tmp")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(payload.model_dump_json(indent=2))
-        os.replace(tmp, self._path)
+        write_private(self._path, payload.model_dump_json(indent=2).encode("utf-8"))
 
 
 class _Kdf(BaseModel):

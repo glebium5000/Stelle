@@ -20,6 +20,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ValidationError
 
+from stelle.core import fileops
 from stelle.data.notebooks.models import DraftInfo
 
 
@@ -37,7 +38,7 @@ def _write_atomic(path: Path, data: bytes) -> None:
     tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
     try:
         tmp.write_bytes(data)
-        os.replace(tmp, path)
+        fileops.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
 
