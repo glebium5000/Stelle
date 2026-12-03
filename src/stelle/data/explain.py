@@ -21,7 +21,11 @@ the qualified copy.
 import bisect
 import functools
 import re
+import threading
+import time
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass, field
 from typing import Any, cast
 
@@ -35,6 +39,7 @@ from sqlglot.parsers.duckdb import DuckDBParser
 from sqlglot.schema import MappingSchema
 from sqlglot.tokenizer_core import Token, TokenType
 
+from stelle.core.errors import StelleError
 from stelle.data.catalog import Catalog, CatalogTable
 from stelle.data.models import (
     AggregateItem,
@@ -69,12 +74,99 @@ _NID = "stelle_nid"
 
 _SENTENCE_CHARS = 60
 
+# Limits
+
+
+@dataclass(frozen=True)
+class ExplainLimits:
+    """How big a statement explain takes and how long it may run. From `[data]` settings."""
+
+    max_chars: int = 100_000
+    max_depth: int = 500
+    max_items: int = 10_000
+    timeout_seconds: float = 10.0
+
+
+class _OutOfTime(Exception):
+    """Raised inside explain's own loops once the deadline has passed."""
+
+
+_local = threading.local()
+
+
+def _check_time() -> None:
+    deadline = cast(float | None, getattr(_local, "deadline", None))
+    if deadline is not None and time.monotonic() > deadline:
+        raise _OutOfTime
+
+
+def _too_complex(reason: str) -> StelleError:
+    return StelleError(
+        "explain_too_complex",
+        f"This statement is too complex to explain: {reason}. "
+        "Explain a smaller part of it, such as one CTE or subquery.",
+    )
+
+
+def _tree_size(root: exp.Expr) -> tuple[int, int]:
+    """Node count and depth of a tree, walked without recursion."""
+    count = depth = 0
+    stack: list[tuple[exp.Expr, int]] = [(root, 1)]
+    while stack:
+        node, level = stack.pop()
+        count += 1
+        depth = max(depth, level)
+        stack.extend((child, level + 1) for child in node.iter_expressions())
+    return count, depth
+
+
+_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="stelle-explain")
+"""Explains run here so a caller can stop waiting. Two at a time; more wait their turn."""
+
+
+def explain_within_limits(sql: str, catalog: Catalog | None, limits: ExplainLimits) -> ExplainOut:
+    """`explain_sql` with input limits and a time limit.
+
+    Over a limit, raises `explain_too_complex`. The work runs on a worker thread,
+    so the caller stops waiting at the time limit. Explain checks the same deadline
+    in its own loops and stops soon after; sqlglot's qualify step can't be
+    interrupted, which is what the input limits are for.
+    """
+    if len(sql) > limits.max_chars:
+        raise _too_complex(
+            f"it is {len(sql):,} characters long and the limit is {limits.max_chars:,}"
+        )
+    deadline = time.monotonic() + limits.timeout_seconds
+    future = _pool.submit(_explain_until, sql, catalog, limits, deadline)
+    try:
+        return future.result(timeout=limits.timeout_seconds)
+    except FutureTimeout:
+        raise _time_up(limits) from None
+
+
+def _time_up(limits: ExplainLimits) -> StelleError:
+    return _too_complex(f"it took longer than {limits.timeout_seconds:g} seconds")
+
+
+def _explain_until(
+    sql: str, catalog: Catalog | None, limits: ExplainLimits, deadline: float
+) -> ExplainOut:
+    _local.deadline = deadline
+    try:
+        return explain_sql(sql, catalog, limits)
+    except _OutOfTime:
+        raise _time_up(limits) from None
+    finally:
+        _local.deadline = None
+
+
 # Parsing with positions
 
 
 def _recording(method: Callable[..., Any]) -> Callable[..., Any]:
     @functools.wraps(method)
     def wrapper(self: DuckDBParser, *args: Any, **kwargs: Any) -> Any:
+        _check_time()
         start = self._index  # pyright: ignore[reportPrivateUsage]
         result = method(self, *args, **kwargs)
         end = self._index  # pyright: ignore[reportPrivateUsage]
@@ -214,8 +306,15 @@ def _span(node: exp.Expr | None) -> tuple[int, int] | None:
 # Entry point
 
 
-def explain_sql(sql: str, catalog: Catalog | None = None) -> ExplainOut:
-    """Explain the first statement in `sql`. Nothing is run."""
+def explain_sql(
+    sql: str, catalog: Catalog | None = None, limits: ExplainLimits | None = None
+) -> ExplainOut:
+    """Explain the first statement in `sql`. Nothing is run.
+
+    With `limits`, a statement whose syntax tree is too deep or too big raises
+    `explain_too_complex` before any work on it. Nesting deep enough to hit
+    Python's recursion limit raises it with or without limits.
+    """
     dialect = DuckDB()
     try:
         raw_tokens = dialect.tokenize(sql)
@@ -224,12 +323,29 @@ def explain_sql(sql: str, catalog: Catalog | None = None) -> ExplainOut:
         return ExplainOut(ok=False, error=_parse_problem(sql, exc))
     except TokenError as exc:
         return ExplainOut(ok=False, error=ExplainProblem(message=_first_line(exc)))
+    except RecursionError:
+        raise _too_complex("its brackets or function calls are nested too deeply") from None
     if not statements:
         return ExplainOut(
             ok=False, error=ExplainProblem(message="There's no statement to explain.")
         )
+    if limits is not None:
+        items = depth = 0
+        for statement in statements:
+            count, levels = _tree_size(statement)
+            items += count
+            depth = max(depth, levels)
+        if depth > limits.max_depth:
+            raise _too_complex(
+                f"its syntax tree is {depth:,} levels deep and the limit is {limits.max_depth:,}"
+            )
+        if items > limits.max_items:
+            raise _too_complex(f"it has {items:,} parts and the limit is {limits.max_items:,}")
     explainer = _Explainer(sql, _Tokens(raw_tokens), catalog)
-    out = explainer.statement(statements[0])
+    try:
+        out = explainer.statement(statements[0])
+    except RecursionError:
+        raise _too_complex("it is nested too deeply") from None
     if len(statements) > 1:
         explainer.warn(
             f"Only the first of {len(statements)} statements is explained. "
@@ -339,6 +455,7 @@ class _Explainer:
         return node.sql(dialect="duckdb")
 
     def item(self, node: exp.Expr) -> dict[str, Any]:
+        _check_time()
         span = _span(node) or (0, 0)
         return {"start": span[0], "end": span[1], "text": self.sql[span[0] : span[1]]}
 
@@ -1556,8 +1673,9 @@ class _Explainer:
             return []
         out: list[list[str]] = []
         for index in range(len(scope.expression.selects)):
+            _check_time()
             try:
-                root = to_node(index, scope, "duckdb", schema)
+                root = to_node(index, scope, "duckdb", schema, trim_selects=False)
             except (SqlglotError, KeyError, ValueError, TypeError, AttributeError, RecursionError):
                 out.append([])
                 continue

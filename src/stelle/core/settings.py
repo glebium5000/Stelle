@@ -62,6 +62,18 @@ class DataSettings(_Section):
     sample_rows: int = Field(default=1_000_000, ge=1_000, le=50_000_000)
     """How many rows that sample has. A call can pass its own."""
 
+    explain_max_chars: int = Field(default=100_000, ge=1_000, le=200_000)
+    """Longest SQL that explain takes, in characters."""
+
+    explain_max_depth: int = Field(default=500, ge=10, le=800)
+    """Deepest syntax tree that explain takes. A chain of 600 `OR`s is 600 deep."""
+
+    explain_max_items: int = Field(default=10_000, ge=100, le=100_000)
+    """Most nodes in the syntax tree that explain takes. Each name, value and operator is one."""
+
+    explain_timeout_seconds: float = Field(default=10.0, gt=0, le=300)
+    """How long explain may take before it gives up with `explain_too_complex`."""
+
 
 class Settings(_Section):
     secrets: SecretsSettings = SecretsSettings()

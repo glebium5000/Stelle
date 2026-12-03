@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from stelle.core.actions import ActionContext, AuditResult, action
 from stelle.core.jobs import JobStatus
 from stelle.data.engine import ProfileResult, engine_for, job_error
-from stelle.data.explain import explain_sql
+from stelle.data.explain import ExplainLimits, explain_within_limits
 from stelle.data.formatting import format_sql
 from stelle.data.models import (
     MCP_MAX_CHARS,
@@ -393,7 +393,14 @@ def data_explain_sql(ctx: ActionContext, args: ExplainIn) -> ExplainOut:
     SQL that doesn't parse as ok false with the parser's message, and a result over 20,000
     characters leaves out positions and then items, as its note says.
     """
-    out = explain_sql(args.sql, engine_for(ctx).catalog())
+    data = ctx.settings.data
+    limits = ExplainLimits(
+        max_chars=data.explain_max_chars,
+        max_depth=data.explain_max_depth,
+        max_items=data.explain_max_items,
+        timeout_seconds=data.explain_timeout_seconds,
+    )
+    out = explain_within_limits(args.sql, engine_for(ctx).catalog(), limits)
     if _mcp(ctx):
         out = _cap_explain(out)
     return out

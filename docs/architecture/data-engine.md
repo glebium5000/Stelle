@@ -280,6 +280,21 @@ The example shows two of the ten top values and one of the twenty bins. Each bin
 
 `data_explain_sql` parses SQL with sqlglot in DuckDB's dialect and returns its parts. It never runs anything: `DROP TABLE x` comes back explained and the table is still there. Only the first statement is explained; a second one adds a warning.
 
+### Limits
+
+Explain refuses statements that are too big to explain in reasonable time, with `explain_too_complex` and a message saying which limit it hit. The limits are `[data]` settings:
+
+| Setting | Default | What it limits |
+| --- | --- | --- |
+| `explain_max_chars` | 100,000 | Length of the SQL, in characters |
+| `explain_max_depth` | 500 | Depth of the syntax tree. A chain of 600 `OR`s is about 600 deep |
+| `explain_max_items` | 10,000 | Nodes in the syntax tree. Each name, value and operator is one |
+| `explain_timeout_seconds` | 10 | How long explain may run |
+
+Brackets or function calls nested about 15 deep hit Python's recursion limit in the parser and also give `explain_too_complex`.
+
+Explain runs on one of two worker threads, so a slow one doesn't hold up the server's other requests. The caller stops waiting at the time limit. Explain's own loops check the same deadline and stop soon after; sqlglot's `qualify` step can't be stopped part way, which is what the input limits are for.
+
 ### Positions
 
 sqlglot records positions on identifiers and literals only. Stelle parses with a subclass of DuckDB's parser that also records, for every node a `_parse_*` method returns, the characters that method consumed. A node's span is that range joined with its children's, trimmed of parentheses that wrap the whole thing, and widened until its brackets balance, so `count(*` becomes `count(*)`.

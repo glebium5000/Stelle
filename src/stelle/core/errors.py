@@ -60,6 +60,7 @@ ErrorCode = Literal[
     "invalid_cell",
     "python_error",
     "kernel_failed",
+    "explain_too_complex",
 ]
 
 
