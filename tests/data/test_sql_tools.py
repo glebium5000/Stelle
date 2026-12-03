@@ -133,6 +133,8 @@ def test_schema(loaded: Dispatcher) -> None:
     assert not out.truncated
     by_name = {s.name: s for s in out.sources}
     assert set(by_name) == {"transactions", "game_events", "big_spenders"}
+    assert by_name["transactions"].mode == "link"
+    assert by_name["big_spenders"].mode is None
     [table] = by_name["transactions"].tables
     assert table.row_count == 50_000 and table.type == "view"
     assert table.columns is not None

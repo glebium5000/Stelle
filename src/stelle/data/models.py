@@ -314,6 +314,9 @@ class SchemaTable(BaseModel):
 class SchemaSource(BaseModel):
     name: str
     kind: str
+    mode: Mode | None = None
+    """`link` or `import` for files. Null for attached databases."""
+
     status: Literal["ok", "unavailable"] = "ok"
     error: str | None = None
     tables: list[SchemaTable] = []

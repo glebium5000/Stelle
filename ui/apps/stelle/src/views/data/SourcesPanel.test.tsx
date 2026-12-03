@@ -2,7 +2,7 @@ import { fireEvent, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import type { SchemaOut } from "../../api/types";
 import { renderWithClient } from "../../test-utils";
-import { SourcesPanel } from "./SourcesPanel";
+import { SourcesPanel, sourceDetail } from "./SourcesPanel";
 import { completionSchema } from "./useSchema";
 
 const schema: SchemaOut = {
@@ -10,6 +10,7 @@ const schema: SchemaOut = {
     {
       name: "transactions",
       kind: "parquet",
+      mode: "link",
       status: "ok",
       error: null,
       tables: [
@@ -71,4 +72,13 @@ test("the tree shows columns from the schema and profiles a table from its butto
   expect(screen.getByRole("treeitem", { name: /amount/ })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Profile transactions" }));
   expect(onProfile).toHaveBeenCalledWith("transactions");
+});
+
+test("a file source says whether it is linked or imported", () => {
+  const [transactions, crm] = schema.sources;
+  if (!transactions || !crm) throw new Error("fixture");
+  expect(sourceDetail(transactions)).toBe("parquet, linked");
+  expect(sourceDetail({ ...transactions, mode: "import" })).toBe("parquet, imported");
+  expect(sourceDetail(crm)).toBe("postgres");
+  expect(sourceDetail({ ...crm, status: "unavailable" })).toBe("unavailable");
 });

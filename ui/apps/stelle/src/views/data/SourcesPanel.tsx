@@ -34,8 +34,10 @@ const KIND_ICON: Record<string, React.ReactNode> = {
   table: <Table2 />,
 };
 
-function sourceDetail(source: SchemaSource): string {
-  return source.status === "unavailable" ? "unavailable" : source.kind;
+export function sourceDetail(source: SchemaSource): string {
+  if (source.status === "unavailable") return "unavailable";
+  if (source.mode) return `${source.kind}, ${source.mode === "link" ? "linked" : "imported"}`;
+  return source.kind;
 }
 
 function tableNode(t: SchemaTable): TreeNode {

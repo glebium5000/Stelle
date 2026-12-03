@@ -941,6 +941,7 @@ class DataEngine:
                 SchemaSource(
                     name=s.name,
                     kind=s.kind,
+                    mode=s.mode,
                     status=s.status,
                     error=s.error,
                     tables=[schema_table(t) for t in s.tables],

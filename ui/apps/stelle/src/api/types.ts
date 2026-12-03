@@ -181,6 +181,7 @@ export type SchemaTable = {
 export type SchemaSource = {
   name: string;
   kind: string;
+  mode?: "link" | "import" | null;
   status: "ok" | "unavailable";
   error: string | null;
   tables: SchemaTable[];
