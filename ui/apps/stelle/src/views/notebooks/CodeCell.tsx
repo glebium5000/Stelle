@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger,
   type EditorView,
   Ellipsis,
+  LayoutGrid,
   Play,
   type SQLNamespace,
   Square,
@@ -44,6 +45,7 @@ export type CodeCellProps = {
   onId: (id: string | null) => void;
   onDelete: () => void;
   onAddChart: () => void;
+  onOpenGallery: () => void;
 };
 
 export function CodeCell({
@@ -60,6 +62,7 @@ export function CodeCell({
   onId,
   onDelete,
   onAddChart,
+  onOpenGallery,
 }: CodeCellProps) {
   const running = cell.state === "running";
   const onRunRef = useRef(onRun);
@@ -78,7 +81,8 @@ export function CodeCell({
     [],
   );
   const name = cell.id ?? `${KIND[cell.kind]} cell`;
-  const hasTable = cell.output?.columns != null && cell.id !== null;
+  const hasColumns = cell.output?.columns != null;
+  const hasTable = hasColumns && cell.id !== null;
 
   return (
     <CellFrame
@@ -115,6 +119,9 @@ export function CodeCell({
                 <DropdownMenuItem disabled={!hasTable} onSelect={onAddChart}>
                   <ChartColumn /> Add a chart of this
                 </DropdownMenuItem>
+                <DropdownMenuItem disabled={!hasTable} onSelect={onOpenGallery}>
+                  <LayoutGrid /> Pick a chart from the gallery
+                </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={onDelete}>
                   <Trash2 /> Delete cell
@@ -144,7 +151,24 @@ export function CodeCell({
           }}
         />
       </div>
-      <OutputBlock notebook={notebook} cell={cell} />
+      <OutputBlock
+        notebook={notebook}
+        cell={cell}
+        actions={
+          hasColumns ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={!hasTable}
+              title={hasTable ? undefined : "Give the cell an id first, so a chart can read it."}
+              aria-label={`Chart gallery for ${name}`}
+              onClick={onOpenGallery}
+            >
+              <LayoutGrid /> Chart gallery
+            </Button>
+          ) : null
+        }
+      />
     </CellFrame>
   );
 }

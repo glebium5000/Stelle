@@ -212,8 +212,19 @@ function OutputGrid({
   );
 }
 
-/** Under a code cell: its error, what it printed, and its table in the grid. */
-export function OutputBlock({ notebook, cell }: { notebook: string; cell: NotebookCell }) {
+/**
+ * Under a code cell: its error, what it printed, and its table in the grid. `actions`
+ * go at the end of the line that counts the rows: things to do with the result.
+ */
+export function OutputBlock({
+  notebook,
+  cell,
+  actions,
+}: {
+  notebook: string;
+  cell: NotebookCell;
+  actions?: ReactNode;
+}) {
   const output = cell.output;
   const hasTable = output?.columns != null && output.row_count != null;
   const dim = cell.state === "stale" || cell.state === "running";
@@ -258,6 +269,7 @@ export function OutputBlock({ notebook, cell }: { notebook: string; cell: Notebo
                 From before the last change. Run to refresh.
               </span>
             ) : null}
+            {actions ? <span className="-my-0.5 ml-auto flex items-center">{actions}</span> : null}
           </p>
           <OutputGrid
             notebook={notebook}

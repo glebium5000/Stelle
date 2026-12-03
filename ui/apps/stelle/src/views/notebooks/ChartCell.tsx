@@ -1,4 +1,5 @@
 import {
+  BookmarkPlus,
   Braces,
   Button,
   type ChartHandle,
@@ -6,10 +7,12 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
   Ellipsis,
   FileImage,
   formatCount,
+  LayoutGrid,
   Play,
   Select,
   SelectContent,
@@ -61,6 +64,9 @@ export type ChartCellProps = {
   onData: (data: string | null) => void;
   onRunData: (cell: NotebookCell) => void;
   onDelete: () => void;
+  /** Open the chart gallery on the cell this chart draws. */
+  onOpenGallery: (cell: NotebookCell) => void;
+  onSaveTemplate: () => void;
 };
 
 export function ChartCell({
@@ -76,6 +82,8 @@ export function ChartCell({
   onData,
   onRunData,
   onDelete,
+  onOpenGallery,
+  onSaveTemplate,
 }: ChartCellProps) {
   const [showSpec, setShowSpec] = useState(false);
   const chart = useRef<ChartHandle>(null);
@@ -176,6 +184,19 @@ export function ChartCell({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  disabled={!dataCell || !hasTable}
+                  onSelect={() => dataCell && onOpenGallery(dataCell)}
+                >
+                  <LayoutGrid /> Pick another chart from the gallery
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={!hasTable || empty || spec === null}
+                  onSelect={onSaveTemplate}
+                >
+                  <BookmarkPlus /> Save as template
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={onDelete}>
                   <Trash2 /> Delete chart
                 </DropdownMenuItem>

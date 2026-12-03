@@ -123,6 +123,41 @@ function demo(change: Partial<View> = {}): View {
   };
 }
 
+/** One template that fits `monthly`, and the cells the server says it adds. */
+const LINE_TEMPLATE = {
+  template: {
+    id: "running_balance",
+    name: "Running balance",
+    group: "finance",
+    group_label: "Finance",
+    question: "How does the balance build up over time?",
+    origin: "builtin",
+    slots: [],
+    options: [],
+    has_prep: true,
+    notes: null,
+  },
+  fits: true,
+  score: 4,
+  guesses: [],
+  missing: [],
+  blocked: null,
+};
+const RENDERED = {
+  template: "running_balance",
+  mapping: {},
+  options: {},
+  cells: [
+    { id: "running_balance_data", language: "sql", source: "select 1 as n", data: null },
+    {
+      id: "running_balance",
+      language: "vega-lite",
+      source: '{"mark": "line"}',
+      data: "running_balance_data",
+    },
+  ],
+};
+
 let view: View;
 let requests: { method: string; url: string; body: Record<string, unknown> | null }[] = [];
 
@@ -157,6 +192,7 @@ beforeEach(() => {
           cell?: string;
           source?: string;
           id?: string;
+          data?: string | null;
         }[];
         let cells = view.cells;
         const created: string[] = [];
@@ -172,7 +208,8 @@ beforeEach(() => {
               kind: body
                 ? ((op as unknown as { kind: NotebookCell["kind"] }).kind ?? "sql")
                 : "sql",
-              id: "cell_1",
+              id: op.id ?? "cell_1",
+              data: op.data ?? null,
               source: op.source ?? "",
             });
             cells = [...cells, added];
@@ -182,6 +219,26 @@ beforeEach(() => {
         view = { ...view, cells, version: view.version + 1, unsaved: true };
         return Response.json({ notebook: view, created });
       }
+      if (url === "/api/actions/data_list_chart_templates") {
+        return ok({
+          templates: [],
+          matches: [LINE_TEMPLATE],
+          columns: [],
+          problems: [],
+          note: null,
+        });
+      }
+      if (url === "/api/data/charts/preview") {
+        return Response.json({
+          rendered: RENDERED,
+          spec: { mark: "line" },
+          rows: [],
+          sampled_rows: 2,
+          total_rows: 2,
+          error: null,
+        });
+      }
+      if (url === "/api/data/charts/render") return Response.json(RENDERED);
       if (url === "/api/data/notebooks/demo/save") {
         view = { ...view, unsaved: false };
         return Response.json(view);
@@ -363,6 +420,66 @@ test("adding a cell puts it after the one above and gives it the next id", async
     ]),
   );
   expect(await screen.findByTestId("cell-cell_1")).toBeTruthy();
+});
+
+test("the chart gallery opens from a result and adds the template's cells under it", async () => {
+  renderWithClient(<NotebookView name="demo" />);
+  const monthly = await codeCell("monthly");
+  fireEvent.click(within(monthly).getByRole("button", { name: "Chart gallery for monthly" }));
+  const dialog = await screen.findByRole("dialog", { name: "Charts of monthly" });
+  // The gallery asks about the cell by its key, so an edited id doesn't matter.
+  expect(posts("/api/actions/data_list_chart_templates")[0]?.body).toEqual({
+    notebook: "demo",
+    cell: "monthly",
+    show_all: true,
+  });
+  fireEvent.click(await within(dialog).findByRole("button", { name: "Running balance" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add to notebook" }));
+
+  // The SQL cell goes in right under the charted cell, and the chart right under that.
+  await waitFor(() => expect(posts("/api/data/notebooks/demo/edit")).toHaveLength(2));
+  const [first, second] = posts("/api/data/notebooks/demo/edit").map((r) => r.body?.ops);
+  expect(first).toEqual([
+    {
+      op: "insert",
+      after: "monthly",
+      kind: "sql",
+      source: "select 1 as n",
+      id: "running_balance_data",
+      data: null,
+    },
+  ]);
+  const prep = view.cells.find((c) => c.id === "running_balance_data");
+  expect(second).toEqual([
+    {
+      op: "insert",
+      after: prep?.key,
+      kind: "vega-lite",
+      source: '{"mark": "line"}',
+      id: "running_balance",
+      data: "running_balance_data",
+    },
+  ]);
+  // The gallery closes, and the new SQL cell is run so the chart has rows to draw.
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() =>
+    expect(posts("/api/actions/data_run_notebook_cell")[0]?.body).toMatchObject({
+      cell: prep?.key,
+      scope: "cell",
+    }),
+  );
+  expect(await screen.findByTestId("cell-running_balance")).toBeTruthy();
+});
+
+test("a result with no id can't open the gallery, and says what to do", async () => {
+  view = {
+    ...view,
+    cells: view.cells.map((c) => (c.key === "monthly" ? { ...c, id: null } : c)),
+  };
+  renderWithClient(<NotebookView name="demo" />);
+  const button = await screen.findByRole("button", { name: "Chart gallery for SQL cell" });
+  expect(button).toHaveProperty("disabled", true);
+  expect(button.getAttribute("title")).toBe("Give the cell an id first, so a chart can read it.");
 });
 
 test("a chart draws its cell's rows with the spec from the notebook", async () => {

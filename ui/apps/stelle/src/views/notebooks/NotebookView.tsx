@@ -18,16 +18,23 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useMemo, useState } from "react";
 import { ApiError } from "../../api/client";
-import type { CellKind, NotebookCell, NotebookView as NotebookData } from "../../api/types";
+import type {
+  CellKind,
+  NotebookCell,
+  NotebookView as NotebookData,
+  RenderedTemplate,
+} from "../../api/types";
 import { NOTEBOOKS_KEY, type RunScope } from "../../notebooks/api";
 import { buildSpec, defaultForm, specText } from "../../notebooks/chart-spec";
 import type { NotebookSession } from "../../notebooks/session";
 import { type AppCommand, shortcutKeys, useCommands } from "../../shell/commands";
 import { completionSchema, useSources } from "../data/useSchema";
 import { ChartCell } from "./ChartCell";
+import { ChartGallery } from "./ChartGallery";
 import { CodeCell } from "./CodeCell";
 import { ProseCell } from "./ProseCell";
 import { AddCell, scrollToCell } from "./parts";
+import { SaveTemplateDialog } from "./SaveTemplateDialog";
 import { useNotebookSession } from "./useNotebookSession";
 
 export const RUN_ALL_SHORTCUT = { mod: true, shift: true, code: "Enter" } as const;
@@ -113,6 +120,10 @@ export function NotebookView({ name, theme = "light" }: { name: string; theme?: 
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const view = state.view;
   const [discarding, setDiscarding] = useState(false);
+  /** The key of the cell the chart gallery is open on. */
+  const [galleryKey, setGalleryKey] = useState<string | null>(null);
+  /** The key of the chart cell being saved as a template. */
+  const [savingKey, setSavingKey] = useState<string | null>(null);
   const cells = useMemo(() => view?.cells ?? [], [view?.cells]);
   const schema = useCellSchema(cells);
   const running = Boolean(view?.running) || state.starting;
@@ -165,6 +176,34 @@ export function NotebookView({ name, theme = "light" }: { name: string; theme?: 
     [session],
   );
 
+  /** Put a filled-in template's cells under the cell they chart, and run the SQL one. */
+  const applyTemplate = useCallback(
+    async (charted: NotebookCell, rendered: RenderedTemplate) => {
+      if (!session) return;
+      let after = charted.key;
+      let prep: string | null = null;
+      for (const added of rendered.cells) {
+        const [key] = await session.apply({
+          op: "insert",
+          after,
+          kind: added.language,
+          source: added.source,
+          id: added.id,
+          data: added.data,
+        });
+        if (!key) break;
+        if (added.language === "sql") prep = key;
+        after = key;
+      }
+      setGalleryKey(null);
+      const chart = after;
+      setFocusKey(chart);
+      window.setTimeout(() => scrollToCell(chart), 50);
+      if (prep) await session.run(prep, "cell");
+    },
+    [session],
+  );
+
   const commands = useMemo<AppCommand[]>(
     () => [
       {
@@ -207,6 +246,8 @@ export function NotebookView({ name, theme = "light" }: { name: string; theme?: 
   const apply = (op: Parameters<NotebookSession["apply"]>[0]) =>
     void session.apply(op).catch(report);
   const last = cells[cells.length - 1]?.key ?? null;
+  const galleryCell = cells.find((c) => c.key === galleryKey) ?? null;
+  const savingCell = cells.find((c) => c.key === savingKey) ?? null;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -277,6 +318,26 @@ export function NotebookView({ name, theme = "light" }: { name: string; theme?: 
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {galleryCell ? (
+        <ChartGallery
+          key={galleryCell.key}
+          notebook={name}
+          cell={galleryCell}
+          theme={theme}
+          open
+          onOpenChange={(open) => !open && setGalleryKey(null)}
+          onApply={(rendered) => applyTemplate(galleryCell, rendered)}
+        />
+      ) : null}
+      {savingCell ? (
+        <SaveTemplateDialog
+          key={savingCell.key}
+          notebook={name}
+          cell={savingCell}
+          open
+          onOpenChange={(open) => !open && setSavingKey(null)}
+        />
+      ) : null}
       {view.note ? (
         <p className="shrink-0 border-line border-b bg-warning-soft px-4 py-1.5 text-sm">
           {view.note}
@@ -316,6 +377,14 @@ export function NotebookView({ name, theme = "light" }: { name: string; theme?: 
                   onId={(id) => apply({ op: "set_id", cell: cell.key, id })}
                   onData={(data) => apply({ op: "set_data", cell: cell.key, data })}
                   onRunData={(target) => run(target.key, "cell")}
+                  onOpenGallery={(target) => setGalleryKey(target.key)}
+                  onSaveTemplate={() => {
+                    // What was just typed into the spec has to reach the server first.
+                    void session
+                      .flush()
+                      .then(() => setSavingKey(cell.key))
+                      .catch(report);
+                  }}
                   {...common}
                 />
               ) : (
@@ -327,6 +396,7 @@ export function NotebookView({ name, theme = "light" }: { name: string; theme?: 
                   onRun={(scope) => run(cell.key, scope)}
                   onCancel={cancel}
                   onId={(id) => apply({ op: "set_id", cell: cell.key, id })}
+                  onOpenGallery={() => setGalleryKey(cell.key)}
                   onAddChart={() =>
                     void add(cell.key, "vega-lite", {
                       data: cell.id ?? undefined,
