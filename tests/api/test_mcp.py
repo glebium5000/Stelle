@@ -37,6 +37,9 @@ def _args(name: str, send_id: str) -> dict[str, Any]:
         "api_send_saved": {"request": "demo/echo", "environment": "local"},
         "api_send": {"request": request, "collection": "demo"},
         "api_save_request": {"request": "demo/other", "definition": request},
+        "api_import_preview": {"curl": "curl https://api.example.com/items", "into": "demo"},
+        "api_import": {"curl": "curl https://api.example.com/items", "into": "demo"},
+        "api_export_code": {"request": "demo/echo", "format": "curl", "environment": "local"},
     }[name]
 
 

@@ -2,6 +2,35 @@
 
 Newest first. Each entry names the task it came from.
 
+## STL-11, STL-12 and STL-15 review, 3 Dec 2026
+
+Merged together. STL-12's test of every API action from each actor didn't know STL-11's three actions, so they were added to it.
+
+### STL-12
+
+- OAuth redirect port: STL-13 adds an optional fixed port setting for providers that need an exact registered address. Loopback with any port stays the default.
+- A token fetched for an MCP send gets only the token URL's host: accepted.
+- Written-out credentials hidden in history for every caller: accepted.
+- Token URLs over plain `http`: refuse them except on loopback. STL-14.
+- The UI and CLI get written-out values as they are, and STL-13 masks them in the editor using `written_out`: accepted.
+
+### STL-11
+
+- `api_import_preview` and `creates`: accepted. Masking curl commands during validation: accepted.
+- No `-L` imports as `follow_redirects: false`; collection and folder headers copied into each request: accepted.
+- `RequestSettings` writing `timeout_seconds: null`: fix in STL-14.
+- The API docs' Import and export section had demoted Sending's Settings heading. It's now its own section before History.
+
+### STL-15
+
+- Optional slots guessed only by name, no `stelle data charts save`, saved templates without prep or options, gallery edits through the route like typing, dates as local time: accepted.
+- Ranking: accepted for now. STL-16 fixes `anomaly_bands`: its rolling window includes the current point, so a spike widens the band for the next two weeks and hides anything there. Use the window before the point, and look at a median-based band.
+- STL-16 also lets a saved template keep the SQL cell behind its chart as its prep.
+- Rounded bar ends: drop the rounding from the chart config in STL-16 rather than turning it off per template.
+- Up and down stay blue and orange. They're safe for colour blindness, which red and green aren't.
+- The gallery goes into the v0.2.0 notes.
+- CI time: with all three merged, local checks take 3 minutes 45 seconds. STL-14 tries pytest-xdist (MIT) if CI on GitHub goes past 4 and a half minutes.
+
 ## STL-15, 3 Dec 2026
 
 ### Dependencies and checks
