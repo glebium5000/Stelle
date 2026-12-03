@@ -1,0 +1,26 @@
+meta {
+  name: Renew loan
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{base_url}}/{{api_version}}/loans/renew
+  body: formUrlEncoded
+  auth: apikey
+}
+
+auth:apikey {
+  key: X-Desk-Key
+  value: bru-desk-key-Pq77
+  placement: header
+}
+
+body:form-urlencoded {
+  loan_id: L-889
+  weeks: 2
+}
+
+assert {
+  res.status: eq 200
+}

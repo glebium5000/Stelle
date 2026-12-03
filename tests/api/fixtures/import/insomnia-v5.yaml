@@ -1,0 +1,121 @@
+type: collection.insomnia.rest/5.0
+name: Parcel Tracker
+meta:
+  id: wrk_8b3e1f0a77c14d2b
+  created: 1730112000000
+  modified: 1730112000000
+  description: Tracking parcels for the depot.
+collection:
+  - name: Parcels
+    meta:
+      id: fld_2c91d6e5a0f4
+      created: 1730112000000
+      modified: 1730112000000
+      sortKey: -1730112000000
+    headers:
+      - name: X-Depot
+        value: "{{ _.depot }}"
+    children:
+      - url: "{{ _.base_url }}/parcels/{{ _.parcel_id }}"
+        name: Track parcel
+        meta:
+          id: req_6a2f0d19c3e8
+          created: 1730112000000
+          modified: 1730112000000
+          isPrivate: false
+          sortKey: -1730111999000
+        method: GET
+        parameters:
+          - name: history
+            value: "true"
+        headers:
+          - name: Accept
+            value: application/json
+        settings:
+          renderRequestBody: true
+          encodeUrl: true
+          followRedirects: global
+          cookies:
+            send: true
+            store: true
+          rebuildPath: true
+      - url: "{{ _.base_url }}/parcels"
+        name: Register parcel
+        meta:
+          id: req_0e7d4b55a1f2
+          created: 1730112000000
+          modified: 1730112000000
+          sortKey: -1730111998000
+        method: POST
+        body:
+          mimeType: application/xml
+          text: |-
+            <parcel>
+              <weight unit="kg">2.4</weight>
+              <to>Leeds</to>
+            </parcel>
+        headers:
+          - name: Content-Type
+            value: application/xml
+        authentication:
+          type: apikey
+          key: api_key
+          value: ins5-query-key-Rt3
+          addTo: queryParams
+        scripts:
+          preRequest: insomnia.environment.set("started", Date.now());
+          afterResponse: ""
+  - url: "{{ _.base_url }}/depots"
+    name: List depots
+    meta:
+      id: req_93c1e7aa04bd
+      created: 1730112000000
+      modified: 1730112000000
+      sortKey: -1730111997000
+    method: GET
+    headers:
+      - name: Authorization
+        value: Token ins5-header-token-Lk9
+  - url: "{{ _.base_url }}/graphql"
+    name: Parcel query
+    meta:
+      id: req_5f00b2c9d6a1
+      created: 1730112000000
+      modified: 1730112000000
+      sortKey: -1730111996000
+    method: POST
+    body:
+      mimeType: application/graphql
+      text: '{"query":"query Parcel($id: ID!) { parcel(id: $id) { status } }","variables":{"id":"P-1001"}}'
+    authentication:
+      type: basic
+      username: depot
+      password: ins5-basic-password-Yy4
+cookieJar:
+  name: Default Jar
+  meta:
+    id: jar_41a6c0d9
+    created: 1730112000000
+    modified: 1730112000000
+environments:
+  name: Base Environment
+  meta:
+    id: env_0d4c2b9e
+    created: 1730112000000
+    modified: 1730112000000
+    isPrivate: false
+  data:
+    base_url: http://localhost:3000
+    depot: leeds-01
+    parcel_id: P-1001
+  subEnvironments:
+    - name: Live
+      meta:
+        id: env_7e3a91c5
+        created: 1730112000000
+        modified: 1730112000000
+        isPrivate: false
+        sortKey: 1730112000000
+      data:
+        base_url: https://parcels.example.test
+        depot: leeds-02

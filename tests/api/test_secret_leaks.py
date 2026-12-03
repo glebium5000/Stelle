@@ -8,6 +8,7 @@ value, plain and in the encodings it travels in.
 import base64
 import json
 import logging
+import shutil
 import time
 from pathlib import Path
 from typing import Any
@@ -498,3 +499,90 @@ def test_tokens_keys_and_written_out_credentials_go_nowhere_else(
         message = record.getMessage()
         for needle in needles:
             assert needle not in message, (needle, record.name, message[:300])
+
+
+# Credentials in an import source (STL-11)
+
+
+def test_credentials_in_an_import_source_go_nowhere(
+    dispatcher: Dispatcher,
+    workspace: Workspace,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Every fixture holds credentials. After importing each one, from the user and from
+    an MCP client, none is in a file, a result, an approval, the audit log or a log."""
+    from tests.api.importing import CREDENTIALS, FIXTURES
+
+    caplog.set_level(logging.DEBUG)
+    d = dispatcher
+    d.settings.audit.log_ui_and_cli = True
+    sources = workspace.root / "sources"
+    shutil.copytree(FIXTURES, sources)
+    every: list[tuple[str, list[str]]] = [
+        ("postman.json", ["sources/postman.environment.json"]),
+        ("bruno", []),
+        ("insomnia-v4.json", []),
+        ("insomnia-v5.yaml", []),
+        ("openapi-3.0.yaml", []),
+        ("openapi-3.1.json", []),
+        ("curl-bash.sh", []),
+        ("curl-cmd.txt", []),
+        ("curl-urlencode.sh", []),
+    ]
+    returned: list[str] = []
+
+    def keep(value: BaseModel | StelleError) -> Any:
+        returned.append(value.model_dump_json() if isinstance(value, BaseModel) else str(value))
+        return value
+
+    for index, (name, env_files) in enumerate(every):
+        args: dict[str, Any] = {"path": f"sources/{name}", "environment_files": env_files}
+        preview = keep(d.call("api_import_preview", args, MCP))
+        assert isinstance(preview, Completed)
+        pending = keep(d.call("api_import", {**args, "creates": preview.output["requests"]}, MCP))
+        assert isinstance(pending, Pending)
+        keep(d.approvals.approve(pending.approval_id, "ui"))
+        keep(d.call("api_import", {**args, "name": f"again {index}"}, "ui"))
+    for name in ("curl-bash.sh", "curl-cmd.txt", "curl-urlencode.sh"):
+        command = (FIXTURES / name).read_text()
+        for actor in (MCP, "cli"):
+            result = keep(d.call("api_import", {"curl": command, "name": f"{actor} {name}"}, actor))
+            if isinstance(result, Pending):
+                keep(d.approvals.approve(result.approval_id, "ui"))
+        try:
+            d.call("api_import", {"curl": command, "into": "missing"}, MCP)
+        except StelleError as exc:
+            keep(exc)
+    listing = keep(d.call("api_list_collections", {}, MCP))
+    assert isinstance(listing, Completed)
+    collections: list[dict[str, Any]] = listing.output["collections"]  # type: ignore[assignment]
+    paths = [r["path"] for c in collections for r in _requests(c)]
+    assert len(paths) > 40
+    for path in paths:
+        for format in ("curl", "httpx", "go"):
+            for actor in ("ui", MCP):
+                try:
+                    keep(d.call("api_export_code", {"request": path, "format": format}, actor))
+                except StelleError as exc:  # a variable with no value, say
+                    keep(exc)
+    returned.extend(a.model_dump_json() for a in d.approvals.list())
+    returned.extend(e.model_dump_json() for e in d.audit.read())
+
+    for text in returned:
+        for value in CREDENTIALS:
+            assert value not in text, (value, text[:300])
+    for path in workspace.root.rglob("*"):
+        if path.is_file() and sources not in path.parents:
+            data = path.read_bytes()
+            for value in CREDENTIALS:
+                assert value.encode() not in data, (value, path)
+    for record in caplog.records:
+        for value in CREDENTIALS:
+            assert value not in record.getMessage(), (value, record.name)
+
+
+def _requests(collection: dict[str, Any]) -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = list(collection.get("requests", []))
+    for folder in collection.get("folders", []):
+        found.extend(_requests(folder))
+    return found

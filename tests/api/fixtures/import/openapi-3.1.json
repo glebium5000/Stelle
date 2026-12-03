@@ -1,0 +1,71 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Choir Rota", "version": "0.9.0" },
+  "servers": [
+    {
+      "url": "https://{region}.rota.example.test/api",
+      "variables": { "region": { "default": "eu", "enum": ["eu", "us"] } }
+    }
+  ],
+  "tags": [{ "name": "rehearsals" }],
+  "paths": {
+    "/rehearsals": {
+      "get": {
+        "tags": ["rehearsals"],
+        "summary": "Upcoming rehearsals",
+        "parameters": [
+          { "name": "from", "in": "query", "schema": { "type": "string", "format": "date" }, "example": "2026-12-01" },
+          { "name": "voice", "in": "query", "schema": { "type": ["string", "null"], "examples": ["alto"] } }
+        ],
+        "responses": { "200": { "description": "Rehearsals." } }
+      },
+      "post": {
+        "tags": ["rehearsals"],
+        "summary": "Schedule rehearsal",
+        "security": [{ "basicAuth": [] }],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "examples": {
+                "evening": {
+                  "summary": "An evening slot",
+                  "value": { "starts_at": "2026-12-04T19:00:00Z", "room": "Hall B", "pieces": ["Ave verum"] }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "201": { "description": "Scheduled." } }
+      }
+    },
+    "/rehearsals/{id}/notes": {
+      "put": {
+        "tags": ["rehearsals"],
+        "operationId": "putNotes",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "content": { "text/plain": { "schema": { "type": "string", "example": "Watch the tempo in bar 12." } } }
+        },
+        "responses": { "204": { "description": "Saved." } }
+      }
+    },
+    "/attendance": {
+      "get": {
+        "operationId": "attendance",
+        "security": [{ "apiKeyQuery": [] }],
+        "responses": { "200": { "description": "Attendance." } }
+      }
+    }
+  },
+  "webhooks": {
+    "rehearsalCancelled": {
+      "post": { "requestBody": { "content": { "application/json": { "schema": { "type": "object" } } } }, "responses": { "200": { "description": "OK" } } }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "basicAuth": { "type": "http", "scheme": "basic" },
+      "apiKeyQuery": { "type": "apiKey", "in": "query", "name": "key" }
+    }
+  }
+}

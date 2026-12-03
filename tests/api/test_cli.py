@@ -266,3 +266,104 @@ def test_help_lists_the_commands(runner: CliRunner) -> None:
     assert result.exit_code == 0
     for word in ("send", "hosts", "cookies"):
         assert word in result.output
+
+
+# Import and export
+
+
+def test_import_prints_what_came_in_and_what_didnt(
+    runner: CliRunner, workspace: Workspace, local: Dispatcher, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.api.importing import FIXTURES
+
+    monkeypatch.chdir(FIXTURES)  # a relative path is relative to where you are
+    result = _run(
+        runner,
+        workspace,
+        "api",
+        "import",
+        "postman.json",
+        "--env-file",
+        "postman.environment.json",
+    )
+    assert result.exit_code == 0, result.output
+    text = _text(result)
+    assert "Imported 9 requests into a new collection bookshop-api." in text
+    assert "  bookshop-api/books/list-books" in text
+    assert "Environments: staging" in text
+    assert "  Books/Create book: the test script. Stelle doesn't run Postman's JavaScript." in text
+    assert "  secret:bookshop_api_token (sent to shop.example.test, staging.shop.example.test)" in (
+        text
+    )
+    assert "pm-collection-token-91XkQ" not in text
+
+
+def test_import_a_curl_command_into_a_collection(
+    runner: CliRunner, workspace: Workspace, local: Dispatcher, collection: str
+) -> None:
+    result = _run(
+        runner,
+        workspace,
+        "api",
+        "import",
+        "--curl",
+        "curl -X PUT https://x.test/a -d b=1",
+        "--into",
+        collection,
+        "--json",
+    )
+    assert result.exit_code == 0, result.output
+    report = json.loads(result.stdout)
+    assert report["requests"] == ["demo/put-a"]
+    assert report["new_collection"] is False
+
+
+def test_import_needs_a_file_or_a_command(
+    runner: CliRunner, workspace: Workspace, local: Dispatcher
+) -> None:
+    result = _run(runner, workspace, "api", "import")
+    assert result.exit_code == 1
+    assert "Give a file to import, or a curl command with --curl." in _text(result)
+
+
+def test_import_failure_names_the_file(
+    runner: CliRunner, workspace: Workspace, local: Dispatcher
+) -> None:
+    from tests.api.importing import fixture
+
+    result = _run(runner, workspace, "api", "import", fixture("openapi-ref-loop.yaml"))
+    assert result.exit_code == 1
+    assert "openapi-ref-loop.yaml can't be imported" in _text(result)
+
+
+def test_export_prints_the_code_and_notes(
+    runner: CliRunner, workspace: Workspace, local: Dispatcher, collection: str
+) -> None:
+    result = _run(
+        runner,
+        workspace,
+        "api",
+        "export",
+        f"{collection}/secure/whoami",
+        "--as",
+        "requests",
+        "--env",
+        "local",
+    )
+    assert result.exit_code == 0, result.output
+    assert result.stdout.startswith("import os\n")
+    assert 'SECRET_DB_PASS = os.environ["STELLE_SECRET_DB_PASS"]' in result.stdout
+    assert "Set each secret's STELLE_SECRET_ variable before running it." in result.stderr
+    assert SECRET_VALUE not in result.output
+
+
+def test_export_as_json(
+    runner: CliRunner, workspace: Workspace, local: Dispatcher, collection: str
+) -> None:
+    result = _run(
+        runner, workspace, "api", "export", f"{collection}/echo", "--env", "local", "--json"
+    )
+    assert result.exit_code == 0, result.output
+    out = json.loads(result.stdout)
+    assert out["format"] == "curl"
+    assert out["code"].startswith("curl ")

@@ -41,6 +41,10 @@ ACTIONS = {
     "api_send_saved": "network",
     "api_send": "network",
     "api_save_request": "write",
+    # STL-11
+    "api_import_preview": "read",
+    "api_import": "write",
+    "api_export_code": "read",
 }
 ACTORS = ["ui", "cli", "mcp:test"]
 REF = f"secret:{SECRET_NAME}"

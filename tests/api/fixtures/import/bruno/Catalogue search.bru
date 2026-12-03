@@ -1,0 +1,25 @@
+meta {
+  name: Catalogue search
+  type: graphql
+  seq: 1
+}
+
+post {
+  url: {{base_url}}/graphql
+  body: graphql
+  auth: none
+}
+
+body:graphql {
+  query Search($term: String!) {
+    search(term: $term) {
+      title
+    }
+  }
+}
+
+body:graphql:vars {
+  {
+    "term": "engines"
+  }
+}

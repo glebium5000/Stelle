@@ -1,0 +1,187 @@
+openapi: 3.0.3
+info:
+  title: Allotment Bookings
+  version: 1.4.0
+  description: Plots, bookings and tool hire for the allotment society.
+servers:
+  - url: https://allotments.example.test/v1
+    description: Production
+  - url: http://localhost:5050/v1
+    description: Local
+tags:
+  - name: plots
+  - name: tools
+security:
+  - bearerAuth: []
+paths:
+  /plots:
+    get:
+      tags: [plots]
+      summary: List plots
+      operationId: listPlots
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - name: site
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [north, south]
+      responses:
+        "200":
+          description: The plots.
+    post:
+      tags: [plots]
+      summary: Create plot
+      operationId: createPlot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewPlot"
+      responses:
+        "201":
+          description: Created.
+  /plots/{plotId}:
+    parameters:
+      - name: plotId
+        in: path
+        required: true
+        schema:
+          type: integer
+          example: 17
+    get:
+      tags: [plots]
+      operationId: getPlot
+      parameters:
+        - name: X-Request-Id
+          in: header
+          schema:
+            type: string
+            format: uuid
+        - name: session
+          in: cookie
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The plot.
+  /tools/hire:
+    post:
+      tags: [tools]
+      summary: Hire a tool
+      operationId: hireTool
+      security:
+        - apiKeyHeader: []
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                tool:
+                  type: string
+                  example: rotavator
+                days:
+                  type: integer
+                  default: 1
+      responses:
+        "200":
+          description: Hired.
+  /tools/{toolId}/photo:
+    put:
+      tags: [tools]
+      operationId: uploadToolPhoto
+      parameters:
+        - name: toolId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                caption:
+                  type: string
+                image:
+                  type: string
+                  format: binary
+      responses:
+        "204":
+          description: Stored.
+  /health:
+    get:
+      summary: Health check
+      security: []
+      responses:
+        "200":
+          description: Fine.
+  /members/import:
+    post:
+      tags: [members]
+      operationId: importMembers
+      security:
+        - oauth: [members:write]
+      requestBody:
+        $ref: "https://schemas.example.test/members.yaml#/MembersImport"
+      responses:
+        "202":
+          description: Accepted.
+components:
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 25
+  schemas:
+    NewPlot:
+      type: object
+      required: [site, size]
+      properties:
+        site:
+          type: string
+          example: north
+        size:
+          $ref: "#/components/schemas/Size"
+        tenant:
+          $ref: "#/components/schemas/Tenant"
+    Size:
+      type: object
+      properties:
+        width_m:
+          type: number
+          example: 5.5
+        length_m:
+          type: number
+          example: 10
+    Tenant:
+      type: object
+      properties:
+        name:
+          type: string
+        referred_by:
+          $ref: "#/components/schemas/Tenant"
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    apiKeyHeader:
+      type: apiKey
+      in: header
+      name: X-Society-Key
+    oauth:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: https://allotments.example.test/oauth/token
+          scopes:
+            members:write: Change members

@@ -1,0 +1,18 @@
+openapi: 3.0.0
+info:
+  title: Loop
+  version: "1"
+paths:
+  /things:
+    post:
+      requestBody:
+        $ref: "#/components/requestBodies/A"
+      responses:
+        "200":
+          description: OK
+components:
+  requestBodies:
+    A:
+      $ref: "#/components/requestBodies/B"
+    B:
+      $ref: "#/components/requestBodies/A"

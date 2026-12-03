@@ -1,0 +1,4 @@
+curl "https://orders.example.test/api/orders" ^
+  -H "Authorization: Bearer curl-cmd-token-Ws8" ^
+  -H "Content-Type: application/json" ^
+  --data-raw "{\"sku\":\"BK-1001\",\"qty\":2,\"note\":\"gift ^& wrap\"}"

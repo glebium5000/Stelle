@@ -1,0 +1,33 @@
+meta {
+  name: Join
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{base_url}}/{{api_version}}/members
+  body: json
+  auth: basic
+}
+
+auth:basic {
+  username: desk
+  password: bru-basic-password-Nn40
+}
+
+body:json {
+  {
+    "name": "Ada Lovelace",
+    "card": "{{card_number}}",
+    "notes": "Prefers: mornings"
+  }
+}
+
+vars:pre-request {
+  card_number: 0042-7781
+}
+
+settings {
+  encodeUrl: true
+  timeout: 15000
+}

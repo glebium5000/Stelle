@@ -47,6 +47,7 @@ dev = [
     "pyarrow-stubs>=20.0.0.20260819",
     "pyright>=1.1.414",
     "pytest>=9.2.0",
+    "requests>=2.34.2",
     "ruff>=0.17.6",
     "types-pyyaml>=6.0.12.20261122",
 ]

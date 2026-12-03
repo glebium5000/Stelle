@@ -1,0 +1,191 @@
+{
+  "_type": "export",
+  "__export_format": 4,
+  "__export_date": "2026-09-18T11:02:33.512Z",
+  "__export_source": "insomnia.desktop.app:v10.1.1",
+  "resources": [
+    {
+      "_id": "wrk_5d1b0e4c2a",
+      "parentId": null,
+      "modified": 1726657300000,
+      "created": 1726657300000,
+      "name": "Weather Station",
+      "description": "",
+      "scope": "collection",
+      "_type": "workspace"
+    },
+    {
+      "_id": "fld_readings",
+      "parentId": "wrk_5d1b0e4c2a",
+      "modified": 1726657300000,
+      "created": 1726657300000,
+      "name": "Readings",
+      "description": "",
+      "environment": { "station": "north-field" },
+      "environmentPropertyOrder": null,
+      "metaSortKey": -1726657300000,
+      "_type": "request_group"
+    },
+    {
+      "_id": "req_latest",
+      "parentId": "fld_readings",
+      "modified": 1726657300000,
+      "created": 1726657300000,
+      "url": "{{ _.base_url }}/stations/{{ _.station }}/latest",
+      "name": "Latest reading",
+      "description": "",
+      "method": "GET",
+      "body": {},
+      "parameters": [
+        { "id": "pair_1", "name": "units", "value": "metric", "description": "" },
+        { "id": "pair_2", "name": "verbose", "value": "1", "description": "", "disabled": true }
+      ],
+      "headers": [{ "name": "Accept", "value": "application/json" }],
+      "authentication": {},
+      "metaSortKey": -1726657299000,
+      "isPrivate": false,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global",
+      "_type": "request"
+    },
+    {
+      "_id": "req_submit",
+      "parentId": "fld_readings",
+      "modified": 1726657300000,
+      "created": 1726657300000,
+      "url": "{{ _.base_url }}/readings",
+      "name": "Submit reading",
+      "description": "",
+      "method": "POST",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"station\": \"{{ _.station }}\",\n  \"temperature\": 14.2,\n  \"recorded_at\": \"{% now 'iso-8601', '' %}\"\n}"
+      },
+      "parameters": [],
+      "headers": [{ "name": "Content-Type", "value": "application/json" }],
+      "authentication": {
+        "type": "bearer",
+        "token": "ins-bearer-token-Qm28",
+        "prefix": ""
+      },
+      "metaSortKey": -1726657298000,
+      "settingFollowRedirects": "off",
+      "_type": "request"
+    },
+    {
+      "_id": "req_photo",
+      "parentId": "fld_readings",
+      "modified": 1726657300000,
+      "created": 1726657300000,
+      "url": "{{ _.base_url }}/stations/{{ _.station }}/photo",
+      "name": "Upload photo",
+      "method": "POST",
+      "body": {
+        "mimeType": "multipart/form-data",
+        "params": [
+          { "id": "pair_a", "name": "note", "value": "after the storm" },
+          { "id": "pair_b", "name": "photo", "value": "", "fileName": "photos/storm.jpg", "type": "file" }
+        ]
+      },
+      "parameters": [],
+      "headers": [],
+      "authentication": { "type": "apikey", "key": "X-Station-Key", "value": "ins-station-key-7Hd", "addTo": "header" },
+      "metaSortKey": -1726657297000,
+      "_type": "request"
+    },
+    {
+      "_id": "req_token",
+      "parentId": "wrk_5d1b0e4c2a",
+      "modified": 1726657300000,
+      "created": 1726657300000,
+      "url": "{{ _.base_url }}/oauth/token",
+      "name": "Get token",
+      "method": "POST",
+      "body": {
+        "mimeType": "application/x-www-form-urlencoded",
+        "params": [
+          { "id": "pair_c", "name": "grant_type", "value": "client_credentials" },
+          { "id": "pair_d", "name": "client_secret", "value": "ins-client-secret-K2v" }
+        ]
+      },
+      "parameters": [],
+      "headers": [],
+      "authentication": {
+        "type": "basic",
+        "username": "station-admin",
+        "password": "ins-basic-password-0Pz",
+        "disabled": false
+      },
+      "metaSortKey": -1726657296000,
+      "_type": "request"
+    },
+    {
+      "_id": "req_alerts",
+      "parentId": "wrk_5d1b0e4c2a",
+      "modified": 1726657300000,
+      "created": 1726657300000,
+      "url": "{{ _.base_url }}/alerts",
+      "name": "Alerts by OAuth",
+      "method": "GET",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": { "type": "oauth2", "grantType": "client_credentials" },
+      "metaSortKey": -1726657295000,
+      "_type": "request"
+    },
+    {
+      "_id": "env_base",
+      "parentId": "wrk_5d1b0e4c2a",
+      "modified": 1726657300000,
+      "created": 1726657300000,
+      "name": "Base Environment",
+      "data": { "base_url": "http://localhost:8080/api", "units": "metric" },
+      "dataPropertyOrder": { "&": ["base_url", "units"] },
+      "color": null,
+      "isPrivate": false,
+      "metaSortKey": 1726657300000,
+      "_type": "environment"
+    },
+    {
+      "_id": "env_prod",
+      "parentId": "env_base",
+      "modified": 1726657300000,
+      "created": 1726657300000,
+      "name": "Production",
+      "data": { "base_url": "https://weather.example.test/api", "admin": { "password": "ins-env-password-W1x" } },
+      "dataPropertyOrder": null,
+      "color": "#7d69cb",
+      "isPrivate": false,
+      "metaSortKey": 1726657301000,
+      "_type": "environment"
+    },
+    {
+      "_id": "jar_1",
+      "parentId": "wrk_5d1b0e4c2a",
+      "modified": 1726657300000,
+      "created": 1726657300000,
+      "name": "Default Jar",
+      "cookies": [],
+      "_type": "cookie_jar"
+    },
+    {
+      "_id": "greq_1",
+      "parentId": "wrk_5d1b0e4c2a",
+      "modified": 1726657300000,
+      "created": 1726657300000,
+      "name": "Stream readings",
+      "url": "grpc.weather.example.test:443",
+      "protoFileId": "pf_1",
+      "protoMethodName": "/weather.Readings/Stream",
+      "metadata": [],
+      "body": { "text": "{}" },
+      "metaSortKey": -1726657294000,
+      "_type": "grpc_request"
+    }
+  ]
+}

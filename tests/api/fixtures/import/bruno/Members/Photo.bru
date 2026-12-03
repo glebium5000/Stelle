@@ -1,0 +1,17 @@
+meta {
+  name: Photo
+  type: http
+  seq: 3
+}
+
+put {
+  url: {{base_url}}/{{api_version}}/members/M-2041/photo
+  body: multipartForm
+  auth: inherit
+}
+
+body:multipart-form {
+  caption: Library card photo
+  photo: @file(photos/ada.jpg)
+  ~old: @file(photos/old.jpg)
+}

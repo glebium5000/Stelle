@@ -1,0 +1,34 @@
+meta {
+  name: Find member
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{base_url}}/{{api_version}}/members/:memberId?expand=loans
+  body: none
+  auth: inherit
+}
+
+params:query {
+  expand: loans
+  ~include_deleted: true
+}
+
+params:path {
+  memberId: M-2041
+}
+
+headers {
+  Accept: application/json
+}
+
+script:pre-request {
+  req.setHeader("X-Trace", Date.now());
+}
+
+tests {
+  test("ok", function() {
+    expect(res.status).to.equal(200);
+  });
+}

@@ -1,0 +1,12 @@
+{
+  "id": "1f9b7c22-3a44-4e1d-8c6b-55d0e9a7f310",
+  "name": "Staging",
+  "values": [
+    { "key": "base_url", "value": "https://staging.shop.example.test/api", "type": "default", "enabled": true },
+    { "key": "admin_password", "value": "pm-env-secret-Vb72", "type": "secret", "enabled": true },
+    { "key": "unused", "value": "x", "type": "default", "enabled": false }
+  ],
+  "_postman_variable_scope": "environment",
+  "_postman_exported_at": "2026-10-02T09:14:51.338Z",
+  "_postman_exported_using": "Postman/11.14.0"
+}

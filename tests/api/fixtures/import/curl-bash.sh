@@ -1,0 +1,13 @@
+curl 'https://files.example.test/api/v3/uploads?folder=reports&overwrite=false' \
+  -X PUT \
+  -u 'archivist:curl-basic-password-Tg5' \
+  -H 'Accept: application/json' \
+  -H "X-Request-Id: $'not-expanded'" \
+  -b 'session=curl-cookie-session-Mm2; theme=dark' \
+  -F 'title=Quarterly report' \
+  -F 'file=@reports/q3.pdf;type=application/pdf' \
+  --compressed \
+  -L --max-redirs 3 \
+  -k \
+  --retry 3 \
+  --proxy-anyauth
