@@ -113,6 +113,11 @@ class Channel:
         if hasattr(signal, "pthread_kill") and self._main is not None:
             # A real signal, so a sleep or a blocking read is woken up too.
             signal.pthread_kill(self._main, signal.SIGINT)
+        elif sys.platform == "win32":
+            # raise() runs Python's C-level SIGINT handler in this thread. It marks the
+            # signal for the main thread and sets the event a sleep there waits on.
+            # _thread.interrupt_main() only does the first, so a sleep would run on.
+            signal.raise_signal(signal.SIGINT)
         else:
             import _thread
 

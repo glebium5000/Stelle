@@ -1,6 +1,6 @@
 [project]
 name = "stelle"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Local data workbench, API client and PDF toolkit with one shared core."
 readme = "README.md"
 license = "MIT"

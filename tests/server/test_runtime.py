@@ -1,6 +1,9 @@
 import os
 import socket
 import stat
+import subprocess
+import sys
+import time
 from datetime import UTC, datetime
 
 import pytest
@@ -28,6 +31,19 @@ def test_pid_alive() -> None:
     assert not pid_alive(0)
     assert not pid_alive(-1)
     assert not pid_alive(2**22 + 12345)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX zombies")
+def test_an_exited_child_nobody_waited_for_is_not_alive() -> None:
+    # The MCP bridge starts the server as its child and never waits for it.
+    child = subprocess.Popen([sys.executable, "-c", "pass"])
+    deadline = time.monotonic() + 10
+    while pid_alive(child.pid) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    try:
+        assert not pid_alive(child.pid)
+    finally:
+        child.wait()
 
 
 def test_bind_takes_the_next_free_port() -> None:

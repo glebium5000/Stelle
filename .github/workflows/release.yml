@@ -1,17 +1,168 @@
 name: Release
 
+# Release tags, plus a manual run that does everything except publish, to try a
+# release before tagging. Never on ordinary pushes.
 on:
-  workflow_dispatch:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
 jobs:
-  release:
+  build:
+    name: Build the wheel and sdist
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - name: Placeholder
-        run: echo "No release build yet."
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: ui/package.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+
+      - name: Read the version
+        id: version
+        shell: bash
+        run: |
+          version=$(uv run --no-project python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Tag $GITHUB_REF_NAME doesn't match version $version in pyproject.toml"
+            exit 1
+          fi
+
+      - name: Check the changelog has this version
+        run: uv run --no-project python scripts/release_check.py notes ${{ steps.version.outputs.version }}
+
+      - name: Build the UI
+        run: |
+          pnpm -C ui install --frozen-lockfile
+          pnpm -C ui build
+
+      - name: Build the wheel and sdist
+        run: uv build
+
+      - name: Check both carry the UI
+        run: uv run --no-project python scripts/release_check.py dist dist ${{ steps.version.outputs.version }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/stelle-*
+          retention-days: 7
+
+  smoke:
+    # Install the wheel into a clean environment and run it.
+    name: Smoke test (${{ matrix.os }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+          path: dist
+
+      - name: Install the wheel into a clean environment
+        shell: bash
+        run: |
+          uv venv smoke-env --python 3.12
+          wheel=$(ls dist/*.whl)
+          uv pip install --python smoke-env "stelle[data] @ ./$wheel"
+
+      - name: Run the smoke test
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            python=smoke-env/Scripts/python.exe; stelle=smoke-env/Scripts/stelle.exe
+          else
+            python=smoke-env/bin/python; stelle=smoke-env/bin/stelle
+          fi
+          "$python" scripts/release_smoke.py "$stelle" ${{ needs.build.outputs.version }}
+
+  platform:
+    # The tests that depend on the operating system: cancelling queries and Python
+    # cells, stopping the server, file locks and moves, paths and private files.
+    # Linux runs the whole suite in ci.yml already.
+    name: Platform tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install Python dependencies
+        run: uv sync --all-extras --locked
+
+      - name: Run the platform tests
+        run: >-
+          uv run pytest -rs -p no:cacheprovider
+          tests/core
+          tests/cli
+          tests/server/test_runtime.py
+          tests/server/test_notebook_routes.py
+          tests/server/test_security.py
+          tests/data/test_engine.py
+          tests/data/test_files.py
+          tests/data/test_actions.py
+          tests/data/notebooks/test_python_cells.py
+          tests/data/notebooks/test_sql_cells.py
+
+  publish:
+    name: Publish the GitHub release
+    needs: [build, smoke, platform]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+          path: dist
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          python3 scripts/release_check.py notes "$VERSION" > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/stelle-* \
+            --title "Stelle $VERSION" --notes-file notes.md --verify-tag

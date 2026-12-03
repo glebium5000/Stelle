@@ -151,7 +151,7 @@ Messages are JSON lines. The kernel keeps the pipes for itself and points the us
 
 ### Cancel and crashes
 
-Cancel sends the kernel an interrupt for the run. On Linux and macOS that is a real `SIGINT` to the thread running the cell, so a sleep or a blocking read wakes up. On Windows it is `_thread.interrupt_main()`. An interrupt that arrives before the cell's code has started stops it as it starts. A cell that hasn't stopped after three seconds takes the kernel with it, and the next run starts a new one.
+Cancel sends the kernel an interrupt for the run. On Linux and macOS that is a real `SIGINT` to the thread running the cell, so a sleep or a blocking read wakes up. On Windows the kernel raises `SIGINT` in its own process with `signal.raise_signal`, which also wakes a sleep in the cell. `_thread.interrupt_main()` doesn't, so it is only the fallback elsewhere. An interrupt that arrives before the cell's code has started stops it as it starts. A cell that hasn't stopped after three seconds takes the kernel with it, and the next run starts a new one.
 
 If the process dies, the running cell shows `kernel_failed` with the exit code, its variables are gone, and the next run starts a new process. The kernel's stderr goes to `kernel.log` in the notebook's cache folder, and its last lines are shown with the error.
 

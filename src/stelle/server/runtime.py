@@ -11,6 +11,7 @@ import errno
 import os
 import signal
 import socket
+import subprocess
 import sys
 import threading
 import webbrowser
@@ -74,7 +75,35 @@ def pid_alive(pid: int) -> bool:
         return True  # it exists, owned by someone else
     except OSError as exc:
         return exc.errno == errno.EPERM
-    return True
+    return not _zombie(pid)
+
+
+def _zombie(pid: int) -> bool:
+    """A process that has exited but whose parent hasn't collected it yet.
+
+    The MCP bridge starts the server as its child and never waits for it, so a
+    server stopped from another terminal stays a zombie while the bridge runs.
+    """
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="ascii", errors="replace")
+    except OSError:
+        stat = None
+    if stat is not None:
+        # pid (comm) state ...: comm can hold spaces and brackets, so split after the last ")".
+        return stat.rpartition(")")[2].split()[:1] == ["Z"]
+    if sys.platform == "darwin":
+        try:
+            out = subprocess.run(
+                ["ps", "-o", "stat=", "-p", str(pid)],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+            ).stdout
+        except (OSError, subprocess.SubprocessError):
+            return False
+        return out.strip().startswith("Z")
+    return False
 
 
 if sys.platform == "win32":
