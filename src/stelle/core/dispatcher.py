@@ -9,8 +9,9 @@ scrubbed, and any other exception becomes `internal_error` with a scrubbed
 message. No secret value leaves the core.
 """
 
+import contextlib
 import logging
-from collections.abc import Mapping
+from collections.abc import Generator, Mapping
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -29,7 +30,7 @@ from stelle.core.actions import (
     registry as default_registry,
 )
 from stelle.core.approvals import Approval, ApprovalQueue, SessionAllowances, error_info
-from stelle.core.audit import AuditApproval, AuditLog
+from stelle.core.audit import AuditApproval, AuditLog, ChangeRecord, user_change
 from stelle.core.errors import ErrorInfo, StelleError
 from stelle.core.redact import Redactor
 from stelle.core.secrets import Secrets, open_store
@@ -127,6 +128,26 @@ class Dispatcher:
         redacted = self.redactor.redact(output.model_dump(mode="json"), args_json)
         assert isinstance(redacted, dict)
         return Completed(action=name, output=redacted)
+
+    @contextlib.contextmanager
+    def user_change(
+        self,
+        actor: str | Actor,
+        tool: str,
+        args: Mapping[str, JsonValue],
+        action_class: ActionClass,
+    ) -> Generator[ChangeRecord]:
+        """Audit a UI or CLI change that isn't an action, when `log_ui_and_cli` is on."""
+        who = Actor.parse(actor)
+        with user_change(
+            self.audit,
+            enabled=who.is_user and self.settings.audit.log_ui_and_cli,
+            actor=str(who),
+            tool=tool,
+            args=args,
+            action_class=action_class.value,
+        ) as record:
+            yield record
 
     def approval_status(self, approval_id: str) -> Approval:
         return self.approvals.get(approval_id)

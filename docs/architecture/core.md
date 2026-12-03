@@ -54,7 +54,7 @@ An action reads a secret with `ctx.secrets.resolve(value)`, at the moment it nee
 
 5. A pending call is stored as `.stelle/approvals/<id>.json` and the caller gets `Pending(status="pending", approval_id, summary)`. Nothing waits for a human.
 6. A call that runs returns `Completed(status="ok", action, output)`, where `output` is the output model as JSON with secrets redacted. Errors are raised to the caller after they're audited, as a `StelleError` with the message scrubbed. An exception that isn't a `StelleError` becomes `internal_error`.
-7. Every MCP call writes one audit entry, whether it ran, went pending or failed. UI and CLI calls are audited only when `[audit] log_ui_and_cli` is on.
+7. Every MCP call writes one audit entry, whether it ran, went pending or failed. UI and CLI calls are audited only when `[audit] log_ui_and_cli` is on. With it on, changes the UI and CLI make outside actions are audited too, through `Dispatcher.user_change` or `audit.user_change`: saving, creating, renaming and deleting a notebook (`notebook_save`, `notebook_create`, `notebook_rename`, `notebook_delete`) and setting or deleting a secret (`secret_set`, `secret_delete`, with the name only). They aren't actions, so MCP clients can't call them.
 
 ## Approvals
 

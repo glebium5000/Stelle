@@ -6,14 +6,17 @@ notebook manager in `stelle.data.notebooks`. MCP clients get 403: they read
 notebooks and propose cells through actions, where approvals apply.
 """
 
+import hashlib
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from stelle.core.actions import ActionContext
+from stelle.core.actions import ActionClass, ActionContext
+from stelle.core.audit import ChangeRecord
 from stelle.core.dispatcher import Dispatcher
 from stelle.core.errors import StelleError
 from stelle.data.notebooks.cache import valid_key
@@ -79,9 +82,18 @@ def notebook_router(dispatcher: Dispatcher, user: Callable[[Request], Caller]) -
         """Through the redactor, like everything else that leaves the core."""
         return type(model).model_validate(dispatcher.redactor.redact(model.model_dump(mode="json")))
 
+    def audited(
+        caller: Caller, tool: str, args: dict[str, str], action_class: ActionClass
+    ) -> AbstractContextManager[ChangeRecord]:
+        """Audit entry for a change, when `log_ui_and_cli` is on. These aren't MCP tools."""
+        return dispatcher.user_change(caller.actor, tool, args, action_class)
+
     @router.post("")
     def create(body: CreateNotebookIn, caller: Caller = as_user) -> NotebookInfo:  # pyright: ignore[reportUnusedFunction]
-        return manager(caller).create(body.name)
+        with audited(caller, "notebook_create", {"notebook": body.name}, ActionClass.WRITE) as rec:
+            info = manager(caller).create(body.name)
+            rec.result["path"] = info.path
+        return info
 
     @router.post("/proposal-diff")
     def proposal_diff(body: ProposalIn, caller: Caller = as_user) -> ProposalDiff:  # pyright: ignore[reportUnusedFunction]
@@ -98,11 +110,16 @@ def notebook_router(dispatcher: Dispatcher, user: Callable[[Request], Caller]) -
 
     @router.post("/{name}/rename")
     def rename(name: str, body: RenameNotebookIn, caller: Caller = as_user) -> NotebookInfo:  # pyright: ignore[reportUnusedFunction]
-        return manager(caller).rename(name, body.new_name)
+        args = {"notebook": name, "new_name": body.new_name}
+        with audited(caller, "notebook_rename", args, ActionClass.WRITE) as rec:
+            info = manager(caller).rename(name, body.new_name)
+            rec.result["path"] = info.path
+        return info
 
     @router.delete("/{name}")
     def delete(name: str, caller: Caller = as_user) -> Deleted:  # pyright: ignore[reportUnusedFunction]
-        manager(caller).delete(name)
+        with audited(caller, "notebook_delete", {"notebook": name}, ActionClass.DESTRUCTIVE):
+            manager(caller).delete(name)
         return Deleted(deleted=name)
 
     @router.post("/{name}/edit")
@@ -111,7 +128,13 @@ def notebook_router(dispatcher: Dispatcher, user: Callable[[Request], Caller]) -
 
     @router.post("/{name}/save")
     def save(name: str, caller: Caller = as_user) -> NotebookView:  # pyright: ignore[reportUnusedFunction]
-        return scrubbed(manager(caller).session(name).save())
+        with audited(caller, "notebook_save", {"notebook": name}, ActionClass.WRITE) as rec:
+            session = manager(caller).session(name)
+            view = session.save()
+            written = session.saved or b""
+            rec.result["bytes"] = len(written)
+            rec.hashes[view.path] = hashlib.sha256(written).hexdigest()
+        return scrubbed(view)
 
     @router.post("/{name}/resolve")
     def resolve(name: str, body: ResolveConflictIn, caller: Caller = as_user) -> NotebookView:  # pyright: ignore[reportUnusedFunction]

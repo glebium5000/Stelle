@@ -173,3 +173,29 @@ def test_env_backend_is_read_only(
     assert result.exit_code == 1
     assert "read-only" in result.output
     assert os.environ["STELLE_SECRET_TOKEN"] == "x"
+
+
+def test_secret_changes_are_audited_when_asked(runner: CliRunner, file_secrets: Workspace) -> None:
+    ws = ["--workspace", str(file_secrets.root)]
+    runner.invoke(app, ["secrets", "set", "quiet", *ws], input="value-not-logged-1")
+    assert not file_secrets.audit_file.exists()
+
+    settings = file_secrets.load_settings()
+    settings.audit.log_ui_and_cli = True
+    settings.save(file_secrets.settings_file)
+    runner.invoke(app, ["secrets", "set", "db_pass", *ws], input=SECRET_VALUE)
+    runner.invoke(app, ["secrets", "delete", "db_pass", *ws])
+    runner.invoke(app, ["secrets", "delete", "nope", *ws])
+
+    text = file_secrets.audit_file.read_text(encoding="utf-8")
+    assert SECRET_VALUE not in text
+    entries = [json.loads(line) for line in text.splitlines()]
+    assert [(e["actor"], e["tool"], e["args"], e["result"]["status"]) for e in entries] == [
+        ("cli", "secret_set", {"name": "db_pass"}, "ok"),
+        ("cli", "secret_delete", {"name": "db_pass"}, "ok"),
+        ("cli", "secret_delete", {"name": "nope"}, "error"),
+    ]
+    assert entries[0]["action_class"] == "write"
+    assert entries[1]["action_class"] == "destructive"
+    assert entries[2]["result"]["code"] == "secret_not_found"
+    assert runner.invoke(app, ["audit", "verify", *ws]).exit_code == 0

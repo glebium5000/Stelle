@@ -483,7 +483,9 @@ def create_app(
     ) -> SecretSaved:
         """Save a value in the secret store. The response holds only its reference."""
         store = dispatcher.secrets.store
-        store.set(check_name(name), body.value)
+        # The audit entry, when there is one, names the secret. The value never goes in it.
+        with dispatcher.user_change(caller.actor, "secret_set", {"name": name}, ActionClass.WRITE):
+            store.set(check_name(name), body.value)
         return SecretSaved(name=name, reference=f"{SECRET_REF_PREFIX}{name}")
 
     @app.post("/api/session/ui-link")

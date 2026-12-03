@@ -9,10 +9,12 @@ A small head file next to the log records how many entries there are and the
 last hash, so cutting lines off the end is caught too.
 """
 
+import contextlib
 import hashlib
 import json
 import os
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Iterator, Mapping
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -262,3 +264,67 @@ def _last_line(path: Path) -> str | None:
 
 def _aware(value: datetime) -> datetime:
     return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
+@dataclass
+class ChangeRecord:
+    """What a change made outside the dispatcher fills in for its audit entry."""
+
+    result: dict[str, JsonValue] = field(default_factory=dict[str, JsonValue])
+    hashes: dict[str, str] = field(default_factory=dict[str, str])
+
+
+@contextlib.contextmanager
+def user_change(
+    log: AuditLog,
+    *,
+    enabled: bool,
+    actor: str,
+    tool: str,
+    args: Mapping[str, JsonValue],
+    action_class: str,
+) -> Generator[ChangeRecord]:
+    """Audit a change the UI or CLI makes without an action, such as saving a notebook.
+
+    These changes aren't actions, so MCP clients can't make them, and the dispatcher
+    doesn't see them. With `enabled` (the `log_ui_and_cli` setting), the block's
+    outcome is appended like an action's: `ok` with what the block put in
+    `result` and `hashes`, or the error's code and message. Never pass a secret
+    value in `args`.
+    """
+    record = ChangeRecord()
+    try:
+        yield record
+    except Exception as exc:
+        if enabled:
+            if isinstance(exc, StelleError):
+                error: dict[str, JsonValue] = {
+                    "status": "error",
+                    "code": exc.code,
+                    "message": exc.message,
+                }
+            else:
+                error = {
+                    "status": "error",
+                    "code": "internal_error",
+                    "message": "Unexpected error.",
+                }
+            log.append(
+                actor=actor,
+                tool=tool,
+                args=args,
+                action_class=action_class,
+                approval="not_required",
+                result=error,
+            )
+        raise
+    if enabled:
+        log.append(
+            actor=actor,
+            tool=tool,
+            args=args,
+            action_class=action_class,
+            approval="not_required",
+            result={"status": "ok", **record.result},
+            hashes=record.hashes,
+        )
