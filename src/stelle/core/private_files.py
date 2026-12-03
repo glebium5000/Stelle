@@ -2,7 +2,7 @@
 
 On Linux and macOS the file is created with mode 0600. On Windows the mode
 bits only control the read-only flag, so the file's access list is replaced
-with one entry that gives the current user full control, with `icacls`.
+with one protected entry that gives the current user full control.
 """
 
 import contextlib
@@ -43,7 +43,7 @@ def restrict_to_owner(path: Path) -> None:
     if sys.platform != "win32":
         path.chmod(0o600)
         return
-    _icacls(path, "(F)")
+    _owner_only(path, inherit=False)
 
 
 def restrict_folder_to_owner(path: Path) -> None:
@@ -54,24 +54,102 @@ def restrict_folder_to_owner(path: Path) -> None:
         except OSError as exc:
             log.warning("Couldn't make %s private: %s", path, exc)
         return
-    # (OI)(CI): files and folders created inside inherit the same single entry.
-    _icacls(path, "(OI)(CI)(F)")
+    # Files and folders created inside inherit the same single entry.
+    _owner_only(path, inherit=True)
 
 
-def _icacls(path: Path, rights: str) -> None:
+def _owner_only(path: Path, *, inherit: bool) -> None:
+    """Replace the access list of `path` with one entry: full control for the current user.
+
+    The list is marked protected, so nothing is inherited from the parent folder.
+    `icacls /inheritance:r` isn't enough: a file made in a folder with no inheritable
+    entries gets the login's default list (SYSTEM, Administrators, OWNER RIGHTS) as
+    entries of its own, and those stay.
+    """
     sid = _current_sid()
     if sid is None:
         log.warning("Couldn't find the current user's SID, so %s keeps its default access", path)
         return
-    result = subprocess.run(
-        ["icacls", str(path), "/inheritance:r", "/grant:r", f"*{sid}:{rights}"],
-        capture_output=True,
-        text=True,
-        check=False,
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-    )
-    if result.returncode != 0:
-        log.warning("icacls couldn't restrict %s: %s", path, result.stdout.strip())
+    # D:P is a protected DACL; A is allow, FA is full access, OICI is inherited by
+    # files and folders made inside.
+    sddl = f"D:P(A;{'OICI' if inherit else ''};FA;;;{sid})"
+    error = _set_dacl(str(path), sddl)
+    if error:
+        log.warning("Couldn't restrict %s to the current user (Windows error %s)", path, error)
+
+
+if sys.platform == "win32":
+
+    def _set_dacl(path: str, sddl: str) -> int:
+        """Apply the DACL in `sddl` to `path`. Returns 0, or the Windows error code."""
+        import ctypes
+        from ctypes import wintypes
+
+        advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        convert = advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW
+        convert.argtypes = [
+            wintypes.LPCWSTR,
+            wintypes.DWORD,
+            ctypes.POINTER(ctypes.c_void_p),
+            ctypes.c_void_p,
+        ]
+        convert.restype = wintypes.BOOL
+        get_dacl = advapi32.GetSecurityDescriptorDacl
+        get_dacl.argtypes = [
+            ctypes.c_void_p,
+            ctypes.POINTER(wintypes.BOOL),
+            ctypes.POINTER(ctypes.c_void_p),
+            ctypes.POINTER(wintypes.BOOL),
+        ]
+        get_dacl.restype = wintypes.BOOL
+        set_info = advapi32.SetNamedSecurityInfoW
+        set_info.argtypes = [
+            wintypes.LPWSTR,
+            ctypes.c_int,
+            wintypes.DWORD,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+        ]
+        set_info.restype = wintypes.DWORD
+        kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+        kernel32.LocalFree.restype = ctypes.c_void_p
+
+        sddl_revision_1 = 1
+        se_file_object = 1
+        dacl_security_information = 0x00000004
+        protected_dacl_security_information = 0x80000000
+
+        descriptor = ctypes.c_void_p()
+        if not convert(sddl, sddl_revision_1, ctypes.byref(descriptor), None):
+            return ctypes.get_last_error()
+        try:
+            present, defaulted = wintypes.BOOL(), wintypes.BOOL()
+            dacl = ctypes.c_void_p()
+            if not get_dacl(
+                descriptor, ctypes.byref(present), ctypes.byref(dacl), ctypes.byref(defaulted)
+            ):
+                return ctypes.get_last_error()
+            return int(
+                set_info(
+                    path,
+                    se_file_object,
+                    dacl_security_information | protected_dacl_security_information,
+                    None,
+                    None,
+                    dacl,
+                    None,
+                )
+            )
+        finally:
+            kernel32.LocalFree(descriptor)
+
+else:
+
+    def _set_dacl(path: str, sddl: str) -> int:
+        raise NotImplementedError("access lists are set on Windows only")
 
 
 @functools.cache
