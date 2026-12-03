@@ -310,3 +310,191 @@ def test_a_secret_echoed_across_two_chunks_is_still_replaced(
         out = b"".join(scrubber.feed(data[i : i + size]) for i in range(0, len(data), size))
         out += scrubber.flush()
         assert out == data.replace(value.encode(), b"secret:plain"), size
+
+
+# OAuth 2.0 tokens, SigV4 keys and credentials written out in files (STL-12)
+
+AWS_KEY = "AKIDLEAKTEST0042"
+AWS_SECRET = "aws-leak-secret-Fh3Ns8Qp"
+AWS_TOKEN = "aws-leak-session-Bv5Yt2"
+WRITTEN = {
+    "header": "written-header-Gt6Lm1",
+    "api_key": "written-apikey-Wd2Xc9",
+    "url": "written-url-Np4Rs7",
+}
+
+
+def test_tokens_keys_and_written_out_credentials_go_nowhere_else(
+    workspace: Workspace,
+    target: TestServer,
+    write: Write,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import httpx
+
+    from stelle.server.api_routes import callback_url
+    from stelle.server.app import create_app
+    from stelle.server.auth import Credentials
+    from tests.api import oauth_server, server
+
+    caplog.set_level(logging.DEBUG)
+    store = KeyringStore(InMemoryKeyring())
+    store.set("client", oauth_server.CLIENT_SECRET)
+    store.set("aws_key", AWS_KEY)
+    store.set("aws_secret", AWS_SECRET)
+    store.set("aws_token", AWS_TOKEN)
+    settings = workspace.load_settings()
+    settings.audit.log_ui_and_cli = True
+    d = Dispatcher(workspace, settings=settings, secrets=Secrets(store), registry=default_registry)
+    engine = engine_for(d._context(Actor.parse("ui")))  # pyright: ignore[reportPrivateUsage]
+    for name in ("client", "aws_key", "aws_secret", "aws_token"):
+        engine.hosts.set(name, ["127.0.0.1"], "ui")
+
+    returned: list[str] = []
+
+    def keep(value: Any) -> Any:
+        if isinstance(value, StelleError):
+            returned.extend([value.message, str(value)])
+        elif isinstance(value, BaseModel):
+            returned.append(value.model_dump_json())
+        else:
+            returned.append(json.dumps(value, default=str))
+        return value
+
+    with oauth_server.running() as provider:
+        for grant, extra in (
+            ("client_credentials", ""),
+            ("authorization_code", f"  authorization_url: {provider.url}/authorize\n"),
+        ):
+            folder = "cc" if grant == "client_credentials" else "pkce"
+            write(
+                f"{folder}/collection.yaml",
+                f"auth:\n  type: oauth2\n  grant: {grant}\n{extra}"
+                f"  token_url: {provider.url}/token\n  client_id: {oauth_server.CLIENT_ID}\n"
+                '  client_secret: "{{secret:client}}"\n',
+            )
+            # The API echoes the token back; the provider's own checks it.
+            write(f"{folder}/echo.yaml", f"method: POST\nurl: {target.url}/echo\n")
+            write(f"{folder}/me.yaml", f"url: {provider.url}/api/me\n")
+
+        def make(port: int) -> Any:
+            return create_app(workspace, settings, d, credentials=Credentials(), port=port)
+
+        with server.running(make=make) as stelle:
+            started = keep(
+                engine.start_login("pkce/me", None, Actor.parse("cli"), callback_url(stelle.port))
+            )
+            with httpx.Client(follow_redirects=True, trust_env=False) as browser:
+                keep(browser.get(started.authorization_url).text)
+                keep(browser.get(f"{stelle.url}/oauth/callback?state=nope&code=x").text)
+            keep(engine.logins.status(started.login_id))
+
+        for folder in ("cc", "pkce"):
+            for actor in ("ui", "cli"):
+                for path in ("me", "echo"):
+                    keep(d.call("api_send_saved", {"request": f"{folder}/{path}"}, actor))
+            uses = keep(d.call("api_read_request", {"request": f"{folder}/echo"}, MCP))
+            pending = keep(
+                d.call(
+                    "api_send_saved",
+                    {"request": f"{folder}/echo", "uses": uses.output["uses"]},
+                    MCP,
+                )
+            )
+            keep(d.approve(pending.approval_id, "ui"))
+            provider.expire_all()  # refreshed before the next send
+            keep(d.call("api_send_saved", {"request": f"{folder}/me"}, "ui"))
+            provider.forget_all()  # a 401, then a new token and one retry
+            keep(d.call("api_send_saved", {"request": f"{folder}/me"}, "cli"))
+            keep(engine.oauth.statuses())
+
+        # SigV4, with a session token, to the echo server.
+        write(
+            "aws/collection.yaml",
+            "auth:\n  type: aws_sigv4\n"
+            '  access_key: "{{secret:aws_key}}"\n  secret_key: "{{secret:aws_secret}}"\n'
+            '  session_token: "{{secret:aws_token}}"\n  region: eu-west-2\n  service: s3\n',
+        )
+        write(
+            "aws/put.yaml",
+            f"method: PUT\nurl: {target.url}/echo\nbody:\n  type: text\n  content: hi\n",
+        )
+        for actor in ("ui", "cli"):
+            keep(d.call("api_send_saved", {"request": "aws/put"}, actor))
+        uses = keep(d.call("api_read_request", {"request": "aws/put"}, MCP))
+        pending = keep(
+            d.call("api_send_saved", {"request": "aws/put", "uses": uses.output["uses"]}, MCP)
+        )
+        keep(d.approve(pending.approval_id, "ui"))
+
+        # Credentials written out in a request file.
+        write(
+            "lit/collection.yaml",
+            "name: Literal\n",
+        )
+        write(
+            "lit/echo.yaml",
+            f"method: POST\nurl: {target.url}/echo?token={WRITTEN['url']}\n"
+            f"headers:\n  - name: Authorization\n    value: Bearer {WRITTEN['header']}\n"
+            f"auth:\n  type: api_key\n  key: X-Key\n  value: {WRITTEN['api_key']}\n",
+        )
+        for actor in ("ui", "cli"):
+            keep(d.call("api_send_saved", {"request": "lit/echo"}, actor))
+        d.allowances.grant("network", "ui")
+        keep(d.call("api_send_saved", {"request": "lit/echo"}, MCP))
+        read = keep(d.call("api_read_request", {"request": "lit/echo"}, MCP))
+        definition = read.output["request"]
+        definition.pop("id", None)
+        definition["name"] = "Renamed"
+        keep(d.call("api_request_diff", {"request": "lit/echo", "definition": definition}, MCP))
+        pending = keep(
+            d.call("api_save_request", {"request": "lit/echo", "definition": definition}, MCP)
+        )
+        keep(d.approve(pending.approval_id, "ui"))
+
+        history = keep(d.call("api_history", {"limit": 200}, MCP))
+        for item in history.output["sends"]:
+            keep(d.call("api_get_response", {"send_id": item["id"], "raw": True}, MCP))
+            keep(engine.history.get(item["id"]))
+        returned.extend(a.model_dump_json() for a in d.approvals.list())
+        returned.extend(e.model_dump_json() for e in d.audit.read())
+
+        needles = [
+            *provider.issued(),
+            oauth_server.CLIENT_SECRET,
+            AWS_SECRET,
+            AWS_TOKEN,
+            *WRITTEN.values(),
+        ]
+        assert len(provider.issued()) >= 8
+        assert provider.grants().count("refresh_token") >= 2
+        assert "authorization_code" in provider.grants()
+
+    # The values did go out, or this proves nothing.
+    received = json.dumps(target.hits)
+    for value in (AWS_TOKEN, *WRITTEN.values()):
+        assert value in received, value
+
+    for text in returned:
+        for needle in needles:
+            assert needle not in text, (needle, text[:300])
+    signatures = [
+        h[1].rsplit("Signature=", 1)[1]
+        for hit in target.hits
+        for h in hit["headers"]
+        if h[0] == "authorization" and "Signature=" in h[1]
+    ]
+    assert signatures
+    for text in returned:
+        for signature in signatures:
+            assert signature not in text
+    for path in (p for p in workspace.root.rglob("*") if p.is_file()):
+        if path.parts[-3:-1] == ("collections", "lit"):
+            continue  # the file holds what the user wrote in it
+        data = path.read_bytes()
+        for needle in needles:
+            assert needle.encode() not in data, (needle, path)
+    for record in caplog.records:
+        message = record.getMessage()
+        for needle in needles:
+            assert needle not in message, (needle, record.name, message[:300])

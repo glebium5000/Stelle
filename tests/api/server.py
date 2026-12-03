@@ -20,7 +20,7 @@ import struct
 import threading
 import time
 import zlib
-from collections.abc import AsyncIterator, Generator
+from collections.abc import AsyncIterator, Callable, Generator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TypedDict
@@ -355,12 +355,20 @@ class TestServer:
 
 
 @contextlib.contextmanager
-def running(certfile: Path | None = None, keyfile: Path | None = None) -> Generator[TestServer]:
-    app = create_app()
+def running(
+    certfile: Path | None = None,
+    keyfile: Path | None = None,
+    make: Callable[[int], FastAPI] | None = None,
+) -> Generator[TestServer]:
+    """Serve an app on a free port. `make` builds it from the port; the default is
+    the echo server above."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     sock.bind((HOST, 0))
     port: int = sock.getsockname()[1]
+    app = make(port) if make else create_app()
+    if not hasattr(app.state, "hits"):
+        app.state.hits = []
     config = uvicorn.Config(
         app,
         log_level="critical",
