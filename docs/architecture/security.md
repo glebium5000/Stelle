@@ -9,6 +9,7 @@ An MCP client such as Claude Code reaches Stelle through `stelle mcp`. The bridg
 - Read actions run straight away.
 - Write and network actions wait for your approval, unless you've allowed that class for the session.
 - A network action whose arguments hold a `secret:` reference always waits, even with network allowed. Otherwise a client could send one of your passwords to a server it chose.
+- An API send names the secrets it uses in its arguments, so the same rule covers it. See [Secret host binding](#secret-host-binding).
 - Destructive actions always wait.
 - The MCP token can't approve, reject, allow a class for the session or read the audit log. The server answers 403.
 - Every MCP call goes into the audit log, whether it ran, waited or failed.
@@ -134,6 +135,70 @@ When an MCP client passes a password as plain text, the approval file keeps `[re
 Unexpected errors reach clients as `internal_error` with a fixed message. The server's log gets the scrubbed message, without a traceback, since a traceback can hold values.
 
 `stelle secrets set` reads the value from a hidden prompt or stdin, never from an argument, because arguments end up in shell history and process lists.
+
+## Secret host binding
+
+The API client sends your secrets over the network, so each secret has a list of hosts it may go to. A send that would take a secret anywhere else is refused with `secret_host_not_allowed`, and nothing is sent.
+
+```
+stelle api hosts set shop_key api.example.com *.internal.example.com
+stelle api hosts list
+```
+
+- An entry is an exact host name, an IP address, or `*.example.com`.
+- `*.example.com` matches every subdomain at any depth. It doesn't match `example.com` itself. `*.com` is refused.
+- Ports and schemes aren't part of an entry. Names are compared in lower case, and international names in their ASCII form.
+- A secret with no list goes nowhere. You name its hosts before the first send.
+- `stelle api hosts set <secret>` with no hosts clears the list.
+
+The check runs in the engine, after variables are filled in and before a connection is opened. It uses the host the request goes to, taken from the parsed URL. A URL with a username in it, such as `https://api.example.com@evil.test/`, is refused with `invalid_url`. The check applies to you as much as to an MCP client: the UI, the CLI and MCP get the same refusal. Allowing `network` for the session changes nothing, and so does approving the call.
+
+### Where the lists live
+
+The lists are in `.stelle/api/secret-hosts.json`, readable by you only. They aren't in collection files, so a collection you cloned or imported can't give itself a host.
+
+Setting a list is a core function that takes the UI and CLI as callers and refuses anyone else. It isn't an action, so there is no MCP tool for it and nothing for an approval to let through. Today only `stelle api hosts set` calls it. With `log_ui_and_cli` on, each change writes an audit entry named `api_set_secret_hosts`.
+
+If the file can't be read, every secret is treated as having no hosts. Deleting a secret leaves its list in place.
+
+### Redirects
+
+Stelle follows redirects itself so it can check each hop.
+
+- A redirect to another origin drops `Authorization`, `Proxy-Authorization`, `Cookie`, every header whose value held a secret, and digest auth.
+- If something that holds a secret would still go to the new host, such as the body on a 307, it's checked against that secret's list. If the host isn't on it, the send stops with `secret_host_not_allowed` before the second request.
+- `http` to `https` on the same host and default ports counts as the same origin. Any other change of scheme, host or port doesn't.
+
+### MCP clients always ask before a secret is sent
+
+The dispatcher asks for approval when a network call's arguments hold a `secret:` reference, even with `network` allowed. A saved request's secrets are in its file, not in the call, so both send actions take a `uses` argument that lists them as `secret:<name>`.
+
+- `api_read_request` returns the list for a request and environment.
+- `api_send` adds the ones written in the request it was given.
+- Before sending, the engine compares the secrets the request uses with `uses`. If an MCP call left one out, it stops with `secret_not_declared` and sends nothing.
+
+So a client can't get a secret out by pointing a variable at it after you approved something else.
+
+### What is kept after a send
+
+- The history keeps the request as it was sent, with each secret as `secret:<name>`. That includes secrets inside a URL, a basic auth header or a JSON body.
+- Response headers and bodies are scrubbed of the secret's value before they're stored or returned, as it is and percent-encoded, JSON-escaped or inside the basic auth token. A server that echoes your key doesn't put it in the history. One that sends it back in some other form, such as base64 of the whole body, isn't caught.
+- A response body too large to keep whole is streamed to `.stelle/cache/api/` through the same scrubber.
+- httpx and httpcore log request addresses and response headers. Their log records are dropped while a send is running.
+- MCP clients get `[redacted]` for the values of `Authorization`, `Cookie`, `Set-Cookie` and `Proxy-Authorization`.
+- Cookie jars under `.stelle/api/cookies/` hold cookie values as the server set them. They're readable by you only.
+
+`tests/api/test_secret_leaks.py` sends secrets in every place a request can hold one and searches results, errors, approvals, the audit log, the history, stored bodies, every file under the workspace and the logs for their values.
+
+### Stelle's own server
+
+A send to the port Stelle's server listens on is refused with `own_server_refused`. The server's API is where approvals are given, and refusing these sends keeps an agent from using the API client to call it. Local names and addresses are refused outright. Other hosts on that port are looked up and refused if they resolve to this machine. Each redirect is checked the same way.
+
+### What it doesn't cover
+
+- An allowed host can do anything with the secret it receives.
+- A file body is sent as it is. Stelle doesn't look inside files for secrets.
+- A Python cell, or an agent with a shell, can read secrets without Stelle. See above.
 
 ## What Stelle can't protect against
 

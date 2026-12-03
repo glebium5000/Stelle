@@ -12,8 +12,9 @@ This page lists every document in the repository and what it covers. Start with 
 
 - [Core](architecture/core.md): the workspace, settings, errors, actions, the dispatcher, approvals, the audit log and secrets.
 - [Data engine](architecture/data-engine.md): sources, the read-only query path, results, history, profiles, explain and paths.
+- [API engine](architecture/api-engine.md): collection files, variables, sending, history and what MCP clients get back.
 - [Notebooks](architecture/notebooks.md): the file format, how cells depend on each other, SQL and Python execution, and outputs.
-- [Security](architecture/security.md): what approvals and the local server protect against, and what they don't.
+- [Security](architecture/security.md): what approvals, the local server and secret host binding protect against, and what they don't.
 
 ## Design and plans
 
@@ -45,3 +46,4 @@ Each task's GitHub issue, saved as it was given:
 - [STL-07](handoffs/STL-07.md): notebooks and charts
 - [STL-08](handoffs/STL-08.md): profile, explain, approvals and audit in the UI
 - [STL-09](handoffs/STL-09.md): hardening and the v0.1.0 release
+- [STL-10](handoffs/STL-10.md): API client engine
