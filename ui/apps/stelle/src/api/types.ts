@@ -437,3 +437,147 @@ export type ProposalDiff = {
   diff: string;
   error: ErrorInfo | null;
 };
+
+// Chart templates. See src/stelle/data/charts/models.py.
+
+export type SlotKind = "temporal" | "quantitative" | "nominal" | "ordinal" | "id";
+export type TemplateGroup = "fraud" | "product" | "finance" | "general";
+export type TemplateOrigin = "builtin" | "workspace" | "user";
+export type OptionValue = number | string;
+
+export type TemplateSlot = {
+  name: string;
+  kind: SlotKind;
+  required: boolean;
+  label: string | null;
+  hint: string | null;
+  with_time: boolean;
+};
+
+export type TemplateOption = {
+  name: string;
+  label: string | null;
+  type: "integer" | "number" | "choice";
+  default: OptionValue;
+  min: number | null;
+  max: number | null;
+  choices: string[];
+};
+
+export type TemplateInfo = {
+  id: string;
+  name: string;
+  group: TemplateGroup;
+  group_label: string;
+  question: string;
+  origin: TemplateOrigin;
+  slots: TemplateSlot[];
+  options: TemplateOption[];
+  /** True when applying it adds a SQL cell that aggregates before the chart. */
+  has_prep: boolean;
+  notes: string | null;
+};
+
+export type SlotGuess = {
+  slot: string;
+  column: string | null;
+  reason: string;
+  /** Every column whose type the slot takes, best first. */
+  candidates: string[];
+};
+
+export type TemplateMatch = {
+  template: TemplateInfo;
+  fits: boolean;
+  score: number;
+  guesses: SlotGuess[];
+  missing: string[];
+  blocked: string | null;
+};
+
+export type TemplateProblem = { path: string; message: string };
+
+export type ListChartTemplatesOut = {
+  templates: TemplateInfo[];
+  matches: TemplateMatch[];
+  columns: Column[] | null;
+  problems: TemplateProblem[];
+  note: string | null;
+};
+
+export type SlotMapping = Record<string, string | null>;
+export type OptionValues = Record<string, OptionValue>;
+
+export type NewCell = {
+  id: string;
+  language: "sql" | "vega-lite";
+  source: string;
+  data: string | null;
+};
+
+export type RenderedTemplate = {
+  template: string;
+  mapping: SlotMapping;
+  options: OptionValues;
+  /** The prep SQL cell, when the template has one, then the chart. */
+  cells: NewCell[];
+};
+
+export type ChartPreview = {
+  rendered: RenderedTemplate;
+  spec: Record<string, unknown>;
+  rows: Record<string, unknown>[];
+  sampled_rows: number;
+  total_rows: number;
+  error: ErrorInfo | null;
+};
+
+export type ApplyDiff = {
+  notebook: string;
+  path: string;
+  cells: NewCell[];
+  diff: string;
+  error: ErrorInfo | null;
+};
+
+export type SlotPick = {
+  column: string;
+  slot?: string | null;
+  kind?: SlotKind | null;
+  required?: boolean;
+  hint?: string | null;
+};
+
+export type SaveScope = "workspace" | "user";
+
+export type SaveTemplateArgs = {
+  notebook: string;
+  cell: string;
+  name: string;
+  group?: TemplateGroup;
+  question?: string | null;
+  slots?: SlotPick[];
+  replace?: boolean;
+  scope?: SaveScope;
+};
+
+export type SaveDraft = {
+  id: string;
+  path: string;
+  yaml: string;
+  replaces: boolean;
+  slots: SlotPick[];
+  columns: Column[];
+  error: ErrorInfo | null;
+};
+
+export type SavedTemplate = {
+  id: string;
+  name: string;
+  origin: TemplateOrigin;
+  path: string;
+  replaced: boolean;
+  template: TemplateInfo;
+  yaml: string;
+  sha256: string;
+};
