@@ -60,10 +60,11 @@ jobs:
 
   ui:
     # Data view, profile and explain panels, approvals, allowances, the audit log, and
-    # notebooks: cells, reruns, the Python kernel, charts and their export.
+    # notebooks: cells, reruns, the Python kernel, charts and their export. Every spec
+    # runs in Chromium and Firefox, including the 5,000,000-row scroll check.
     name: Playwright
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     env:
       STELLE_E2E_ROWS: ${{ inputs.rows || '50000' }}
     steps:
@@ -86,8 +87,8 @@ jobs:
         run: pnpm -C ui install --frozen-lockfile
       - name: Build the UI
         run: pnpm -C ui build
-      - name: Install Chromium
-        run: pnpm -C ui/apps/stelle exec playwright install --with-deps chromium
+      - name: Install Chromium and Firefox
+        run: pnpm -C ui/apps/stelle exec playwright install --with-deps chromium firefox
       - name: Run Playwright
         run: pnpm -C ui e2e
       - name: Keep the failure output

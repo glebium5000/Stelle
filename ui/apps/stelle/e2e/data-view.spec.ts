@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { jsHeapBytes } from "./memory";
 import { type Server, startServer } from "./server";
 
 const ROWS = Number(process.env.STELLE_E2E_ROWS ?? 50_000);
@@ -107,7 +108,7 @@ test("runs a group-by and shows its rows", async () => {
     .toBe(n);
 });
 
-test("scrolls the whole result keeping at most three pages", async () => {
+test("scrolls the whole result keeping at most three pages", async ({ browserName }) => {
   await runSql("SELECT * FROM transactions");
   await expect(status()).toContainText(`${fmt(ROWS)} rows`);
   const grid = page.getByRole("grid");
@@ -123,12 +124,11 @@ test("scrolls the whole result keeping at most three pages", async () => {
   expect(most).toBeLessThanOrEqual(3);
   await expect(grid.getByRole("rowheader", { name: fmt(ROWS).replaceAll(",", "") })).toBeVisible();
   await expect(grid.getByRole("rowheader").last()).toHaveText(String(ROWS));
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Performance.enable");
-  const { metrics } = await cdp.send("Performance.getMetrics");
-  const heap = metrics.find((m) => m.name === "JSHeapUsedSize")?.value ?? 0;
-  console.log(`JS heap after scrolling ${fmt(ROWS)} rows: ${(heap / 2 ** 20).toFixed(0)} MB`);
-  expect(heap).toBeLessThan(500 * 2 ** 20);
+  const heap = await jsHeapBytes(page, browserName);
+  if (heap !== null) {
+    console.log(`JS heap after scrolling ${fmt(ROWS)} rows: ${(heap / 2 ** 20).toFixed(0)} MB`);
+    expect(heap).toBeLessThan(500 * 2 ** 20);
+  }
 });
 
 test("sorting by a column sorts the whole result", async () => {
