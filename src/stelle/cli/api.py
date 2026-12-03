@@ -202,3 +202,181 @@ def cookies_clear(
         )
     count = CookieStore(ws.state / "api" / "cookies").clear(collection, env)
     echo(f"Deleted {count} cookie{'' if count == 1 else 's'}.")
+
+
+# OAuth 2.0 sign-in and written-out credentials (STL-12)
+
+auth_app = typer.Typer(help="OAuth 2.0 sign-in and the tokens Stelle keeps.")
+api_secrets_app = typer.Typer(help="Credentials written out in request files.")
+app.add_typer(auth_app, name="auth")
+app.add_typer(api_secrets_app, name="secrets")
+
+LOGIN_POLL_SECONDS = 1.0
+
+
+def open_browser(url: str) -> bool:
+    """Open `url` in the browser. Tests replace it."""
+    import webbrowser
+
+    return webbrowser.open(url)
+
+
+def _local_engine(workspace: Workspace) -> Any:
+    """The API engine, when no server is running. The caller closes it."""
+    from stelle.api.engine import engine_of
+
+    dispatcher = make_dispatcher(workspace, passphrase_for(workspace.load_settings()))
+    return engine_of(workspace, dispatcher.settings, dispatcher.secrets)
+
+
+@auth_app.command("login")
+@handle_errors
+def auth_login(
+    request: Annotated[str, typer.Argument(help="The request, as <collection>/<path>.")],
+    workspace: WorkspaceOption = HERE,
+    env: Annotated[
+        str | None, typer.Option("--env", "-e", help="The environment to sign in with.")
+    ] = None,
+    no_browser: Annotated[
+        bool, typer.Option("--no-browser", help="Print the sign-in address instead.")
+    ] = False,
+) -> None:
+    """Sign in with OAuth 2.0 in the browser and keep the token for the request."""
+    import time
+
+    ws = open_workspace(workspace)
+    _require_extra()
+    from stelle.api.oauth import LoginStarted, LoginStatus
+
+    info = running_cli(ws)
+    if info is None:
+        fail(
+            "Signing in needs the Stelle server, because the provider sends your browser "
+            "back to it. Start it with `stelle serve`, then run this again."
+        )
+    client = ServerClient(info)
+    try:
+        started = LoginStarted.model_validate(
+            client.request(
+                "POST", "/api/oauth/logins", json={"request": request, "environment": env}
+            )
+        )
+        if no_browser or not open_browser(started.authorization_url):
+            echo("Open this address in your browser to sign in:")
+            echo(started.authorization_url)
+        else:
+            echo("Sign in in the browser window that opened.")
+        echo("Waiting for the sign-in to finish. Press Ctrl+C to stop.", err=True)
+        deadline = time.monotonic() + started.expires_in + 5
+        while True:
+            status = LoginStatus.model_validate(
+                client.request("GET", f"/api/oauth/logins/{started.login_id}")
+            )
+            if status.status == "done":
+                summary = status.token.describe() if status.token else "token set"
+                echo(f"Signed in. {summary}.")
+                return
+            if status.status in ("failed", "expired"):
+                fail(status.error or "The sign-in didn't finish. Run this again.")
+            if time.monotonic() > deadline:
+                fail("The sign-in took more than ten minutes. Run this again.")
+            time.sleep(LOGIN_POLL_SECONDS)
+    finally:
+        client.close()
+
+
+@auth_app.command("status")
+@handle_errors
+def auth_status(
+    request: Annotated[
+        str | None,
+        typer.Argument(help="The request, as <collection>/<path>. Leave out for every token."),
+    ] = None,
+    workspace: WorkspaceOption = HERE,
+    env: Annotated[str | None, typer.Option("--env", "-e", help="The environment.")] = None,
+    as_json: JsonOption = False,
+) -> None:
+    """Say whether OAuth 2.0 tokens are set and when they expire. Never the token."""
+    ws = open_workspace(workspace)
+    _require_extra()
+    from stelle.api.engine import close_engine
+    from stelle.api.oauth import TokenStatus
+
+    info = running_cli(ws)
+    if request is not None and info is not None:
+        client = ServerClient(info)
+        try:
+            params = {"request": request, **({"environment": env} if env else {})}
+            got = client.request("GET", "/api/oauth/token-status", params=params)
+        finally:
+            client.close()
+        statuses = [TokenStatus.model_validate(got)]
+    else:
+        try:
+            engine = _local_engine(ws)
+            statuses = [engine.token_status(request, env)] if request else engine.oauth.statuses()
+        finally:
+            close_engine(ws)
+    if as_json:
+        data = [{**s.model_dump(mode="json"), "summary": s.describe()} for s in statuses]
+        typer.echo(json.dumps({"tokens": data}, indent=2))
+        return
+    if not statuses:
+        echo("Stelle keeps no OAuth 2.0 tokens yet. Sign in with `stelle api auth login`.")
+    for status in statuses:
+        where = f" ({status.collection})" if request is None and status.collection else ""
+        echo(f"{status.reference}{where}: {status.describe()}")
+        if status.hosts:
+            echo(f"  It may be sent to {', '.join(status.hosts)}.")
+
+
+@api_secrets_app.command("move")
+@handle_errors
+def secrets_move(
+    request: Annotated[str, typer.Argument(help="The request, as <collection>/<path>.")],
+    field: Annotated[
+        str, typer.Argument(help="Where the credential is, such as auth.token or headers[0].")
+    ],
+    name: Annotated[str, typer.Argument(help="The secret's new name, like api_key.")],
+    hosts: Annotated[
+        list[str],
+        typer.Option("--host", help="A host it may be sent to. Repeat for more than one."),
+    ],
+    workspace: WorkspaceOption = HERE,
+) -> None:
+    """Put a credential written out in a request file in the secret store.
+
+    The file then has {{secret:<name>}} where the value was. Nothing else in it changes.
+    """
+    ws = open_workspace(workspace)
+    _require_extra()
+    from stelle.api.engine import close_engine
+    from stelle.api.move import ACTION_CLASS, TOOL, Moved, move_to_secret_store
+
+    args: dict[str, JsonValue] = {"request": request, "field": field, "name": name}
+    info = running_cli(ws)
+    if info is not None:
+        client = ServerClient(info)
+        try:
+            got = client.request(
+                "POST", "/api/requests/move-secret", json={**args, "hosts": [*hosts]}
+            )
+        finally:
+            client.close()
+        moved = Moved.model_validate(got)
+    else:
+        try:
+            with user_change(
+                AuditLog(ws),
+                enabled=ws.load_settings().audit.log_ui_and_cli,
+                actor="cli",
+                tool=TOOL,
+                args={**args, "hosts": [*hosts]},
+                action_class=ACTION_CLASS,
+            ) as record:
+                moved = move_to_secret_store(_local_engine(ws), request, field, name, hosts, "cli")
+                record.result = {"path": moved.path, "field": moved.field}
+        finally:
+            close_engine(ws)
+    echo(f"{moved.path}: {moved.field} now reads {{{{secret:{name}}}}}.")
+    echo(f"secret:{name} may be sent to {', '.join(moved.hosts)} and nowhere else.")

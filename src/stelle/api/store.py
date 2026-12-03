@@ -600,4 +600,3 @@ def _no_collection(name: str, known: list[str]) -> StelleError:
         "collection_not_found",
         f"There's no collection called {name!r}: no collections/{name}/collection.yaml. {listed}",
     )
-

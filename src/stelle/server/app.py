@@ -46,6 +46,12 @@ with contextlib.suppress(ImportError):
 with contextlib.suppress(ImportError):
     import stelle.api  # noqa: F401  # pyright: ignore[reportUnusedImport]
 
+CALLBACK_PATH = "/oauth/callback"
+"""Where an OAuth 2.0 provider sends the browser back after sign-in."""
+api_router = None
+with contextlib.suppress(ImportError):
+    from stelle.server.api_routes import api_router
+
 notebook_router = None
 with contextlib.suppress(ImportError):
     from stelle.server.notebook_routes import notebook_router
@@ -92,6 +98,13 @@ STATUS: dict[str, int] = {
     "notebook_exists": 409,
     "notebook_changed": 409,
     "notebook_unsaved": 409,
+    "oauth_state_invalid": 400,
+    "oauth_login_required": 409,
+    "oauth_token_failed": 502,
+    "oauth_login_failed": 400,
+    "login_not_found": 404,
+    "secret_exists": 409,
+    "literal_not_found": 404,
 }
 """HTTP status for each core error code. Anything else is 400."""
 
@@ -304,6 +317,15 @@ def create_app(
                 headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
             )
             set_ui_cookie(response)
+            return response
+
+        if api_router is not None and request.url.path == CALLBACK_PATH:
+            # The provider's redirect carries no Stelle token. The one-time `state` in
+            # it is checked by the core, which refuses anything it didn't hand out.
+            if request.method != "GET":
+                return _error(405, "method_not_allowed", "The sign-in callback takes GET.")
+            response = await call_next(request)
+            response.headers["Cache-Control"] = "no-store"
             return response
 
         caller = _authenticate(request, credentials, cookie)
@@ -529,6 +551,9 @@ def create_app(
 
     if notebook_router is not None:
         app.include_router(notebook_router(dispatcher, _user))
+
+    if api_router is not None:
+        app.include_router(api_router(dispatcher, _user, port, _page))
 
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     def unknown_api(rest: str, caller: AnyCaller) -> Response:  # pyright: ignore[reportUnusedFunction]
