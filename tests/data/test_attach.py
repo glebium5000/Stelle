@@ -169,7 +169,10 @@ def test_server_attach_read_only(
             },
             "mcp:test",
         )
-        assert isinstance(attached, Completed)
+        # A network call that sends a secret always waits, whatever the allowance.
+        assert isinstance(attached, Pending)
+        approved = dispatcher.approve(attached.approval_id, "ui")
+        assert approved.error is None, approved.error
         table = f"remote.{schema}.transactions"
         count = dispatcher.call("data_query", {"sql": f"SELECT count(*) FROM {table}"}, "mcp:test")
         assert _rows(count) == [[5000]]
