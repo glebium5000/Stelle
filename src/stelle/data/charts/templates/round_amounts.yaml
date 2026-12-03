@@ -1,0 +1,74 @@
+id: round_amounts
+name: Round-number spikes
+group: fraud
+question: Do amounts pile up on round numbers?
+slots:
+  - name: amount
+    kind: quantitative
+    hint: looks like an amount
+    names: [amount, amt, value, total, sum, price, paid]
+options:
+  - {name: round_to, label: Round means a multiple of, type: number, default: 100, min: 1, max: 1000000}
+  - {name: bins, label: Bars, type: integer, default: 60, min: 10, max: 200}
+prep: |
+  with amounts as (
+    select {{amount}}::double as amount
+    from {{source}}
+    where {{amount}} > 0
+  ),
+  bounds as (
+    select quantile_cont(amount, 0.99) as top from amounts
+  ),
+  step as (
+    select
+      top,
+      pow(10, floor(log10(top / {{bins}}))) as magnitude,
+      top / {{bins}} / pow(10, floor(log10(top / {{bins}}))) as lead
+    from bounds
+    where top > 0
+  ),
+  width as (
+    select
+      top,
+      magnitude * case
+        when lead < 1.5 then 1
+        when lead < 3.5 then 2
+        when lead < 7.5 then 5
+        else 10
+      end as width
+    from step
+  )
+  select
+    floor(amount / width) * width as bin_start,
+    floor(amount / width) * width + width as bin_end,
+    case
+      when amount % {{round_to}} = 0 then 'Multiple of {{round_to}}'
+      else 'Other amounts'
+    end as kind,
+    count(*) as row_count
+  from amounts
+  cross join width
+  where amount <= top
+  group by all
+  order by bin_start, kind
+spec:
+  # Square ends: rounded ones collapse stacked bars on a binned axis.
+  mark: {type: bar, cornerRadiusEnd: 0}
+  encoding:
+    x: {field: bin_start, type: quantitative, bin: {binned: true}, title: "{{amount}}"}
+    x2: {field: bin_end}
+    y: {field: row_count, type: quantitative, stack: zero, title: Rows}
+    color:
+      field: kind
+      type: nominal
+      title: null
+      scale: {domain: [Other amounts, "Multiple of {{round_to}}"]}
+    order: {field: kind, sort: descending}
+    tooltip:
+      - {field: bin_start, type: quantitative, title: From, format: ",.2~f"}
+      - {field: bin_end, type: quantitative, title: To, format: ",.2~f"}
+      - {field: kind, type: nominal, title: Kind}
+      - {field: row_count, type: quantitative, title: Rows, format: ","}
+notes: |
+  Amounts above the 99th percentile and amounts of zero or less are left out, so a few
+  very large values don't flatten the chart.

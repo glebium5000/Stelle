@@ -1,0 +1,75 @@
+id: stacked_area
+name: Stacked area
+group: general
+question: How does the total split by category over time?
+slots:
+  - name: time
+    kind: temporal
+    hint: looks like a date
+    names: [date, day, ts, timestamp, time, datetime, created_at, at]
+  - name: value
+    kind: quantitative
+    hint: looks like an amount
+    names: [amount, amt, value, total, revenue, sales, volume, count]
+  - name: category
+    kind: nominal
+    hint: looks like a category
+    names: [category, segment, region, country, channel, product, type, group, name]
+options:
+  - {name: grain, label: Period, type: choice, default: week, choices: [day, week, month]}
+  - {name: top, label: Categories kept, type: integer, default: 5, min: 2, max: 5}
+prep: |
+  with rows as (
+    select
+      date_trunc('{{grain}}', {{time}})::timestamp as period,
+      {{category}}::varchar as category,
+      {{value}}::double as value
+    from {{source}}
+    where {{time}} is not null and {{category}} is not null
+  ),
+  biggest as (
+    select category, row_number() over (order by sum(abs(value)) desc, category) as position
+    from rows
+    group by category
+  ),
+  kept as (
+    select
+      rows.period,
+      case when biggest.position <= {{top}} then rows.category else 'Other' end as category,
+      least(biggest.position, {{top}} + 1) as position,
+      rows.value
+    from rows
+    join biggest using (category)
+  ),
+  grid as (
+    select period, category, position
+    from (select distinct period from kept)
+    cross join (select distinct category, position from kept)
+  )
+  select
+    grid.period,
+    grid.category,
+    grid.position,
+    coalesce(sum(kept.value), 0) as value
+  from grid
+  left join kept using (period, category)
+  group by all
+  order by grid.period, grid.position
+spec:
+  mark: {type: area}
+  encoding:
+    x: {field: period, type: temporal, title: "{{time}}"}
+    y: {field: value, type: quantitative, stack: zero, title: "Sum of {{value}}"}
+    color:
+      field: category
+      type: nominal
+      title: "{{category}}"
+      sort: {field: position, op: min}
+    order: {field: position, type: quantitative}
+    tooltip:
+      - {field: period, type: temporal, title: "{{time}}"}
+      - {field: category, type: nominal, title: "{{category}}"}
+      - {field: value, type: quantitative, title: "Sum of {{value}}", format: ",.2~f"}
+notes: |
+  The largest categories keep their own band and the rest are added up as Other, so the
+  chart never needs more than six colours.

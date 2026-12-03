@@ -1,0 +1,64 @@
+id: period_over_period
+name: Period over period
+group: finance
+question: How does this period compare with the ones before it?
+slots:
+  - name: time
+    kind: temporal
+    hint: looks like a date
+    names: [date, day, ts, timestamp, time, datetime, booked_at, created_at, at]
+  - name: value
+    kind: quantitative
+    hint: looks like an amount
+    names: [amount, amt, revenue, sales, value, total, volume, count]
+options:
+  - {name: period, label: Compare by, type: choice, default: year, choices: [year, month, week]}
+  - {name: periods, label: Periods shown, type: integer, default: 2, min: 2, max: 6}
+prep: |
+  with points as (
+    select
+      date_trunc('{{period}}', {{time}})::date as period_start,
+      case '{{period}}'
+        when 'year' then month({{time}})
+        when 'month' then day({{time}})
+        else isodow({{time}})
+      end::integer as step,
+      sum({{value}})::double as value
+    from {{source}}
+    where {{time}} is not null
+    group by all
+  ),
+  latest as (
+    select distinct period_start
+    from points
+    order by period_start desc
+    limit {{periods}}
+  )
+  select
+    case '{{period}}'
+      when 'year' then strftime(period_start, '%Y')
+      when 'month' then strftime(period_start, '%Y-%m')
+      else strftime(period_start, 'Week of %Y-%m-%d')
+    end as period,
+    step,
+    value
+  from points
+  where period_start in (select period_start from latest)
+  order by period_start, step
+spec:
+  mark: {type: line, point: true}
+  encoding:
+    x:
+      field: step
+      type: ordinal
+      title: "Step within the {{period}}"
+      axis: {labelAngle: 0}
+    y: {field: value, type: quantitative, title: "Sum of {{value}}"}
+    color: {field: period, type: nominal, title: null, sort: descending}
+    tooltip:
+      - {field: period, type: nominal, title: Period}
+      - {field: step, type: ordinal, title: Step}
+      - {field: value, type: quantitative, title: "Sum of {{value}}", format: ",.2~f"}
+notes: |
+  A year is compared month by month, a month day by day and a week weekday by weekday,
+  Monday first. The latest period is usually part-way through, so its line stops early.

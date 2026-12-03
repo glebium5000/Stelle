@@ -1,0 +1,52 @@
+id: sources_sinks
+name: Economy sources against sinks
+group: product
+question: Is more currency entering the economy than leaving it?
+slots:
+  - name: time
+    kind: temporal
+    hint: looks like a timestamp
+    names: [ts, timestamp, time, event_time, datetime, date, day, created_at, at]
+  - name: amount
+    kind: quantitative
+    hint: looks like a signed amount
+    names: [delta, change, amount, coins, gold, gems, currency, quantity, value]
+options:
+  - {name: grain, label: Period, type: choice, default: day, choices: [hour, day, week, month]}
+prep: |
+  select
+    date_trunc('{{grain}}', {{time}})::timestamp as period,
+    sum(case when {{amount}} > 0 then {{amount}} else 0 end)::double as sources,
+    sum(case when {{amount}} < 0 then {{amount}} else 0 end)::double as sinks,
+    sum({{amount}})::double as net
+  from {{source}}
+  where {{time}} is not null
+  group by 1
+  order by 1
+spec:
+  encoding:
+    x: {field: period, type: temporal, title: "{{time}}"}
+  layer:
+    - mark: {type: area, interpolate: step-after, opacity: 0.6}
+      encoding:
+        y: {field: sources, type: quantitative, stack: null, title: "{{amount}}"}
+        color:
+          datum: Sources
+          title: null
+          scale: {domain: [Sources, Sinks, Net]}
+    - mark: {type: area, interpolate: step-after, opacity: 0.6}
+      encoding:
+        y: {field: sinks, type: quantitative, stack: null, title: "{{amount}}"}
+        color: {datum: Sinks}
+    - mark: {type: line, interpolate: step-after}
+      encoding:
+        y: {field: net, type: quantitative, title: "{{amount}}"}
+        color: {datum: Net}
+        tooltip:
+          - {field: period, type: temporal, title: "{{time}}"}
+          - {field: sources, type: quantitative, title: Sources, format: ",.2~f"}
+          - {field: sinks, type: quantitative, title: Sinks, format: ",.2~f"}
+          - {field: net, type: quantitative, title: Net, format: ",.2~f"}
+notes: |
+  Amounts above zero count as sources and amounts below zero as sinks. If your data keeps
+  the direction in another column, make the amount signed in the cell first.

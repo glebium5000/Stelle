@@ -1,0 +1,64 @@
+id: account_velocity
+name: Transaction velocity per account
+group: fraud
+question: Which accounts had the busiest hour, day or week?
+slots:
+  - name: account
+    kind: id
+    hint: looks like an account id
+    names: [account_id, account, acct, customer_id, customer, card_id, card, user_id, sender, iban]
+  - name: time
+    kind: temporal
+    hint: looks like a timestamp
+    names: [ts, timestamp, time, datetime, created_at, booked_at, date, created, at]
+options:
+  - {name: window, label: Window, type: choice, default: day, choices: [hour, day, week]}
+  - {name: top, label: Accounts shown, type: integer, default: 10, min: 3, max: 40}
+prep: |
+  with buckets as (
+    select
+      {{account}}::varchar as account,
+      date_trunc('{{window}}', {{time}})::timestamp as bucket,
+      count(*) as row_count
+    from {{source}}
+    where {{account}} is not null and {{time}} is not null
+    group by all
+  ),
+  accounts as (
+    select
+      account,
+      max(row_count) as peak,
+      arg_max(bucket, row_count) as peak_at,
+      median(row_count) as typical,
+      sum(row_count) as total
+    from buckets
+    group by account
+  )
+  select account, peak, peak_at, typical, total
+  from accounts
+  order by peak desc, total desc, account
+  limit {{top}}
+spec:
+  encoding:
+    y: {field: account, type: nominal, sort: null, title: "{{account}}"}
+  layer:
+    - mark: {type: bar}
+      encoding:
+        x: {field: peak, type: quantitative, title: "Rows in one {{window}}"}
+        color:
+          datum: "Busiest {{window}}"
+          title: null
+          scale: {domain: ["Busiest {{window}}", "Median {{window}}"]}
+        tooltip:
+          - {field: account, type: nominal, title: "{{account}}"}
+          - {field: peak, type: quantitative, title: "Busiest {{window}}", format: ","}
+          - {field: peak_at, type: temporal, title: When, format: "%Y-%m-%d %H:%M"}
+          - {field: typical, type: quantitative, title: "Median {{window}}", format: ",.1~f"}
+          - {field: total, type: quantitative, title: All rows, format: ","}
+    - mark: {type: tick, thickness: 3}
+      encoding:
+        x: {field: typical, type: quantitative, title: "Rows in one {{window}}"}
+        color: {datum: "Median {{window}}"}
+notes: |
+  Windows are calendar hours, days or weeks, not sliding ones. The tick is the account's
+  median over the windows it was active in.

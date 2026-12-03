@@ -1,0 +1,46 @@
+id: running_balance
+name: Running balance
+group: finance
+question: How does the balance build up over time?
+slots:
+  - name: time
+    kind: temporal
+    hint: looks like a date
+    names: [date, booked_at, posted_at, value_date, ts, timestamp, time, datetime, day, at]
+  - name: amount
+    kind: quantitative
+    hint: looks like a signed amount
+    names: [amount, amt, delta, change, value, net, movement]
+options:
+  - {name: grain, label: Period, type: choice, default: day, choices: [day, week, month]}
+  - {name: opening, label: Opening balance, type: number, default: 0, min: -1000000000000, max: 1000000000000}
+prep: |
+  with changes as (
+    select
+      date_trunc('{{grain}}', {{time}})::timestamp as period,
+      sum({{amount}})::double as change
+    from {{source}}
+    where {{time}} is not null and {{amount}} is not null
+    group by 1
+  )
+  select
+    period,
+    change,
+    {{opening}} + sum(change) over (order by period) as balance
+  from changes
+  order by period
+spec:
+  encoding:
+    x: {field: period, type: temporal, title: "{{time}}"}
+    y: {field: balance, type: quantitative, title: "Running total of {{amount}}"}
+  layer:
+    - mark: {type: area, interpolate: step-after, opacity: 0.15}
+    - mark: {type: line, interpolate: step-after}
+      encoding:
+        tooltip:
+          - {field: period, type: temporal, title: "{{time}}"}
+          - {field: change, type: quantitative, title: Change, format: ",.2~f"}
+          - {field: balance, type: quantitative, title: Balance, format: ",.2~f"}
+notes: |
+  The balance is the opening balance plus every amount up to the end of each period.
+  It holds flat across periods with no rows.

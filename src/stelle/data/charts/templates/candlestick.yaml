@@ -1,0 +1,58 @@
+id: candlestick
+name: Candlestick
+group: finance
+question: How did the price move within each period?
+slots:
+  - name: time
+    kind: temporal
+    hint: looks like a date
+    names: [date, day, ts, timestamp, time, datetime, period, at]
+  - name: open
+    kind: quantitative
+    hint: looks like an opening price
+    names: [open, opening, first]
+  - name: high
+    kind: quantitative
+    hint: looks like a high
+    names: [high, max, highest]
+  - name: low
+    kind: quantitative
+    hint: looks like a low
+    names: [low, min, lowest]
+  - name: close
+    kind: quantitative
+    hint: looks like a closing price
+    names: [close, closing, last, adj_close]
+spec:
+  transform:
+    - calculate: "{{close|datum}} >= {{open|datum}} ? 'Up' : 'Down'"
+      as: direction
+  encoding:
+    x: {field: "{{time|field}}", type: temporal, title: "{{time}}"}
+    color:
+      field: direction
+      type: nominal
+      title: null
+      scale: {domain: [Up, Down]}
+  layer:
+    - mark: {type: rule}
+      encoding:
+        y:
+          field: "{{low|field}}"
+          type: quantitative
+          title: Price
+          scale: {zero: false}
+        y2: {field: "{{high|field}}"}
+    - mark: {type: bar, size: 5}
+      encoding:
+        y: {field: "{{open|field}}", type: quantitative, title: Price}
+        y2: {field: "{{close|field}}"}
+        tooltip:
+          - {field: "{{time|field}}", type: temporal, title: "{{time}}"}
+          - {field: "{{open|field}}", type: quantitative, title: Open, format: ",.2~f"}
+          - {field: "{{high|field}}", type: quantitative, title: High, format: ",.2~f"}
+          - {field: "{{low|field}}", type: quantitative, title: Low, format: ",.2~f"}
+          - {field: "{{close|field}}", type: quantitative, title: Close, format: ",.2~f"}
+notes: |
+  This draws the rows as they are, one candle each, so it wants one row per period.
+  Only the first 5,000 rows are drawn.

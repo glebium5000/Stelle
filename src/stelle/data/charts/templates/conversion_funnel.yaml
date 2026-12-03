@@ -1,0 +1,65 @@
+id: conversion_funnel
+name: Conversion funnel
+group: product
+question: How many users reach each step, and where do they drop off?
+slots:
+  - name: step
+    kind: nominal
+    hint: looks like a funnel step
+    names: [step, stage, funnel_step, event_name, event, action, screen]
+  - name: user
+    kind: id
+    hint: looks like a user id
+    names: [user_id, user, player_id, player, customer_id, customer, visitor_id, session_id, account_id]
+  - name: order
+    kind: ordinal
+    required: false
+    hint: looks like the step's position
+    names: [step_order, step_number, step_no, order, position, seq, sequence, rank]
+options:
+  - {name: steps, label: Steps shown, type: integer, default: 8, min: 2, max: 20}
+prep: |
+  with steps as (
+    select
+      {{step}}::varchar as step,
+      count(distinct {{user}}) as users,
+      min({{order}}) as position
+    from {{source}}
+    where {{step}} is not null
+    group by 1
+  ),
+  ranked as (
+    select
+      step,
+      users,
+      row_number() over (order by position nulls last, users desc, step) as step_number
+    from steps
+  )
+  select
+    step_number,
+    step,
+    users,
+    users / first_value(users) over (order by step_number) as share_of_first,
+    users / lag(users) over (order by step_number) as share_of_previous
+  from ranked
+  where step_number <= {{steps}}
+  order by step_number
+spec:
+  encoding:
+    y: {field: step, type: nominal, sort: null, title: "{{step}}"}
+  layer:
+    - mark: {type: bar}
+      encoding:
+        x: {field: users, type: quantitative, title: "Distinct {{user}}"}
+        tooltip:
+          - {field: step, type: nominal, title: "{{step}}"}
+          - {field: users, type: quantitative, title: "Distinct {{user}}", format: ","}
+          - {field: share_of_first, type: quantitative, title: Of the first step, format: ".1%"}
+          - {field: share_of_previous, type: quantitative, title: Of the step before, format: ".1%"}
+    - mark: {type: text, align: left, dx: 6}
+      encoding:
+        x: {field: users, type: quantitative, title: "Distinct {{user}}"}
+        text: {field: share_of_first, type: quantitative, format: ".0%"}
+notes: |
+  A user counts for a step if they have any row with it. Without an order column the steps
+  are sorted by how many users reached them. The label is the share of the first step.

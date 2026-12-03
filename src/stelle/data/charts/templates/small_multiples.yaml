@@ -1,0 +1,63 @@
+id: small_multiples
+name: Small multiples
+group: general
+question: How does each category move over time, on its own scale?
+slots:
+  - name: time
+    kind: temporal
+    hint: looks like a date
+    names: [date, day, ts, timestamp, time, datetime, created_at, at]
+  - name: value
+    kind: quantitative
+    hint: looks like an amount
+    names: [amount, amt, value, total, revenue, sales, volume, count]
+  - name: category
+    kind: nominal
+    hint: looks like a category
+    names: [category, segment, region, country, channel, product, type, group, name]
+options:
+  - {name: grain, label: Period, type: choice, default: week, choices: [day, week, month]}
+  - {name: panels, label: Panels, type: integer, default: 6, min: 2, max: 12}
+prep: |
+  with rows as (
+    select
+      date_trunc('{{grain}}', {{time}})::timestamp as period,
+      {{category}}::varchar as category,
+      {{value}}::double as value
+    from {{source}}
+    where {{time}} is not null and {{category}} is not null
+  ),
+  biggest as (
+    select category, row_number() over (order by sum(abs(value)) desc, category) as position
+    from rows
+    group by category
+  )
+  select rows.period, rows.category, biggest.position, sum(rows.value) as value
+  from rows
+  join biggest using (category)
+  where biggest.position <= {{panels}}
+  group by all
+  order by biggest.position, rows.period
+spec:
+  facet:
+    field: category
+    type: nominal
+    title: null
+    sort: {field: position, op: min}
+  columns: 3
+  spec:
+    width: 220
+    height: 110
+    mark: {type: area, line: true, opacity: 0.25}
+    encoding:
+      x: {field: period, type: temporal, title: null}
+      y: {field: value, type: quantitative, title: "Sum of {{value}}"}
+      tooltip:
+        - {field: category, type: nominal, title: "{{category}}"}
+        - {field: period, type: temporal, title: "{{time}}"}
+        - {field: value, type: quantitative, title: "Sum of {{value}}", format: ",.2~f"}
+  resolve:
+    scale: {y: independent}
+notes: |
+  Each panel has its own y scale, so compare the shapes, not the heights. The categories
+  with the largest totals are kept.

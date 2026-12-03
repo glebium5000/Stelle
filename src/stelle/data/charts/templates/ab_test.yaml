@@ -1,0 +1,61 @@
+id: ab_test
+name: A/B result with confidence intervals
+group: product
+question: Is one variant really better, or is the gap within the noise?
+slots:
+  - name: variant
+    kind: nominal
+    hint: looks like a test variant
+    names: [variant, arm, experiment_group, test_group, treatment, bucket, group, cohort]
+  - name: outcome
+    kind: quantitative
+    hint: looks like an outcome
+    names: [converted, conversion, outcome, success, purchased, clicked, revenue, metric, value]
+options:
+  - {name: confidence, label: Confidence level (%), type: choice, default: "95", choices: ["90", "95", "99"]}
+prep: |
+  with outcomes as (
+    select
+      {{variant}}::varchar as variant,
+      {{outcome}}::double as outcome,
+      case {{confidence}} when 90 then 1.645 when 99 then 2.576 else 1.96 end as z
+    from {{source}}
+    where {{variant}} is not null and {{outcome}} is not null
+  )
+  select
+    variant,
+    count(*) as row_count,
+    avg(outcome) as mean,
+    avg(outcome) - any_value(z) * stddev_samp(outcome) / sqrt(count(*)) as lower,
+    avg(outcome) + any_value(z) * stddev_samp(outcome) / sqrt(count(*)) as upper
+  from outcomes
+  group by variant
+  order by variant
+spec:
+  encoding:
+    y: {field: variant, type: nominal, title: "{{variant}}"}
+    color: {field: variant, type: nominal, legend: null}
+  layer:
+    - mark: {type: rule, strokeWidth: 2}
+      encoding:
+        x:
+          field: lower
+          type: quantitative
+          title: "Mean of {{outcome}}, with its {{confidence}}% interval"
+          scale: {zero: false}
+        x2: {field: upper}
+    - mark: {type: point, size: 90, opacity: 1}
+      encoding:
+        x:
+          field: mean
+          type: quantitative
+          title: "Mean of {{outcome}}, with its {{confidence}}% interval"
+        tooltip:
+          - {field: variant, type: nominal, title: "{{variant}}"}
+          - {field: row_count, type: quantitative, title: Rows, format: ","}
+          - {field: mean, type: quantitative, title: Mean, format: ",.4~f"}
+          - {field: lower, type: quantitative, title: Lower bound, format: ",.4~f"}
+          - {field: upper, type: quantitative, title: Upper bound, format: ",.4~f"}
+notes: |
+  The interval is the normal approximation for a mean. For a yes or no outcome, use a
+  column of 0 and 1 or true and false. Intervals that overlap don't settle which is better.

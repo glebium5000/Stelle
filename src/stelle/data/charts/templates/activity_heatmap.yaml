@@ -1,0 +1,58 @@
+id: activity_heatmap
+name: Activity by hour and weekday
+group: fraud
+question: When in the week does the activity happen?
+slots:
+  - name: time
+    kind: temporal
+    with_time: true
+    hint: looks like a timestamp
+    names: [ts, timestamp, time, datetime, created_at, booked_at, created, at]
+prep: |
+  with counts as (
+    select
+      isodow({{time}})::integer as weekday_number,
+      hour({{time}})::integer as hour,
+      count(*) as row_count
+    from {{source}}
+    where {{time}} is not null
+    group by all
+  ),
+  weekdays as (
+    select *
+    from (values (1, 'Mon'), (2, 'Tue'), (3, 'Wed'), (4, 'Thu'), (5, 'Fri'), (6, 'Sat'), (7, 'Sun'))
+      as t(weekday_number, weekday)
+  )
+  select
+    weekdays.weekday_number,
+    weekdays.weekday,
+    hours.hour::integer as hour,
+    coalesce(counts.row_count, 0) as row_count
+  from weekdays
+  cross join range(24) as hours(hour)
+  left join counts
+    on counts.weekday_number = weekdays.weekday_number and counts.hour = hours.hour
+  order by weekdays.weekday_number, hours.hour
+spec:
+  mark: {type: rect}
+  encoding:
+    x:
+      field: hour
+      type: ordinal
+      title: "Hour of {{time}}"
+      axis: {labelAngle: 0}
+      scale:
+        domain: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
+    y:
+      field: weekday
+      type: ordinal
+      title: null
+      scale: {domain: [Mon, Tue, Wed, Thu, Fri, Sat, Sun]}
+    color: {field: row_count, type: quantitative, title: Rows}
+    tooltip:
+      - {field: weekday, type: nominal, title: Weekday}
+      - {field: hour, type: ordinal, title: Hour}
+      - {field: row_count, type: quantitative, title: Rows, format: ","}
+notes: |
+  Hours and weekdays are read from the timestamps as stored, with no time zone change.
+  An hour with no rows is drawn as zero.

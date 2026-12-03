@@ -1,0 +1,62 @@
+id: scatter_trend
+name: Scatter with trend line
+group: general
+question: Do two measures move together?
+slots:
+  - name: x
+    kind: quantitative
+    hint: a number for the horizontal axis
+  - name: y
+    kind: quantitative
+    hint: a number for the vertical axis
+  - name: series
+    kind: nominal
+    required: false
+    hint: looks like a category
+    names: [category, segment, group, type, region, channel, class, label]
+options:
+  - {name: points, label: Points drawn, type: integer, default: 2000, min: 100, max: 5000}
+prep: |
+  with rows as (
+    select
+      {{x}}::double as x,
+      {{y}}::double as y,
+      {{series}}::varchar as series
+    from {{source}}
+    where {{x}} is not null and {{y}} is not null
+  ),
+  biggest as (
+    select series, row_number() over (order by count(*) desc, series) as position
+    from rows
+    where series is not null
+    group by series
+  )
+  select
+    rows.x,
+    rows.y,
+    case when biggest.position <= 5 then rows.series else 'Other' end as series
+  from rows
+  left join biggest on biggest.series = rows.series
+  order by hash(rows.x, rows.y, rows.series), rows.x, rows.y
+  limit {{points}}
+spec:
+  layer:
+    - mark: {type: point, opacity: 0.45, size: 28}
+      encoding:
+        x: {field: x, type: quantitative, title: "{{x}}", scale: {zero: false}}
+        y: {field: y, type: quantitative, title: "{{y}}", scale: {zero: false}}
+        color: {field: series, type: nominal, title: "{{series}}"}
+        tooltip:
+          - {field: x, type: quantitative, title: "{{x}}", format: ",.4~f"}
+          - {field: y, type: quantitative, title: "{{y}}", format: ",.4~f"}
+          - {field: series, type: nominal, title: "{{series}}"}
+    - transform:
+        - regression: y
+          "on": x
+      mark: {type: line, strokeWidth: 2, strokeDash: [6, 3]}
+      encoding:
+        x: {field: x, type: quantitative}
+        y: {field: y, type: quantitative}
+notes: |
+  The line is a straight least-squares fit through the points drawn. When there are more
+  rows than points, a fixed sample is drawn, the same one every run.

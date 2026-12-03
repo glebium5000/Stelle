@@ -1,0 +1,73 @@
+id: dau_mau
+name: DAU, MAU and stickiness
+group: product
+question: How many users are active each day, and how many of the month's come back daily?
+slots:
+  - name: time
+    kind: temporal
+    hint: looks like a timestamp
+    names: [ts, timestamp, time, event_time, datetime, date, day, created_at, at]
+  - name: user
+    kind: id
+    hint: looks like a user id
+    names: [user_id, user, player_id, player, customer_id, customer, account_id, device_id]
+options:
+  - {name: window, label: Days in the month window, type: integer, default: 30, min: 7, max: 90}
+prep: |
+  with visits as (
+    select distinct {{time}}::date as day, {{user}}::varchar as visitor
+    from {{source}}
+    where {{time}} is not null and {{user}} is not null
+  ),
+  daily as (
+    select day, count(*) as dau from visits group by day
+  ),
+  monthly as (
+    select d.day, count(distinct v.visitor) as mau
+    from daily d
+    join visits v on v.day between d.day - {{window}} + 1 and d.day
+    group by d.day
+  )
+  select
+    daily.day::timestamp as day,
+    daily.dau,
+    monthly.mau,
+    daily.dau / monthly.mau as stickiness
+  from daily
+  join monthly using (day)
+  order by 1
+spec:
+  encoding:
+    x: {field: day, type: temporal, title: "{{time}}"}
+  layer:
+    - layer:
+        - mark: {type: line}
+          encoding:
+            y: {field: mau, type: quantitative, title: "Distinct {{user}}"}
+            color:
+              datum: "Active in {{window}} days"
+              title: null
+              scale: {domain: [Active that day, "Active in {{window}} days", Stickiness]}
+        - mark: {type: line}
+          encoding:
+            y: {field: dau, type: quantitative, title: "Distinct {{user}}"}
+            color: {datum: Active that day}
+    - mark: {type: line, strokeDash: [4, 3]}
+      encoding:
+        y:
+          field: stickiness
+          type: quantitative
+          title: Stickiness
+          axis: {format: ".0%"}
+          scale: {domain: [0, 1]}
+        color: {datum: Stickiness}
+        tooltip:
+          - {field: day, type: temporal, title: "{{time}}"}
+          - {field: dau, type: quantitative, title: Active that day, format: ","}
+          - {field: mau, type: quantitative, title: "Active in {{window}} days", format: ","}
+          - {field: stickiness, type: quantitative, title: Stickiness, format: ".1%"}
+  resolve:
+    scale: {y: independent}
+notes: |
+  Stickiness is the day's active users over the users active in the window ending that
+  day. The first days of the data have a short window behind them, so they read high.

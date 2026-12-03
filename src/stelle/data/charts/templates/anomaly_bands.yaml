@@ -1,0 +1,86 @@
+id: anomaly_bands
+name: Time series with anomaly bands
+group: fraud
+question: Which periods fall outside the usual range?
+slots:
+  - name: time
+    kind: temporal
+    hint: looks like a timestamp
+    names: [ts, timestamp, time, datetime, date, day, created_at, booked_at, created, at]
+  - name: value
+    kind: quantitative
+    hint: looks like an amount
+    names: [amount, amt, value, total, volume, revenue, count, price]
+options:
+  - {name: measure, label: Measure, type: choice, default: sum, choices: [sum, count, mean]}
+  - {name: grain, label: Period, type: choice, default: day, choices: [hour, day, week, month]}
+  - {name: window, label: Periods in the rolling window, type: integer, default: 14, min: 3, max: 180}
+  - {name: threshold, label: Standard deviations, type: number, default: 3, min: 1, max: 6}
+prep: |
+  with series as (
+    select
+      date_trunc('{{grain}}', {{time}})::timestamp as period,
+      case '{{measure}}'
+        when 'count' then count(*)::double
+        when 'mean' then avg({{value}})::double
+        else sum({{value}})::double
+      end as value
+    from {{source}}
+    where {{time}} is not null
+    group by 1
+  ),
+  rolling as (
+    select
+      period,
+      value,
+      case when count(*) over w >= 3 then avg(value) over w end as mean,
+      case when count(*) over w >= 3 then stddev_samp(value) over w end as deviation
+    from series
+    window w as (order by period rows between {{window}} preceding and 1 preceding)
+  )
+  select
+    period,
+    value,
+    mean,
+    mean - {{threshold}} * deviation as lower,
+    mean + {{threshold}} * deviation as upper,
+    coalesce(
+      value < mean - {{threshold}} * deviation or value > mean + {{threshold}} * deviation,
+      false
+    ) as outside
+  from rolling
+  order by period
+spec:
+  encoding:
+    x: {field: period, type: temporal, title: "{{time}}"}
+  layer:
+    - mark: {type: area, opacity: 0.15}
+      encoding:
+        y: {field: lower, type: quantitative, title: "{{measure}} of {{value}}"}
+        y2: {field: upper}
+    - mark: {type: line, strokeDash: [4, 3], strokeWidth: 1, opacity: 0.7}
+      encoding:
+        y: {field: mean, type: quantitative, title: "{{measure}} of {{value}}"}
+    - mark: {type: line}
+      encoding:
+        y: {field: value, type: quantitative, title: "{{measure}} of {{value}}"}
+        color:
+          datum: Value
+          title: null
+          scale: {domain: [Value, Outside the range]}
+    - transform:
+        - filter: datum.outside
+      mark: {type: point, size: 70, opacity: 1}
+      encoding:
+        y: {field: value, type: quantitative, title: "{{measure}} of {{value}}"}
+        color: {datum: Outside the range}
+        tooltip:
+          - {field: period, type: temporal, title: "{{time}}"}
+          - {field: value, type: quantitative, title: "{{value}}", format: ",.2~f"}
+          - {field: mean, type: quantitative, title: Rolling mean, format: ",.2~f"}
+          - {field: lower, type: quantitative, title: Lower bound, format: ",.2~f"}
+          - {field: upper, type: quantitative, title: Upper bound, format: ",.2~f"}
+notes: |
+  The band is the rolling mean of the periods before, plus and minus the standard
+  deviations you pick. It starts once three periods are behind it. A period with no rows
+  has no point, so gaps aren't flagged.

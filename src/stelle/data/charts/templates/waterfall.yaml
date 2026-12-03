@@ -1,0 +1,89 @@
+id: waterfall
+name: Waterfall
+group: finance
+question: Which items add to the total and which take away from it?
+slots:
+  - name: label
+    kind: nominal
+    hint: looks like a line item
+    names: [item, line_item, label, category, account, component, driver, name, step, reason]
+  - name: amount
+    kind: quantitative
+    hint: looks like an amount
+    names: [amount, amt, delta, change, value, total, contribution]
+  - name: order
+    kind: ordinal
+    required: false
+    hint: looks like the item's position
+    names: [order, position, seq, sequence, sort, line_no, line_number, rank]
+prep: |
+  with rows as (
+    select
+      {{label}}::varchar as label,
+      {{amount}}::double as amount,
+      {{order}} as position,
+      row_number() over () as row_position
+    from {{source}}
+    where {{label}} is not null and {{amount}} is not null
+  ),
+  items as (
+    select
+      label,
+      sum(amount) as amount,
+      row_number() over (order by min(position) nulls last, min(row_position)) as position
+    from rows
+    group by label
+  ),
+  steps as (
+    select
+      position,
+      label,
+      amount,
+      sum(amount) over (order by position) - amount as start,
+      sum(amount) over (order by position) as "end",
+      case when amount >= 0 then 'Increase' else 'Decrease' end as kind
+    from items
+  ),
+  total as (
+    select
+      max(position) + 1 as position,
+      'Total' as label,
+      sum(amount) as amount,
+      0::double as start,
+      sum(amount) as "end",
+      'Total' as kind
+    from items
+    having count(*) > 0
+  )
+  select position, label, amount, start, "end", greatest(start, "end") as top, kind
+  from (select * from steps union all select * from total)
+  order by position
+spec:
+  encoding:
+    x:
+      field: label
+      type: nominal
+      sort: null
+      title: "{{label}}"
+      axis: {labelAngle: 0, labelLimit: 120}
+  layer:
+    - mark: {type: bar}
+      encoding:
+        y: {field: start, type: quantitative, title: "{{amount}}"}
+        y2: {field: end}
+        color:
+          field: kind
+          type: nominal
+          title: null
+          scale: {domain: [Increase, Decrease, Total]}
+        tooltip:
+          - {field: label, type: nominal, title: "{{label}}"}
+          - {field: amount, type: quantitative, title: "{{amount}}", format: ",.2~f"}
+          - {field: end, type: quantitative, title: Running total, format: ",.2~f"}
+    - mark: {type: text, dy: -6, baseline: bottom}
+      encoding:
+        y: {field: top, type: quantitative, title: "{{amount}}"}
+        text: {field: amount, type: quantitative, format: ",.3~s"}
+notes: |
+  Rows with the same label are added together. Without an order column the items keep the
+  order they first appear in, so sort the cell the way you want them read.
