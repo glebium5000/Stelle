@@ -23,10 +23,11 @@ def mine(**changes: object) -> ChartTemplate:
 
 def test_built_in_templates_load_in_group_order() -> None:
     loaded = builtin_templates()
-    assert len(loaded) == 15
-    assert [t.template.group for t in loaded] == (
-        ["fraud"] * 4 + ["product"] * 4 + ["finance"] * 4 + ["general"] * 3
-    )
+    groups = [t.template.group for t in loaded]
+    assert list(dict.fromkeys(groups)) == ["fraud", "product", "finance", "general"]
+    for group in set(groups):
+        names = [t.template.name.lower() for t in loaded if t.template.group == group]
+        assert names == sorted(names)
     assert all(t.origin == "builtin" and t.path == f"builtin/{t.template.id}.yaml" for t in loaded)
     info = loaded[0].info()
     assert info.group_label == "Fraud and AML"

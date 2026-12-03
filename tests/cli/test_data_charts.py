@@ -17,6 +17,7 @@ from stelle.core.actions import registry as default_registry
 from stelle.core.dispatcher import Completed, Dispatcher
 from stelle.core.secrets import KeyringStore, Secrets
 from stelle.core.workspace import Workspace
+from stelle.data.charts.store import builtin_templates
 from stelle.data.engine import close_all
 from stelle.server.app import create_app
 from stelle.server.auth import Credentials
@@ -86,7 +87,8 @@ def test_lists_every_template_by_group(
     assert lines[at + 2].strip() == (
         "Needs label (nominal), amount (quantitative), order (ordinal, optional)."
     )
-    assert len([line for line in lines if line.strip().startswith("Needs ")]) == 15
+    needs = [line for line in lines if line.strip().startswith("Needs ")]
+    assert len(needs) == len(builtin_templates())
 
     finance = run(runner, workspace, "--group", "finance")
     assert plain(finance.stdout).splitlines()[0] == "Finance"

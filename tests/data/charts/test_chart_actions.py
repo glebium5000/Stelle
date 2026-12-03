@@ -14,7 +14,7 @@ from stelle.core.errors import StelleError
 from stelle.core.workspace import Workspace
 from stelle.data.models import MCP_MAX_CHARS
 from stelle.data.notebooks.document import Document
-from tests.data.charts.conftest import MakeNotebook
+from tests.data.charts.conftest import TEMPLATES, MakeNotebook
 from tests.data.charts.test_notebook import LINE
 from tests.data.notebooks.conftest import cell, ok
 
@@ -54,7 +54,7 @@ def test_listing_runs_without_asking(
 ) -> None:
     notebook = charts_notebook("waterfall")
     everything = ok(dispatcher.call("data_list_chart_templates", {}, actor))
-    assert len(everything["templates"]) == 15
+    assert len(everything["templates"]) == len(TEMPLATES)
     ranked = ok(
         dispatcher.call(
             "data_list_chart_templates", {"notebook": notebook, "cell": "waterfall_rows"}, actor
@@ -80,7 +80,7 @@ def test_an_mcp_listing_is_trimmed_to_what_a_model_needs(
     for_mcp = ok(dispatcher.call("data_list_chart_templates", args, MCP))
     for_ui = ok(dispatcher.call("data_list_chart_templates", args, "ui"))
     assert len(json.dumps(for_mcp)) < MCP_MAX_CHARS
-    assert len(for_mcp["matches"]) == len(for_ui["matches"]) == 15
+    assert len(for_mcp["matches"]) == len(for_ui["matches"]) == len(TEMPLATES)
     assert all(m["template"]["notes"] is None for m in for_mcp["matches"])
     assert all(s["names"] == [] for m in for_mcp["matches"] for s in m["template"]["slots"])
     assert all(g["candidates"] == [] for m in for_mcp["matches"] for g in m["guesses"])
