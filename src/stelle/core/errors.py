@@ -81,6 +81,15 @@ ErrorCode = Literal[
     "request_timed_out",
     "too_many_redirects",
     "send_not_found",
+    # API client: OAuth 2.0, SigV4 and literal secrets (STL-12)
+    "invalid_auth",
+    "oauth_token_failed",
+    "oauth_login_required",
+    "oauth_login_failed",
+    "oauth_state_invalid",
+    "login_not_found",
+    "secret_exists",
+    "literal_not_found",
 ]
 
 

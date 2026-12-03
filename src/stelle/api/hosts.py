@@ -132,6 +132,20 @@ class HostBindings:
             write_private(self._path, json.dumps(data.model_dump(), indent=2).encode("utf-8"))
         return cleaned
 
+    def grant_token(self, name: str, hosts: Iterable[str]) -> list[str]:
+        """Add hosts to an OAuth token's list. Only `oauth.py` calls this, for tokens Stelle
+        got itself, and only for names it made: a secret you set keeps the list you gave."""
+        if not name.startswith("oauth-"):
+            raise ValueError(f"{name} isn't an OAuth token Stelle keeps")
+        check_name(name)
+        added = {check_pattern(h) for h in hosts if h}
+        with self._lock:
+            data = self._read()
+            data.hosts[name] = sorted(set(data.hosts.get(name, [])) | added)
+            data.hosts = dict(sorted(data.hosts.items()))
+            write_private(self._path, json.dumps(data.model_dump(), indent=2).encode("utf-8"))
+            return data.hosts[name]
+
     def check(self, secrets: Iterable[str], host: str) -> None:
         """Raise `secret_host_not_allowed` unless every secret may go to `host`."""
         for name in sorted(secrets):
@@ -150,8 +164,12 @@ class HostBindings:
 
 def not_allowed(name: str, host: str, allowed: list[str]) -> StelleError:
     listed = f"Its hosts are {', '.join(allowed)}." if allowed else "It has no hosts yet."
+    fix = f"add it with `stelle api hosts set {name} <host> ...`"
+    if name.startswith("oauth-"):
+        # A token an MCP client's send got only goes to its token URL until you say more.
+        fix += " or send the request once yourself, with `stelle api send` or the UI"
     return StelleError(
         "secret_host_not_allowed",
         f"secret:{name} may not be sent to {host}. {listed} Nothing was sent. If {host} "
-        f"should get it, add it with `stelle api hosts set {name} <host> ...`.",
+        f"should get it, {fix}.",
     )

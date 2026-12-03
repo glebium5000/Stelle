@@ -42,6 +42,12 @@ def header(echo: dict[str, Any], name: str) -> str | None:
     return next((v for k, v in pairs if k == name), None)
 
 
+def received(target: TestServer, name: str) -> str | None:
+    """A header of the last request the test server got, as it arrived."""
+    pairs = target.hits[-1]["headers"]
+    return next((v for k, v in pairs if k.lower() == name), None)
+
+
 # Methods
 
 
@@ -377,7 +383,9 @@ def test_api_key_auth(engine: ApiEngine, target: TestServer, place: str) -> None
     )
     entry = run(engine, request)
     assert entry.response is not None and entry.response.status == 200
-    assert ("X-Api-Key=k-123" in entry.request.url) is (place == "query")
+    # The history hides a key written out in the file, wherever it went.
+    assert ("X-Api-Key=[redacted]" in entry.request.url) is (place == "query")
+    assert "k-123" not in entry.model_dump_json()
 
 
 def test_digest_auth(engine: ApiEngine, target: TestServer) -> None:
@@ -415,9 +423,11 @@ def test_auth_is_inherited_from_collection_then_folder_then_request(
     write("inh/a/b/none.yaml", "url: /echo\nauth:\n  type: none\n")
 
     def sent(path: str) -> str | None:
+        target.clear()
         state = engine.wait(engine.start_saved(path, None, UI), 20)
         assert state.entry is not None
-        return header(body_json(engine, state.entry), "authorization")
+        # What the server got. The stored echo has written-out tokens scrubbed.
+        return received(target, "authorization")
 
     assert sent("inh/top") == "Bearer from-collection"
     assert sent("inh/a/in-folder") == "Bearer from-folder"
@@ -432,8 +442,10 @@ def test_an_authorization_header_row_wins_over_auth(engine: ApiEngine, target: T
         headers=[Row(name="Authorization", value="Custom abc")],
         auth=BearerAuth(type="bearer", token="ignored"),
     )
-    echo = body_json(engine, run(engine, request))
-    assert header(echo, "authorization") == "Custom abc"
+    target.clear()
+    entry = run(engine, request)
+    assert received(target, "authorization") == "Custom abc"
+    assert header(body_json(engine, entry), "authorization") == "[redacted]"
 
 
 # Settings

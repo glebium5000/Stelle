@@ -29,6 +29,7 @@ data = [
     "xlsxwriter>=3.3.5",
 ]
 api = [
+    "authlib>=1.9.11",
     "brotli>=1.2.1",
     "h2>=4.4.1",
     "ruamel-yaml>=0.19.1",

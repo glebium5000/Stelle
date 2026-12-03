@@ -5,9 +5,16 @@ default isn't written, so files stay short.
 """
 
 import re
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_serializer
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    field_serializer,
+    model_validator,
+)
 
 from stelle.api.yamlio import Plain
 
@@ -81,8 +88,51 @@ class DigestAuth(FileModel):
     password: Text = ""
 
 
+class OAuth2Auth(FileModel):
+    """OAuth 2.0. Stelle gets the token, keeps it in the secret store and sends it as a
+    bearer token."""
+
+    type: Literal["oauth2"]
+    grant: Literal["client_credentials", "authorization_code"] = "client_credentials"
+    """`authorization_code` signs you in through your browser, with PKCE."""
+    token_url: Text
+    authorization_url: Text = ""
+    """Where the browser signs in. Needed for `authorization_code`."""
+    client_id: Text
+    client_secret: Text = ""
+    """Best as `{{secret:name}}`. A public client using PKCE has none."""
+    scopes: list[Text] = []
+    audience: Text = ""
+    client_auth: Literal["basic", "body"] = "basic"
+    """How the client id and secret reach the token URL: a basic auth header, or the form."""
+
+    @model_validator(mode="after")
+    def _needs_authorization_url(self) -> Self:
+        if self.grant == "authorization_code" and not self.authorization_url.strip():
+            raise ValueError("authorization_code needs an authorization_url")
+        return self
+
+
+class AwsSigV4Auth(FileModel):
+    """AWS Signature Version 4. The keys sign the request and aren't sent themselves."""
+
+    type: Literal["aws_sigv4"]
+    access_key: Text
+    secret_key: Text
+    session_token: Text = ""
+    region: Text
+    service: Text
+
+
 Auth = Annotated[
-    InheritAuth | NoAuth | BearerAuth | BasicAuth | ApiKeyAuth | DigestAuth,
+    InheritAuth
+    | NoAuth
+    | BearerAuth
+    | BasicAuth
+    | ApiKeyAuth
+    | DigestAuth
+    | OAuth2Auth
+    | AwsSigV4Auth,
     Field(discriminator="type"),
 ]
 

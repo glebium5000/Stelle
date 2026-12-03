@@ -10,17 +10,20 @@ so it's right however a secret was encoded on the way out.
 import base64
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
-from urllib.parse import quote, quote_plus
+from urllib.parse import quote, quote_plus, unquote_plus
 
 import httpx
 
+from stelle.api import literals, sigv4
+from stelle.api.literals import SENSITIVE_HEADERS, is_secret_name
 from stelle.api.models import (
     ApiKeyAuth,
     Auth,
+    AwsSigV4Auth,
     BasicAuth,
     BearerAuth,
     BinaryBody,
@@ -34,18 +37,20 @@ from stelle.api.models import (
     JsonBody,
     MultipartBody,
     NoAuth,
+    OAuth2Auth,
     RequestDef,
     Row,
     TextBody,
 )
-from stelle.api.variables import Layer, Resolved, Scope
+from stelle.api.oauth import PlannedOAuth, token_name
+from stelle.api.variables import Layer, Resolved, Scope, SecretPart
 from stelle.core.errors import StelleError
+from stelle.core.redact import REDACTED
 from stelle.core.settings import Settings
 from stelle.core.workspace import STATE_DIR, Workspace
 
 HEADER_NAME = re.compile(r"^[A-Za-z0-9!#$%&'*+.^_`|~-]+\Z")
-SENSITIVE_HEADERS = frozenset({"authorization", "cookie", "set-cookie", "proxy-authorization"})
-"""Headers an MCP caller never sees the value of."""
+__all__ = ["SENSITIVE_HEADERS"]
 
 MASKED_BODY_CHARS = 100_000
 """How much of a request body history keeps."""
@@ -78,17 +83,45 @@ EMPTY = Resolved()
 
 
 @dataclass(frozen=True)
-class PlannedAuth:
-    kind: Literal["none", "bearer", "basic", "api_key", "digest"] = "none"
-    first: Resolved = EMPTY
-    """The token, the username, or the API key's name."""
-    second: Resolved = EMPTY
-    """The password, or the API key's value."""
-    add_to: Literal["header", "query"] = "header"
+class PlannedAws:
+    access_key: Resolved
+    secret_key: Resolved
+    session_token: Resolved
+    region: Resolved
+    service: Resolved
 
     @property
     def secrets(self) -> frozenset[str]:
-        return self.first.secrets | self.second.secrets
+        found: set[str] = set()
+        for item in (
+            self.access_key,
+            self.secret_key,
+            self.session_token,
+            self.region,
+            self.service,
+        ):
+            found |= item.secrets
+        return frozenset(found)
+
+
+@dataclass(frozen=True)
+class PlannedAuth:
+    kind: Literal["none", "bearer", "basic", "api_key", "digest", "oauth2", "aws_sigv4"] = "none"
+    first: Resolved = EMPTY
+    """The token, the username, or the API key's name. For OAuth 2.0, the stored token."""
+    second: Resolved = EMPTY
+    """The password, or the API key's value."""
+    add_to: Literal["header", "query"] = "header"
+    oauth: PlannedOAuth | None = None
+    aws: PlannedAws | None = None
+
+    @property
+    def secrets(self) -> frozenset[str]:
+        """The secrets that go to the API's host, or sign what goes there."""
+        found = self.first.secrets | self.second.secrets
+        if self.aws is not None:
+            found |= self.aws.secrets
+        return found
 
 
 @dataclass
@@ -130,11 +163,17 @@ class Plan:
 
     @property
     def secrets(self) -> frozenset[str]:
-        """Every secret the request would send, wherever it sits."""
+        """Every secret the request would send to the API's host, wherever it sits."""
         found = set(self.url.secrets | self.auth.secrets | self.body_secrets)
         for pair in (*self.query, *self.headers):
             found |= pair.secrets
         return frozenset(found)
+
+    @property
+    def all_secrets(self) -> frozenset[str]:
+        """What `secrets` holds, plus what goes to an OAuth token URL to get the token."""
+        oauth = self.auth.oauth
+        return self.secrets | oauth.secrets if oauth is not None else self.secrets
 
 
 def effective_auth(
@@ -194,8 +233,13 @@ def plan(
     settings: EffectiveSettings,
     workspace: Workspace,
     app_settings: Settings,
+    collection: str | None = None,
 ) -> Plan:
-    """Fill in the request's variables. Raises `variable_not_found` before anything is sent."""
+    """Fill in the request's variables. Raises `variable_not_found` before anything is sent.
+
+    `collection` names the collection the request belongs to, which an OAuth 2.0
+    token's name is made from.
+    """
     url_text = request.url.strip()
     if not url_text:
         raise StelleError("invalid_url", "The request has no URL. Give it one and send again.")
@@ -210,7 +254,7 @@ def plan(
         url=url,
         query=_pairs(request.query, scope, "query parameter"),
         headers=_pairs(request.headers, scope, "header"),
-        auth=_plan_auth(auth, scope),
+        auth=_plan_auth(auth, scope, collection),
         settings=settings,
         body_kind=request.body.type,
     )
@@ -280,7 +324,7 @@ def _pairs(rows: list[Row], scope: Scope, what: str) -> list[Pair]:
     ]
 
 
-def _plan_auth(auth: Auth, scope: Scope) -> PlannedAuth:
+def _plan_auth(auth: Auth, scope: Scope, collection: str | None) -> PlannedAuth:
     if isinstance(auth, BearerAuth):
         return PlannedAuth("bearer", scope.resolve(auth.token, "the bearer token"))
     if isinstance(auth, BasicAuth):
@@ -301,6 +345,30 @@ def _plan_auth(auth: Auth, scope: Scope) -> PlannedAuth:
             scope.resolve(auth.key, "the API key's name"),
             scope.resolve(auth.value, "the API key's value"),
             auth.add_to,
+        )
+    if isinstance(auth, OAuth2Auth):
+        oauth = PlannedOAuth(
+            grant=auth.grant,
+            token_url=scope.resolve(auth.token_url, "the OAuth token URL"),
+            authorization_url=scope.resolve(auth.authorization_url, "the OAuth authorization URL"),
+            client_id=scope.resolve(auth.client_id, "the OAuth client id"),
+            client_secret=scope.resolve(auth.client_secret, "the OAuth client secret"),
+            scopes=tuple(scope.resolve(s, "the OAuth scopes") for s in auth.scopes),
+            audience=scope.resolve(auth.audience, "the OAuth audience"),
+            client_auth=auth.client_auth,
+            collection=collection,
+        )
+        return PlannedAuth("oauth2", Resolved((SecretPart(token_name(oauth)),)), oauth=oauth)
+    if isinstance(auth, AwsSigV4Auth):
+        return PlannedAuth(
+            "aws_sigv4",
+            aws=PlannedAws(
+                access_key=scope.resolve(auth.access_key, "the AWS access key"),
+                secret_key=scope.resolve(auth.secret_key, "the AWS secret key"),
+                session_token=scope.resolve(auth.session_token, "the AWS session token"),
+                region=scope.resolve(auth.region, "the AWS region"),
+                service=scope.resolve(auth.service, "the AWS service"),
+            ),
         )
     return PlannedAuth()
 
@@ -387,6 +455,17 @@ class TextPart:
     value: str
 
 
+@dataclass(frozen=True)
+class AwsSigning:
+    """What the engine needs to sign each request a send makes."""
+
+    credentials: sigv4.Credentials = field(repr=False)
+    region: str
+    service: str
+    masked_access_key: str
+    masked_session_token: str
+
+
 @dataclass
 class Prepared:
     method: str
@@ -400,9 +479,13 @@ class Prepared:
     parts: list[FilePart | TextPart] | None = None
     masked_body: str | None = None
     digest: tuple[str, str] | None = None
+    aws: AwsSigning | None = None
     derived: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
     """Forms of a secret that go out encoded, each with the secret's name, so the redactor
     knows them too."""
+    literals: list[str] = field(default_factory=list[str])
+    """Credentials written out in the request rather than as secret references. They're
+    `[redacted]` in the masked twin and scrubbed from what comes back."""
 
     def header(self, name: str) -> str | None:
         for item in self.headers:
@@ -418,9 +501,30 @@ def _enc(text: str) -> str:
     return quote(text, safe="")
 
 
+def _same(text: str) -> str:
+    return text
+
+
+def _credential(pair: Pair) -> bool:
+    """A row whose name says it carries a credential, or one auth added."""
+    return pair.source == "auth" or is_secret_name(pair.name.masked())
+
+
+def _masked_value(pair: Pair, encode: Callable[[str], str] = _same) -> str:
+    if _credential(pair) and literals.resolved_literal(pair.value):
+        return REDACTED
+    return pair.value.masked(encode)
+
+
 def prepare(plan: Plan, values: Mapping[str, str]) -> Prepared:
-    """Build the request to send and its masked twin. `values` holds each secret's value."""
+    """Build the request to send and its masked twin. `values` holds each secret's value.
+
+    Credentials written out in full rather than as secret references are hidden in the
+    masked twin by where they sit: the auth's secret fields and rows named like a
+    credential. `Prepared.literals` lists them so responses can be scrubbed of them.
+    """
     derived: list[tuple[str, str]] = []
+    found: list[str] = []
     for name in plan.secrets:
         value = values[name]
         forms = {
@@ -437,24 +541,32 @@ def prepare(plan: Plan, values: Mapping[str, str]) -> Prepared:
     query = list(plan.query)
     headers: list[Header] = []
     for pair in plan.headers:
+        credential = _credential(pair)
+        if credential:
+            found += literals.literal_parts(pair.value)
         headers.append(
             Header(
                 _header_name(pair.name.reveal(values)),
                 _header_value(pair.value.reveal(values), pair.name.masked()),
-                pair.value.masked(),
-                sensitive=bool(pair.secrets),
+                literals.masked(pair.value, credential),
+                sensitive=bool(pair.secrets) or credential,
                 secrets=pair.secrets,
             )
         )
+    for pair in query:
+        if _credential(pair):
+            found += literals.literal_parts(pair.value)
     named = {h.name.lower() for h in headers}
     digest: tuple[str, str] | None = None
+    aws: AwsSigning | None = None
     auth = plan.auth
-    if auth.kind == "bearer" and "authorization" not in named:
+    if auth.kind in ("bearer", "oauth2") and "authorization" not in named:
+        found += literals.literal_parts(auth.first)
         headers.append(
             Header(
                 "Authorization",
                 _header_value("Bearer " + auth.first.reveal(values), "Authorization"),
-                "Bearer " + auth.first.masked(),
+                "Bearer " + literals.masked(auth.first, True),
                 sensitive=True,
                 secrets=auth.secrets,
             )
@@ -467,6 +579,9 @@ def prepare(plan: Plan, values: Mapping[str, str]) -> Prepared:
             name = sorted(auth.second.secrets or auth.first.secrets)[0]
             masked = f"secret:{name}"
             derived.append((name, token))
+        elif literals.resolved_literal(auth.second):
+            masked = REDACTED
+            found += [*literals.literal_parts(auth.second), token]
         headers.append(
             Header(
                 "Authorization",
@@ -477,6 +592,7 @@ def prepare(plan: Plan, values: Mapping[str, str]) -> Prepared:
             )
         )
     elif auth.kind == "api_key":
+        found += literals.literal_parts(auth.second)
         if auth.add_to == "query":
             query.append(Pair(auth.first, auth.second, "auth"))
         elif auth.first.reveal(values).lower() not in named:
@@ -484,21 +600,45 @@ def prepare(plan: Plan, values: Mapping[str, str]) -> Prepared:
                 Header(
                     _header_name(auth.first.reveal(values)),
                     _header_value(auth.second.reveal(values), auth.first.masked()),
-                    auth.second.masked(),
+                    literals.masked(auth.second, True),
                     sensitive=True,
                     secrets=auth.secrets,
                 )
             )
     elif auth.kind == "digest" and "authorization" not in named:
+        found += literals.literal_parts(auth.second)
         digest = (auth.first.reveal(values), auth.second.reveal(values))
+    elif auth.kind == "aws_sigv4" and auth.aws is not None and "authorization" not in named:
+        keys = auth.aws
+        for item in (keys.access_key, keys.secret_key, keys.session_token):
+            found += literals.literal_parts(item)
+        aws = AwsSigning(
+            credentials=sigv4.Credentials(
+                keys.access_key.reveal(values),
+                keys.secret_key.reveal(values),
+                keys.session_token.reveal(values) or None,
+            ),
+            region=keys.region.reveal(values).strip(),
+            service=keys.service.reveal(values).strip(),
+            masked_access_key=literals.masked(keys.access_key, True),
+            masked_session_token=literals.masked(keys.session_token, True),
+        )
+        if not aws.region or not aws.service:
+            raise StelleError(
+                "invalid_auth",
+                "AWS signing needs a region and a service, such as us-east-1 and s3. "
+                "Fill them in and send again.",
+            )
 
     real_url = _with_query(
         plan.url.reveal(values),
         [(p.name.reveal(values, _enc), p.value.reveal(values, _enc)) for p in query],
     )
     masked_url = _with_query(
-        plan.url.masked(), [(p.name.masked(_enc), p.value.masked(_enc)) for p in query]
+        plan.url.masked(), [(p.name.masked(_enc), _masked_value(p, _enc)) for p in query]
     )
+    masked_url, in_url = hide_url_credentials(masked_url)
+    found += in_url
     try:
         url = httpx.URL(real_url)
     except (httpx.InvalidURL, ValueError, TypeError):
@@ -519,6 +659,7 @@ def prepare(plan: Plan, values: Mapping[str, str]) -> Prepared:
         secrets=plan.secrets,
         body_secrets=plan.body_secrets,
         digest=digest,
+        aws=aws,
         derived=derived,
     )
     _prepare_body(plan, values, out)
@@ -527,7 +668,31 @@ def prepare(plan: Plan, values: Mapping[str, str]) -> Prepared:
         out.headers.append(
             Header("Content-Type", ctype, plan.content_type.masked(), sensitive=False)
         )
+    for pair in plan.form:
+        if _credential(pair):
+            found += literals.literal_parts(pair.value)
+    out.literals = sorted({item for item in [*found, *out.literals] if item})
     return out
+
+
+_URL_PARAM = re.compile(r"([?&])([^=&#]*)=([^&#]*)")
+
+
+def hide_url_credentials(url: str) -> tuple[str, list[str]]:
+    """`url` with the value of each query parameter named like a credential as
+    `[redacted]`, unless it's a secret reference. Also returns the values hidden."""
+    hidden: list[str] = []
+
+    def one(match: re.Match[str]) -> str:
+        name, value = unquote_plus(match.group(2)), match.group(3)
+        if not is_secret_name(name) or not value or unquote_plus(value).startswith("secret:"):
+            return match.group(0)
+        if value == REDACTED:
+            return match.group(0)
+        hidden.extend({value, unquote_plus(value)})
+        return f"{match.group(1)}{match.group(2)}={REDACTED}"
+
+    return _URL_PARAM.sub(one, url), hidden
 
 
 def _prepare_body(plan: Plan, values: Mapping[str, str], out: Prepared) -> None:
@@ -540,7 +705,7 @@ def _prepare_body(plan: Plan, values: Mapping[str, str], out: Prepared) -> None:
             for p in plan.form
         ).encode("ascii")
         out.masked_body = "&".join(
-            f"{p.name.masked(quote_plus)}={p.value.masked(quote_plus)}" for p in plan.form
+            f"{p.name.masked(quote_plus)}={_masked_value(p, quote_plus)}" for p in plan.form
         )
     elif plan.graphql is not None:
         query, variables, operation = plan.graphql
@@ -569,7 +734,10 @@ def _prepare_body(plan: Plan, values: Mapping[str, str], out: Prepared) -> None:
                 lines.append(f"{part.name.masked()}: [the file {part.file_label}, {size} bytes]")
             else:
                 out.parts.append(TextPart(name, part.value.reveal(values)))
-                lines.append(f"{part.name.masked()}: {part.value.masked()}")
+                shown = _masked_value(Pair(part.name, part.value))
+                if shown == REDACTED:
+                    out.literals.extend(literals.literal_parts(part.value))
+                lines.append(f"{part.name.masked()}: {shown}")
         out.masked_body = "\n".join(lines)
     if out.masked_body is not None and len(out.masked_body) > MASKED_BODY_CHARS:
         cut = len(out.masked_body) - MASKED_BODY_CHARS

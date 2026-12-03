@@ -469,7 +469,9 @@ def test_mcp_results_hide_sensitive_headers(
     ui: SendOut = _ok(dispatcher.call("api_get_response", {"send_id": mcp.send_id}, "ui"))
     assert ui.request is not None and ui.response is not None
     shown = {h.name.lower(): h.value for h in ui.request.headers}
-    assert shown["authorization"] == "Bearer literal-token"
+    # A credential written out in full isn't kept in the history for anyone.
+    assert shown["authorization"] == "Bearer [redacted]"
+    assert shown["x-plain"] == "shown"
     assert "abc123" in {h.name.lower(): h.value for h in ui.response.headers}["set-cookie"]
 
 

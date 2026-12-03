@@ -9,15 +9,17 @@ is waiting.
 
 import asyncio
 import contextlib
+import hashlib
 import ipaddress
 import logging
+import re
 import secrets as random
+import socket
 import ssl
 import threading
 import time
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Callable, Mapping
-from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from http.cookiejar import CookieJar
@@ -27,11 +29,22 @@ from typing import IO, Any, Literal
 import httpx
 
 from stelle import __version__
+from stelle.api import sigv4
 from stelle.api.cookies import CookieStore
 from stelle.api.history import SendHistory
 from stelle.api.hosts import HostBindings, normalise_host
 from stelle.api.models import RequestDef
+from stelle.api.oauth import (
+    LoginStarted,
+    OAuthLogins,
+    OAuthTokens,
+    TokenGuard,
+    TokenStatus,
+    token_name,
+)
+from stelle.api.quiet import quiet
 from stelle.api.request import (
+    AwsSigning,
     FilePart,
     Header,
     Plan,
@@ -57,7 +70,7 @@ from stelle.core.actions import ActionContext, Actor
 from stelle.core.errors import ErrorInfo, StelleError
 from stelle.core.jobs import JobCancelled, JobHandle, JobRunner, JobStatus
 from stelle.core.private_files import restrict_folder_to_owner
-from stelle.core.redact import MIN_SCRUB_LENGTH, SECRET_REF_PREFIX, Redactor
+from stelle.core.redact import MIN_SCRUB_LENGTH, REDACTED, SECRET_REF_PREFIX, Redactor
 from stelle.core.secrets import Secrets
 from stelle.core.settings import Settings
 from stelle.core.workspace import Workspace
@@ -74,32 +87,6 @@ TRUST_ENV = True
 Tests switch it off."""
 
 TEXT_TYPES = ("json", "xml", "javascript", "html", "x-www-form-urlencoded", "yaml", "csv")
-
-_sending: ContextVar[bool] = ContextVar("stelle_api_sending", default=False)
-
-
-class _QuietWhileSending(logging.Filter):
-    """Drops what httpx and httpcore log about Stelle's own sends.
-
-    httpx logs each request's full address at INFO, and httpcore each response's headers
-    at DEBUG. Either can hold a secret: an API key in the query, a token in a cookie.
-    The history is the record of a send, with secrets masked.
-    """
-
-    def filter(self, record: logging.LogRecord) -> bool:
-        return not _sending.get()
-
-
-_QUIET = _QuietWhileSending()
-for _name in (
-    "httpx",
-    "httpcore.connection",
-    "httpcore.http11",
-    "httpcore.http2",
-    "httpcore.proxy",
-    "httpcore.socks",
-):
-    logging.getLogger(_name).addFilter(_QUIET)
 
 SendStatus = Literal["running", "done", "failed", "cancelled"]
 
@@ -128,6 +115,9 @@ class _Send:
     request_path: str | None
     request_id: str | None
     started_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    renew: Callable[[], Prepared] | None = None
+    """For a send with a stored OAuth token: gets a new token and builds the request
+    again. Used once, when the API answers 401."""
 
 
 @dataclass
@@ -266,6 +256,13 @@ class ApiEngine:
         self.jobs = JobRunner(max_workers=8)
         self.own_ports: Callable[[], set[int]] = self._server_ports
         """The ports Stelle's own server listens on, which sends are refused to."""
+        self.oauth = OAuthTokens(
+            workspace,
+            secrets,
+            self.hosts,
+            TokenGuard(self._refuse_own_server_now, self._ssl_context, lambda: TRUST_ENV),
+        )
+        self.logins = OAuthLogins(self.oauth)
         self._lock = threading.Lock()
         self._sends: OrderedDict[str, tuple[str, _Send]] = OrderedDict()
         self._ssl: dict[bool, ssl.SSLContext] = {}
@@ -331,6 +328,7 @@ class ApiEngine:
             effective_settings(loaded.request, loaded.folders, loaded.collection),
             self.workspace,
             self.settings,
+            loaded.located.collection,
         )
 
     def plan_adhoc(
@@ -352,6 +350,7 @@ class ApiEngine:
             effective_settings(request, (), collection_file),
             self.workspace,
             self.settings,
+            collection,
         )
 
     def _environment(
@@ -372,7 +371,7 @@ class ApiEngine:
         request_path: str | None,
         request_id: str | None,
     ) -> str:
-        used = planned.secrets
+        used = planned.all_secrets
         undeclared = sorted(used - declared)
         if actor.kind == "mcp" and undeclared:
             # Naming the secrets in the call is what makes the dispatcher ask the user,
@@ -384,13 +383,14 @@ class ApiEngine:
                 f"This request sends {_references(undeclared)}. Call again with uses set to "
                 f"[{listed}]. The user is then asked to approve it. Nothing was sent.",
             )
-        values = {name: self.secrets.resolve(f"{SECRET_REF_PREFIX}{name}") for name in used}
-        prepared = prepare(planned, values)
-        for name, form in prepared.derived:
-            self.secrets.remember(name, form)
-        self.hosts.check(used, prepared.url.host)
-        if _port(prepared.url) in self.own_ports() and _local_name(prepared.url.host):
-            raise _own_server(prepared.masked_url)
+        prepared, fresh = self._prepare(planned, actor)
+        renew: Callable[[], Prepared] | None = None
+        if planned.auth.oauth is not None and not fresh:
+            # The stored token may have been revoked. One new token, one more try.
+            def renew_token() -> Prepared:
+                return self._prepare(planned, actor, force_token=True)[0]
+
+            renew = renew_token
 
         send = _Send(
             id="send_" + random.token_hex(6),
@@ -401,6 +401,7 @@ class ApiEngine:
             environment=environment,
             request_path=request_path,
             request_id=request_id,
+            renew=renew,
         )
         job = self.jobs.submit("send", lambda handle: self._run(handle, send))
         with self._lock:
@@ -408,6 +409,83 @@ class ApiEngine:
             while len(self._sends) > 500:
                 self._sends.popitem(last=False)
         return send.id
+
+    def _prepare(
+        self, planned: Plan, actor: Actor, *, force_token: bool = False
+    ) -> tuple[Prepared, bool]:
+        """Resolve the secrets, get an OAuth token when there is one, build the request and
+        check where everything goes. Returns the request and whether its token is new."""
+        values = {
+            name: self.secrets.resolve(f"{SECRET_REF_PREFIX}{name}")
+            for name in planned.all_secrets
+            if planned.auth.oauth is None or name != token_name(planned.auth.oauth)
+        }
+        fresh = False
+        oauth = planned.auth.oauth
+        if oauth is not None:
+            api_host = prepare(planned, {**values, token_name(oauth): "-"}).url.host
+            settings = planned.settings
+            fetched = self.oauth.ensure(
+                oauth,
+                values,
+                settings.timeout_seconds,
+                settings.verify_tls,
+                actor,
+                api_host,
+                force=force_token,
+            )
+            values[fetched.name] = fetched.value
+            fresh = fetched.fresh
+        prepared = prepare(planned, values)
+        for name, form in prepared.derived:
+            self.secrets.remember(name, form)
+        self.hosts.check(planned.secrets, prepared.url.host)
+        if _port(prepared.url) in self.own_ports() and _local_name(prepared.url.host):
+            raise _own_server(prepared.masked_url)
+        return prepared, fresh
+
+    # OAuth 2.0 sign-ins and tokens
+
+    def start_login(
+        self, reference: str, environment: str | None, actor: Actor, redirect_uri: str
+    ) -> LoginStarted:
+        """Start a browser sign-in for a saved request's OAuth 2.0 auth. UI and CLI only."""
+        if not actor.is_user:
+            # Checked before anything is read, as well as in OAuthLogins.start.
+            raise StelleError(
+                "approval_not_allowed",
+                "MCP clients can't start a browser sign-in. Ask the user to run "
+                "`stelle api auth login <collection>/<path>`.",
+            )
+        planned = self.plan_saved(self.store.load(reference), environment)
+        oauth = planned.auth.oauth
+        if oauth is None:
+            raise StelleError(
+                "invalid_auth",
+                f"{reference} doesn't use OAuth 2.0, so there's nothing to sign in to.",
+            )
+        values = {
+            name: self.secrets.resolve(f"{SECRET_REF_PREFIX}{name}") for name in oauth.secrets
+        }
+        api_host = prepare(planned, {**values, token_name(oauth): "-"}).url.host
+        return self.logins.start(
+            oauth,
+            values,
+            actor=actor,
+            redirect_uri=redirect_uri,
+            api_host=api_host,
+            timeout=planned.settings.timeout_seconds,
+            verify=planned.settings.verify_tls,
+        )
+
+    def token_status(self, reference: str, environment: str | None) -> TokenStatus:
+        """Whether a saved request's OAuth 2.0 token is set and when it expires."""
+        planned = self.plan_saved(self.store.load(reference), environment)
+        if planned.auth.oauth is None:
+            raise StelleError(
+                "invalid_auth", f"{reference} doesn't use OAuth 2.0, so it has no token."
+            )
+        return self.oauth.status(token_name(planned.auth.oauth))
 
     # Following a send
 
@@ -475,10 +553,11 @@ class ApiEngine:
             loop.close()
 
     async def _send(self, send: _Send) -> HistoryEntry:
-        _sending.set(True)  # this task's own context, so only its log records are dropped
         progress = _Progress()
         try:
-            return await self._exchange(send, progress)
+            # The task's own context, so only its log records are dropped.
+            with quiet():
+                return await self._exchange(send, progress)
         except asyncio.CancelledError:
             self._record(send, progress, "cancelled", None)
             raise
@@ -532,6 +611,8 @@ class ApiEngine:
         headers = list(prepared.headers)
         body: Prepared | None = prepared
         digest = prepared.digest
+        aws = prepared.aws
+        retried = False
         connect_ms: float | None = None
         tls_ms: float | None = None
         async with httpx.AsyncClient(
@@ -547,7 +628,7 @@ class ApiEngine:
                 await self._refuse_own_server(url)
                 trace = _Trace()
                 files: list[IO[bytes]] = []
-                request = self._build(client, method, url, headers, body, trace, files)
+                request = self._build(client, method, url, headers, body, trace, files, aws)
                 hop_started = time.perf_counter()
                 if progress.request is None:
                     # The clock starts when the first request goes out, not while the
@@ -567,10 +648,32 @@ class ApiEngine:
                     connect_ms = trace.span("connection.connect_tcp") or connect_ms
                     tls_ms = trace.span("connection.start_tls") or tls_ms
                     following = response.next_request if settings.follow_redirects else None
+                    if response.status_code == 401 and send.renew is not None and not retried:
+                        # A stored token the API refused. Get a new one and try once more.
+                        # A token this send just got isn't retried, so this can't loop.
+                        retried = True
+                        try:
+                            renewed = await asyncio.to_thread(send.renew)
+                        except StelleError as exc:
+                            progress.warnings.append(
+                                "The server refused the OAuth token, and getting a new one "
+                                f"failed: {self.redactor.redact_text(exc.message)}"
+                            )
+                        else:
+                            progress.warnings.append(
+                                "The server refused the stored OAuth token, so Stelle got a "
+                                "new one and sent the request again."
+                            )
+                            send.prepared = prepared = renewed
+                            method, url = prepared.method, prepared.url
+                            headers, body = list(prepared.headers), prepared
+                            digest, aws = prepared.digest, prepared.aws
+                            progress.hops.clear()
+                            continue
                     if following is None:
                         info = await self._read_body(send, response)
                         done = time.perf_counter()
-                        progress.response = self._response_info(response, info)
+                        progress.response = self._response_info(send, response, info)
                         progress.timing = Timing(
                             total_ms=(done - progress.started) * 1000,
                             ttfb_ms=(headers_at - hop_started) * 1000,
@@ -585,10 +688,10 @@ class ApiEngine:
                         Hop(
                             status=response.status_code,
                             method=method,
-                            url=self.redactor.redact_text(str(url))
+                            url=self._redactor(send).redact_text(str(url))
                             if progress.hops
                             else prepared.masked_url,
-                            location=self.redactor.redact_text(
+                            location=self._redactor(send).redact_text(
                                 response.headers.get("location", "")
                             ),
                             elapsed_ms=(headers_at - hop_started) * 1000,
@@ -612,6 +715,7 @@ class ApiEngine:
                             not in ("authorization", "proxy-authorization", "cookie")
                         ]
                         digest = None
+                        aws = None
                     if not keeps_body:
                         body = None
                         headers = [
@@ -624,7 +728,7 @@ class ApiEngine:
                         carried |= header.secrets
                     if body is not None:
                         carried |= prepared.body_secrets
-                    if digest is not None:
+                    if digest is not None or aws is not None:
                         carried |= send.plan.auth.secrets
                     # Whatever still holds a secret has to be allowed where it's going now.
                     self.hosts.check(carried, next_url.host)
@@ -645,6 +749,7 @@ class ApiEngine:
         body: Prepared | None,
         trace: _Trace,
         files: list[IO[bytes]],
+        aws: AwsSigning | None = None,
     ) -> httpx.Request:
         # As bytes: httpx only takes ASCII in a header given as text, and the values were
         # checked to fit Latin-1, which is what a header can carry.
@@ -669,14 +774,17 @@ class ApiEngine:
                     else:
                         fields.append((part.name, (None, part.value.encode("utf-8"))))
                 kwargs["files"] = fields
-        return client.build_request(
+        request = client.build_request(
             method, url, headers=pairs, extensions={"trace": trace}, **kwargs
         )
+        if aws is not None:
+            _sign(request, body, aws)
+        return request
 
     async def _read_body(self, send: _Send, response: httpx.Response) -> BodyInfo:
         """Read the body with known secrets replaced. A big one goes to the cache folder."""
         limit = self.settings.api.max_body_mb * 1024**2
-        scrubber = Scrubber(self.secrets.resolved())
+        scrubber = Scrubber(self._known(send))
         kept = bytearray()
         size = 0
         spill: IO[bytes] | None = None
@@ -714,14 +822,25 @@ class ApiEngine:
             path=spill_path.relative_to(self.workspace.root).as_posix() if spill else None,
         )
 
-    def _response_info(self, response: httpx.Response, body: BodyInfo) -> ResponseInfo:
+    def _known(self, send: _Send) -> dict[str, str]:
+        """Values to scrub from what comes back: resolved secrets, and credentials the
+        request had written out in full."""
+        known = {value: REDACTED for value in send.prepared.literals}
+        known.update(self.secrets.resolved())
+        return known
+
+    def _redactor(self, send: _Send) -> Redactor:
+        return Redactor(lambda: self._known(send))
+
+    def _response_info(self, send: _Send, response: httpx.Response, body: BodyInfo) -> ResponseInfo:
+        redactor = self._redactor(send)
         return ResponseInfo(
             status=response.status_code,
             reason=response.reason_phrase,
             http_version=response.http_version,
-            url=self.redactor.redact_text(str(response.url)),
+            url=redactor.redact_text(str(response.url)),
             headers=[
-                HeaderOut(name=name, value=self.redactor.redact_text(value))
+                HeaderOut(name=name, value=redactor.redact_text(value))
                 for name, value in response.headers.multi_items()
             ],
             body=body,
@@ -750,7 +869,7 @@ class ApiEngine:
         )
         # One more pass with everything the core has resolved, in case a secret got
         # somewhere the masked build doesn't cover.
-        cleaned = self.redactor.redact(entry.model_dump(mode="json"))
+        cleaned = self._redactor(send).redact(entry.model_dump(mode="json"))
         entry = HistoryEntry.model_validate(cleaned)
         try:
             self.history.record(entry)
@@ -777,6 +896,10 @@ class ApiEngine:
                 if name.lower() == "authorization" and prepared.digest and send.plan.auth.secrets:
                     secret = sorted(send.plan.auth.second.secrets or send.plan.auth.secrets)[0]
                     shown = f"Digest {SECRET_REF_PREFIX}{secret}"
+                elif prepared.aws is not None and name.lower() == "authorization":
+                    shown = _masked_signature(shown, prepared.aws)
+                elif prepared.aws is not None and name.lower() == "x-amz-security-token":
+                    shown = prepared.aws.masked_session_token
                 headers.append(HeaderOut(name=name, value=shown))
         return SentRequest(
             method=prepared.method,
@@ -805,6 +928,20 @@ class ApiEngine:
                 ports.add(info.port)
         return ports
 
+    def _refuse_own_server_now(self, url: httpx.URL) -> None:
+        """`_refuse_own_server` for code that isn't async, such as an OAuth token request."""
+        port = _port(url)
+        if port not in self.own_ports():
+            return
+        if _local_name(url.host):
+            raise _own_server(self.redactor.redact_text(str(url)))
+        try:
+            found = socket.getaddrinfo(url.host, port)
+        except OSError:
+            return
+        if any(_loopback(str(item[4][0])) for item in found):
+            raise _own_server(self.redactor.redact_text(str(url)))
+
     async def _refuse_own_server(self, url: httpx.URL) -> None:
         """Refuse an address that leads to Stelle's own server, by name or by lookup."""
         port = _port(url)
@@ -828,6 +965,50 @@ async def _chunks(response: httpx.Response, scrubber: Scrubber) -> AsyncIterator
     rest = scrubber.flush()
     if rest:
         yield rest
+
+
+def _sign(request: httpx.Request, body: Prepared | None, aws: AwsSigning) -> None:
+    """Sign the request as it's about to go out, and add the signature's headers."""
+    if body is None or (body.content is None and body.file is None and not body.parts):
+        payload = sigv4.EMPTY_SHA256
+    elif body.content is not None:
+        payload = hashlib.sha256(body.content).hexdigest()
+    elif body.file is not None:
+        digest = hashlib.sha256()
+        with body.file.open("rb") as fh:
+            while chunk := fh.read(CHUNK):
+                digest.update(chunk)
+        payload = digest.hexdigest()
+    else:
+        # A multipart body is only known once httpx has built it, so read it here.
+        payload = hashlib.sha256(request.read()).hexdigest()
+    path, query = sigv4.split_target(request.url.raw_path.decode("ascii"))
+    signed = sigv4.sign(
+        method=request.method,
+        host=request.headers["host"],
+        path=path,
+        query=query,
+        headers=[(k, v) for k, v in request.headers.multi_items() if k.lower() != "host"],
+        payload_hash=payload,
+        credentials=aws.credentials,
+        region=aws.region,
+        service=aws.service,
+    )
+    for name, value in signed.headers:
+        request.headers[name] = value
+
+
+_CREDENTIAL = re.compile(r"Credential=[^/,\s]*/")
+_SIGNATURE = re.compile(r"Signature=[0-9a-f]+")
+
+
+def _masked_signature(value: str, aws: AwsSigning) -> str:
+    """A SigV4 Authorization header with the access key masked and the signature hidden.
+
+    The signature isn't a secret, but anyone holding it can replay the request for a
+    few minutes."""
+    value = _CREDENTIAL.sub(lambda _: f"Credential={aws.masked_access_key}/", value)
+    return _SIGNATURE.sub(f"Signature={REDACTED}", value)
 
 
 def _close(files: list[IO[bytes]]) -> None:
