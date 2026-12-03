@@ -43,6 +43,7 @@ from stelle.data.engine import BATCH_ROWS, DataEngine, engine_for, to_rows
 from stelle.data.models import MCP_MAX_CHARS, Column
 from stelle.data.notebooks.cache import InputRef, Output, OutputCache, OutputTable, new_run_id
 from stelle.data.notebooks.document import Cell, Document, Prose, Segment, valid_cell_id
+from stelle.data.notebooks.drafts import DraftStore
 from stelle.data.notebooks.graph import Graph, Node, sql_tables
 from stelle.data.notebooks.kernel import Kernel, KernelDied
 from stelle.data.notebooks.models import (
@@ -189,6 +190,9 @@ class NotebookSession:
         self.saved: bytes | None = data
         self._stamp = self._stat()
         self.doc = Document.from_bytes(data)
+        self._offered = manager.drafts.read(name, data)
+        """A draft from before a restart, waiting for restore or discard. Drafting is paused
+        until then, so new typing can't overwrite it."""
 
     # The file
 
@@ -260,6 +264,56 @@ class NotebookSession:
                 tmp.unlink(missing_ok=True)
             self.saved = data
             self._stamp = self._stat()
+            self._offered = None
+            self.manager.drafts.remove(self.name)
+            return self.view()
+
+    def keep_draft(self) -> None:
+        """Write the open copy to the draft, or remove the draft when nothing is unsaved."""
+        with self._lock:
+            if self._offered is not None:
+                return
+            if self.unsaved:
+                self.manager.drafts.write(self.name, self.doc.to_bytes(), self.saved)
+            else:
+                self.manager.drafts.remove(self.name)
+
+    def restore_draft(self) -> NotebookView:
+        """Make the draft found at open the open copy. Unsaved until you save."""
+        with self._lock:
+            if self._offered is not None:
+                data, _ = self._offered
+                self._offered = None
+                self.doc = self.doc.reload(data)
+                self.version += 1
+                self.keep_draft()
+            return self.view()
+
+    def discard_draft(self) -> NotebookView:
+        """Throw away the draft found at open. Edits made since stay."""
+        with self._lock:
+            self._offered = None
+            self.keep_draft()
+            return self.view()
+
+    def discard(self) -> NotebookView:
+        """Throw away every unsaved edit and the draft, and go back to the file."""
+        with self._lock:
+            self._offered = None
+            self.sync()
+            data = self._disk if self.conflict and self._disk is not None else self.saved
+            if data is None:
+                data = self._read_file()
+            if data is None:
+                self.manager.drafts.remove(self.name)
+                raise notebook_not_found(self.name)
+            if self.doc.to_bytes() != data:
+                self.doc = self.doc.reload(data)
+                self.version += 1
+            self.saved = data
+            self._disk = None
+            self.conflict = False
+            self.manager.drafts.remove(self.name)
             return self.view()
 
     def resolve(self, keep: Literal["mine", "disk"]) -> NotebookView:
@@ -273,6 +327,7 @@ class NotebookSession:
                 self.saved = self._disk
             self._disk = None
             self.conflict = False
+            self.keep_draft()
             return self.view()
 
     # The graph and cell states
@@ -364,6 +419,8 @@ class NotebookSession:
             )
             if self.saved is None:
                 view.note = "The file was deleted on disk. Save to write it again."
+            if self._offered is not None and not mcp:
+                view.draft = self._offered[1]
             if mcp:
                 if view.unsaved:
                     view.note = (
@@ -464,6 +521,7 @@ class NotebookSession:
             if doc is not self.doc:
                 self.doc = doc
                 self.version += 1
+                self.keep_draft()
             return EditNotebookOut(notebook=self.view(), created=created)
 
     def _apply(self, doc: Document, op: EditOp) -> Document:
@@ -1076,6 +1134,7 @@ class NotebookManager:
         self.folder = engine.workspace.notebooks
         self.cache_root = engine.workspace.cache_dir / "notebooks"
         self.sql = NotebookSql(engine)
+        self.drafts = DraftStore(engine.workspace.state / "drafts")
         self._sessions: dict[str, NotebookSession] = {}
         self._lock = threading.RLock()
 
@@ -1158,9 +1217,13 @@ class NotebookManager:
             self.sql.drop_schema(schema_for(name))
         if unsaved is not None:
             # Carry the unsaved edits over to the renamed notebook's open copy.
+            self.drafts.remove(name)
             renamed = self.session(new_name)
             renamed.doc = renamed.doc.reload(unsaved)
             renamed.version += 1
+            renamed.keep_draft()
+        else:
+            self.drafts.rename(name, new_name)
         return next(info for info in self.list() if info.name == new_name)
 
     def delete(self, name: str) -> None:
@@ -1172,6 +1235,7 @@ class NotebookManager:
         if session is not None:
             session.shutdown()
         path.unlink()
+        self.drafts.remove(name)
         shutil.rmtree(self.cache_root / schema_for(name), ignore_errors=True)
         with contextlib.suppress(StelleError):
             self.sql.drop_schema(schema_for(name))

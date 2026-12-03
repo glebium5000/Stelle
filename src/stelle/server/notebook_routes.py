@@ -44,6 +44,10 @@ class Closed(BaseModel):
     closed: str
 
 
+class DraftChoice(BaseModel):
+    keep: Literal["restore", "discard"]
+
+
 class ProposalIn(BaseModel):
     """The arguments of a pending `data_propose_cell` or `data_propose_python_cell`."""
 
@@ -112,6 +116,18 @@ def notebook_router(dispatcher: Dispatcher, user: Callable[[Request], Caller]) -
     @router.post("/{name}/resolve")
     def resolve(name: str, body: ResolveConflictIn, caller: Caller = as_user) -> NotebookView:  # pyright: ignore[reportUnusedFunction]
         return scrubbed(manager(caller).session(name).resolve(body.keep))
+
+    @router.post("/{name}/discard")
+    def discard(name: str, caller: Caller = as_user) -> NotebookView:  # pyright: ignore[reportUnusedFunction]
+        """Throw away unsaved edits and the draft, and go back to the file."""
+        return scrubbed(manager(caller).session(name).discard())
+
+    @router.post("/{name}/draft")
+    def draft(name: str, body: DraftChoice, caller: Caller = as_user) -> NotebookView:  # pyright: ignore[reportUnusedFunction]
+        """Restore or discard the draft found when the notebook was opened."""
+        session = manager(caller).session(name)
+        view = session.restore_draft() if body.keep == "restore" else session.discard_draft()
+        return scrubbed(view)
 
     @router.post("/{name}/cancel")
     def cancel(name: str, caller: Caller = as_user) -> NotebookView:  # pyright: ignore[reportUnusedFunction]

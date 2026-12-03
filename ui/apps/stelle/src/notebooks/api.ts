@@ -52,6 +52,16 @@ export function resolveConflict(name: string, keep: "mine" | "disk"): Promise<No
   return sendJson<NotebookView>("POST", `${at(name)}/resolve`, { keep });
 }
 
+/** Throw away unsaved edits and go back to the file. */
+export function discardChanges(name: string): Promise<NotebookView> {
+  return sendJson<NotebookView>("POST", `${at(name)}/discard`);
+}
+
+/** Restore or throw away the edits kept from before the server restarted. */
+export function chooseDraft(name: string, keep: "restore" | "discard"): Promise<NotebookView> {
+  return sendJson<NotebookView>("POST", `${at(name)}/draft`, { keep });
+}
+
 export function cancelRun(name: string): Promise<NotebookView> {
   return sendJson<NotebookView>("POST", `${at(name)}/cancel`);
 }

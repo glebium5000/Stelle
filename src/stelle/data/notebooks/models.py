@@ -93,6 +93,14 @@ class CellView(BaseModel):
     output: CellOutput | None = None
 
 
+class DraftInfo(BaseModel):
+    """Unsaved edits kept from before the server restarted, not yet restored or discarded."""
+
+    written_at: datetime
+    file_changed: bool
+    """The file changed after the draft was written, so restoring it overwrites that change."""
+
+
 class NotebookView(BaseModel):
     name: str
     path: str
@@ -110,6 +118,8 @@ class NotebookView(BaseModel):
     running: bool
     cells: list[CellView]
     note: str | None = None
+    draft: DraftInfo | None = None
+    """Unsaved edits found on disk when the notebook was opened. Restore or discard them."""
 
 
 class ReadNotebookIn(BaseModel):

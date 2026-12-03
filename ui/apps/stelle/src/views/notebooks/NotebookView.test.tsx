@@ -190,6 +190,14 @@ beforeEach(() => {
         view = { ...view, conflict: false, unsaved: body?.keep === "mine" };
         return Response.json(view);
       }
+      if (url === "/api/data/notebooks/demo/discard") {
+        view = { ...view, unsaved: false };
+        return Response.json(view);
+      }
+      if (url === "/api/data/notebooks/demo/draft") {
+        view = { ...view, draft: null, unsaved: body?.keep === "restore" };
+        return Response.json(view);
+      }
       if (url === "/api/data/notebooks/demo/cancel") {
         view = { ...view, running: false };
         return Response.json(view);
@@ -454,4 +462,33 @@ test("leaving the notebook tells the server, so it can stop Python", async () =>
   await codeCell("monthly");
   unmount();
   await waitFor(() => expect(posts("/api/data/notebooks/demo/close")).toHaveLength(1));
+});
+
+test("edits kept from before a restart are offered back", async () => {
+  view = demo({ draft: { written_at: "2026-12-02T09:30:00Z", file_changed: true } });
+  renderWithClient(<NotebookView name="demo" />);
+  const banner = (await screen.findByText(/unsaved edits to this notebook from/))
+    .parentElement as HTMLElement;
+  expect(banner.textContent).toContain("The file has changed since");
+  fireEvent.click(within(banner).getByRole("button", { name: "Restore edits" }));
+  await waitFor(() =>
+    expect(posts("/api/data/notebooks/demo/draft")[0]?.body).toEqual({ keep: "restore" }),
+  );
+  await waitFor(() => expect(screen.queryByText(/unsaved edits to this notebook from/)).toBeNull());
+  expect((await screen.findByRole("status")).textContent).toBe("Unsaved changes");
+});
+
+test("Discard changes asks first, then goes back to the file", async () => {
+  view = demo({ unsaved: true });
+  renderWithClient(<NotebookView name="demo" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Discard changes" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Keep them" }));
+  expect(posts("/api/data/notebooks/demo/discard")).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+  fireEvent.click(
+    within(await screen.findByRole("dialog")).getByRole("button", { name: "Discard changes" }),
+  );
+  await waitFor(() => expect(posts("/api/data/notebooks/demo/discard")).toHaveLength(1));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Discard changes" })).toBeNull());
 });

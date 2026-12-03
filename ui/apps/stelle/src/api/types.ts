@@ -400,6 +400,8 @@ export type NotebookView = {
   running: boolean;
   cells: NotebookCell[];
   note: string | null;
+  /** Unsaved edits from before the server restarted, waiting for restore or discard. */
+  draft?: { written_at: string; file_changed: boolean } | null;
 };
 
 export type EditOp =

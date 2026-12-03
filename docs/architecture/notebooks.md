@@ -169,6 +169,12 @@ A change to the file from outside, by git or another editor, is noticed on the n
 
 An unedited notebook saves byte for byte. An edited one changes only the lines of the cells you edited.
 
+### Drafts
+
+Unsaved edits are also written to `.stelle/drafts/<name>.md`, each time an edit reaches the server, so they survive a server restart. A sidecar `<name>.json` holds when the draft was written, its SHA-256 and the SHA-256 of the file it started from. A draft whose text doesn't match its hash is ignored.
+
+When the server opens a notebook that has a draft different from the file, the UI shows when the edits were made and asks whether to restore or discard them. It also says if the file has changed since. Typing before you choose doesn't overwrite the draft. Saving, Discard changes, discarding the draft and deleting the notebook remove it, and renaming moves it. MCP clients don't see drafts.
+
 ## Actions
 
 MCP clients, the CLI and the web UI share these.
@@ -202,6 +208,8 @@ These take the UI and CLI tokens. The MCP token gets 403.
 | `POST /api/data/notebooks/{name}/edit` | Applies edits to the open copy: set a cell's source, id or data cell, add a cell, delete one |
 | `POST /api/data/notebooks/{name}/save` | Writes the open copy to the file |
 | `POST /api/data/notebooks/{name}/resolve` | Settles a conflict: `mine` or `disk` |
+| `POST /api/data/notebooks/{name}/discard` | Throws away unsaved edits and the draft and goes back to the file |
+| `POST /api/data/notebooks/{name}/draft` | Restores or discards the draft found when the notebook was opened: `restore` or `discard` |
 | `POST /api/data/notebooks/{name}/cancel` | Stops running cells |
 | `POST /api/data/notebooks/{name}/close` | Stops the notebook's Python process. Unsaved edits are kept |
 | `GET /api/data/notebooks/{name}/outputs/{key}/pages` | A slice of a cell's table as Arrow IPC |

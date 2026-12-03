@@ -95,7 +95,7 @@ The UI token is swapped for the cookie on the first request and dropped from the
 | `GET /api/audit`, `GET /api/audit/entries`, `GET /api/audit/verify` | Yes | Yes | 403 |
 | `GET /api/data/results/{id}/pages` | Yes | Yes | 403 |
 | `POST /api/data/notebooks`, `DELETE /api/data/notebooks/{name}`, `POST /api/data/notebooks/{name}/rename` | Yes | Yes | 403 |
-| `POST /api/data/notebooks/{name}/edit`, `/save`, `/resolve`, `/cancel` and `/close` | Yes | Yes | 403 |
+| `POST /api/data/notebooks/{name}/edit`, `/save`, `/resolve`, `/discard`, `/draft`, `/cancel` and `/close` | Yes | Yes | 403 |
 | `GET /api/data/notebooks/{name}/outputs/{key}/pages`, `POST /api/data/notebooks/proposal-diff` | Yes | Yes | 403 |
 | `GET /api/workspace/files`, `GET` and `PUT /api/workspace/editor-tabs` | Yes | 403 | 403 |
 | `GET /api/secrets`, `PUT /api/secrets/{name}` | Yes | 403 | 403 |

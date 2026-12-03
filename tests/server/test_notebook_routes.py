@@ -429,3 +429,137 @@ def test_views_and_diffs_are_redacted(
     for response in responses:
         assert response.status_code == 200, response.text
         assert SECRET_VALUE not in response.text
+
+
+# Drafts
+
+
+def _edit_total(clients: Clients, source: str) -> dict[str, Any]:
+    view = read(clients)
+    edited = clients.ui.post(
+        f"{BASE}/demo/edit",
+        json={
+            "version": view["version"],
+            "ops": [{"op": "set_source", "cell": cell(view, "total")["key"], "source": source}],
+        },
+    )
+    assert edited.status_code == 200, edited.text
+    notebook: dict[str, Any] = edited.json()["notebook"]
+    return notebook
+
+
+def _restart() -> None:
+    """What a server restart does to notebooks: every open copy is gone."""
+    close_all()
+
+
+def test_unsaved_edits_survive_a_restart(
+    clients: Clients, notebook: str, workspace: Workspace
+) -> None:
+    drafts = workspace.state / "drafts"
+    _edit_total(clients, "select 42 as answer")
+    assert (drafts / "demo.md").read_text(encoding="utf-8") == NOTEBOOK.replace(
+        "select sum(n)::bigint as total from numbers", "select 42 as answer"
+    )
+    assert (drafts / "demo.json").is_file()
+
+    _restart()
+    view = read(clients)
+    # The file is as it was; the draft is offered, not applied.
+    assert cell(view, "total")["source"] == "select sum(n)::bigint as total from numbers"
+    assert view["unsaved"] is False
+    assert view["draft"]["file_changed"] is False
+
+    restored = clients.ui.post(f"{BASE}/demo/draft", json={"keep": "restore"})
+    assert restored.status_code == 200, restored.text
+    after = restored.json()
+    assert after["draft"] is None
+    assert after["unsaved"] is True
+    assert cell(after, "total")["source"] == "select 42 as answer"
+
+    saved = clients.ui.post(f"{BASE}/demo/save")
+    assert saved.status_code == 200
+    assert not (drafts / "demo.md").exists()
+    assert not (drafts / "demo.json").exists()
+    assert "select 42 as answer" in (workspace.notebooks / "demo.md").read_text(encoding="utf-8")
+
+
+def test_a_draft_can_be_discarded(clients: Clients, notebook: str, workspace: Workspace) -> None:
+    drafts = workspace.state / "drafts"
+    _edit_total(clients, "select 42 as answer")
+    _restart()
+    (workspace.notebooks / "demo.md").write_text(NOTEBOOK + "\nMore.\n", encoding="utf-8")
+    view = read(clients)
+    assert view["draft"]["file_changed"] is True
+
+    # Typing while the draft is offered doesn't overwrite it.
+    _edit_total(clients, "select 7 as other")
+    assert "select 42 as answer" in (drafts / "demo.md").read_text(encoding="utf-8")
+
+    discarded = clients.ui.post(f"{BASE}/demo/draft", json={"keep": "discard"})
+    assert discarded.status_code == 200
+    body = discarded.json()
+    assert body["draft"] is None
+    # Edits made since stay, and are now the draft.
+    assert cell(body, "total")["source"] == "select 7 as other"
+    assert "select 7 as other" in (drafts / "demo.md").read_text(encoding="utf-8")
+
+
+def test_discard_goes_back_to_the_file(
+    clients: Clients, notebook: str, workspace: Workspace
+) -> None:
+    drafts = workspace.state / "drafts"
+    _edit_total(clients, "select 42 as answer")
+    assert (drafts / "demo.md").exists()
+    discarded = clients.ui.post(f"{BASE}/demo/discard")
+    assert discarded.status_code == 200, discarded.text
+    body = discarded.json()
+    assert body["unsaved"] is False
+    assert cell(body, "total")["source"] == "select sum(n)::bigint as total from numbers"
+    assert not (drafts / "demo.md").exists()
+    assert (workspace.notebooks / "demo.md").read_text(encoding="utf-8") == NOTEBOOK
+
+
+def test_undoing_an_edit_removes_the_draft(
+    clients: Clients, notebook: str, workspace: Workspace
+) -> None:
+    _edit_total(clients, "select 42 as answer")
+    _edit_total(clients, "select sum(n)::bigint as total from numbers")
+    assert not (workspace.state / "drafts" / "demo.md").exists()
+
+
+def test_drafts_follow_rename_and_go_with_delete(
+    clients: Clients, notebook: str, workspace: Workspace
+) -> None:
+    drafts = workspace.state / "drafts"
+    _edit_total(clients, "select 42 as answer")
+    _restart()
+    renamed = clients.ui.post(f"{BASE}/demo/rename", json={"new_name": "moved"})
+    assert renamed.status_code == 200, renamed.text
+    assert not (drafts / "demo.md").exists()
+    view = read(clients, "moved")
+    assert view["draft"] is not None
+    assert clients.ui.delete(f"{BASE}/moved").status_code == 200
+    assert not (drafts / "moved.md").exists()
+    assert not (drafts / "moved.json").exists()
+
+
+def test_a_damaged_draft_is_ignored(clients: Clients, notebook: str, workspace: Workspace) -> None:
+    drafts = workspace.state / "drafts"
+    _edit_total(clients, "select 42 as answer")
+    _restart()
+    (drafts / "demo.md").write_text("half a dra", encoding="utf-8")
+    assert read(clients)["draft"] is None
+
+
+def test_mcp_clients_neither_see_nor_touch_drafts(
+    clients: Clients, notebook: str, workspace: Workspace
+) -> None:
+    _edit_total(clients, "select 42 as answer")
+    _restart()
+    response = clients.mcp.post("/api/actions/data_read_notebook", json={"notebook": "demo"})
+    assert response.status_code == 200
+    assert response.json()["output"].get("draft") is None
+    for route in ("draft", "discard"):
+        refused = clients.mcp.post(f"{BASE}/demo/{route}", json={"keep": "restore"})
+        assert refused.status_code == 403

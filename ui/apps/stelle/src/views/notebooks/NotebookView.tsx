@@ -1,5 +1,11 @@
 import {
   Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   Kbd,
   Play,
   Save,
@@ -12,7 +18,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useMemo, useState } from "react";
 import { ApiError } from "../../api/client";
-import type { CellKind, NotebookCell } from "../../api/types";
+import type { CellKind, NotebookCell, NotebookView as NotebookData } from "../../api/types";
 import { NOTEBOOKS_KEY, type RunScope } from "../../notebooks/api";
 import { buildSpec, defaultForm, specText } from "../../notebooks/chart-spec";
 import type { NotebookSession } from "../../notebooks/session";
@@ -70,11 +76,43 @@ function Conflict({ session }: { session: NotebookSession }) {
   );
 }
 
+const WHEN = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+function DraftFound({
+  session,
+  draft,
+}: {
+  session: NotebookSession;
+  draft: NonNullable<NotebookData["draft"]>;
+}) {
+  const when = WHEN.format(new Date(draft.written_at));
+  return (
+    <div
+      role="alert"
+      className="flex shrink-0 flex-wrap items-center gap-2 border-line border-b bg-warning-soft px-4 py-2 text-sm"
+    >
+      <p className="mr-auto max-w-[80ch]">
+        You had unsaved edits to this notebook from {when} when Stelle stopped.
+        {draft.file_changed
+          ? " The file has changed since, so restoring them replaces that change once you save."
+          : ""}
+      </p>
+      <Button size="sm" onClick={() => void session.draft("restore").catch(report)}>
+        Restore edits
+      </Button>
+      <Button size="sm" onClick={() => void session.draft("discard").catch(report)}>
+        Discard them
+      </Button>
+    </div>
+  );
+}
+
 export function NotebookView({ name, theme = "light" }: { name: string; theme?: Theme }) {
   const { session, state } = useNotebookSession(name);
   const queryClient = useQueryClient();
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const view = state.view;
+  const [discarding, setDiscarding] = useState(false);
   const cells = useMemo(() => view?.cells ?? [], [view?.cells]);
   const schema = useCellSchema(cells);
   const running = Boolean(view?.running) || state.starting;
@@ -193,6 +231,11 @@ export function NotebookView({ name, theme = "light" }: { name: string; theme?: 
               <Square /> Cancel
             </Button>
           ) : null}
+          {view.unsaved ? (
+            <Button size="sm" variant="ghost" onClick={() => setDiscarding(true)}>
+              Discard changes
+            </Button>
+          ) : null}
           <Tooltip content={`Save to ${view.path} (${shortcutKeys(SAVE_SHORTCUT).join("+")})`}>
             <Button size="sm" disabled={!view.unsaved || view.conflict} onClick={save}>
               <Save /> Save
@@ -211,6 +254,29 @@ export function NotebookView({ name, theme = "light" }: { name: string; theme?: 
         </div>
       </header>
       {view.conflict ? <Conflict session={session} /> : null}
+      {view.draft ? <DraftFound session={session} draft={view.draft} /> : null}
+      <Dialog open={discarding} onOpenChange={setDiscarding}>
+        <DialogContent className="w-[min(28rem,calc(100vw-2rem))]">
+          <DialogHeader>
+            <DialogTitle>Discard your changes?</DialogTitle>
+            <DialogDescription>
+              The notebook goes back to {view.path} as it is on disk. Your unsaved edits are lost.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button onClick={() => setDiscarding(false)}>Keep them</Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                setDiscarding(false);
+                void session.discard().catch(report);
+              }}
+            >
+              Discard changes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {view.note ? (
         <p className="shrink-0 border-line border-b bg-warning-soft px-4 py-1.5 text-sm">
           {view.note}

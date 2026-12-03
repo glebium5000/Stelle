@@ -32,6 +32,8 @@ type Api = Pick<
   | "editNotebook"
   | "saveNotebook"
   | "resolveConflict"
+  | "discardChanges"
+  | "chooseDraft"
   | "cancelRun"
   | "runCells"
   | "closeNotebook"
@@ -225,6 +227,21 @@ export class NotebookSession {
     await this.flush();
     this.writes += 1;
     const view = await this.enqueue(() => this.api.saveNotebook(this.name));
+    this.set({ view });
+  }
+
+  /** Throw away every unsaved edit, typed or sent, and go back to the file. */
+  async discard(): Promise<void> {
+    if (this.typing) clearTimeout(this.typing);
+    this.writes += 1;
+    const view = await this.enqueue(() => this.api.discardChanges(this.name));
+    this.set({ view, drafts: new Map() });
+  }
+
+  async draft(keep: "restore" | "discard"): Promise<void> {
+    if (keep === "restore") await this.flush();
+    this.writes += 1;
+    const view = await this.enqueue(() => this.api.chooseDraft(this.name, keep));
     this.set({ view });
   }
 

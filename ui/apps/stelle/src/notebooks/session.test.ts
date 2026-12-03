@@ -71,6 +71,14 @@ function fakeServer(initial: NotebookView) {
       view = { ...view, conflict: false };
       return view;
     }),
+    discardChanges: vi.fn(async () => {
+      view = { ...view, unsaved: false };
+      return view;
+    }),
+    chooseDraft: vi.fn(async () => {
+      view = { ...view, draft: null };
+      return view;
+    }),
     cancelRun: vi.fn(async () => view),
     runCells: vi.fn(async () => {
       view = { ...view, running: true };

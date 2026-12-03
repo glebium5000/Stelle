@@ -54,7 +54,7 @@ def test_three_hundred_output_columns_explain_quickly() -> None:
 
 
 def test_wide_table_with_a_catalog_explains_quickly() -> None:
-    columns = [(f"a{i}", "INTEGER") for i in range(300)] + [(f"b{i}", "INTEGER") for i in range(300)]
+    columns = [(f"{p}{i}", "INTEGER") for p in "ab" for i in range(300)]
     catalog = Catalog("ws", [CatalogTable("ws", "main", "t", columns=columns)])
     started = time.monotonic()
     out = explain_within_limits(wide_select(300), catalog, LIMITS)
