@@ -28,7 +28,11 @@ data = [
     "sqlglot>=30.36.0,<31",  # explain relies on private parser internals; check the corpus before raising
     "xlsxwriter>=3.3.5",
 ]
-api = []
+api = [
+    "brotli>=1.2.1",
+    "h2>=4.4.1",
+    "ruamel-yaml>=0.19.1",
+]
 pdf = []
 
 [project.scripts]
