@@ -93,12 +93,38 @@ def passphrase_for(settings: Settings) -> str | None:
     return value
 
 
+_BIDI = frozenset("\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+
+
+def printable(text: str) -> str:
+    """`text` with control characters written as `\\uXXXX`, safe to show in a terminal.
+
+    Text an MCP client chose, such as a SQL statement or a note, can hold escape
+    sequences that hide or rewrite lines, and bidirectional marks that reorder
+    them. Line breaks stay.
+    """
+
+    def unsafe(c: str) -> bool:
+        code = ord(c)
+        return (code < 0x20 and c != "\n") or 0x7F <= code <= 0x9F or c in _BIDI
+
+    if not any(unsafe(c) for c in text):
+        return text
+    return "".join(f"\\u{ord(c):04x}" if unsafe(c) else c for c in text)
+
+
+def echo(text: str = "", *, err: bool = False) -> None:
+    """`typer.echo` through `printable`."""
+    typer.echo(printable(text), err=err)
+
+
 def print_json(value: BaseModel | Sequence[BaseModel]) -> None:
     if isinstance(value, BaseModel):
         data: Any = value.model_dump(mode="json")
     else:
         data = [item.model_dump(mode="json") for item in value]
-    typer.echo(json.dumps(data, indent=2, ensure_ascii=False))
+    # Inside JSON strings, \uXXXX is a valid escape, so the output stays valid JSON.
+    echo(json.dumps(data, indent=2, ensure_ascii=False))
 
 
 class ServerClient:

@@ -16,6 +16,7 @@ from stelle.cli.common import (
     JsonOption,
     ServerClient,
     WorkspaceOption,
+    echo,
     fail,
     handle_errors,
     open_workspace,
@@ -120,11 +121,11 @@ def list_command(
         print_json(approvals)
         return
     if not approvals:
-        typer.echo("No pending approvals." if status == "pending" else "No approvals.")
+        echo("No pending approvals." if status == "pending" else "No approvals.")
         return
     for a in approvals:
         when = a.created_at.strftime("%Y-%m-%d %H:%M")
-        typer.echo(f"{a.id}  {a.status.value:<8}  {when}  {a.actor:<20}  {a.action}: {a.summary}")
+        echo(f"{a.id}  {a.status.value:<8}  {when}  {a.actor:<20}  {a.action}: {a.summary}")
 
 
 @app.command("show")
@@ -162,17 +163,17 @@ def approve_command(
     # With --json, stdout carries only the result.
     _describe(approval, err=as_json)
     if not typer.confirm("Approve and run it?", default=False, err=as_json):
-        typer.echo("Nothing was changed.", err=as_json)
+        echo("Nothing was changed.", err=as_json)
         raise typer.Exit(1)
     decided = approvals.approve(approval_id)
     if as_json:
         print_json(decided)
     elif decided.error is not None:
-        typer.echo(f"Approved {decided.id}, but it failed: {decided.error.message}")
+        echo(f"Approved {decided.id}, but it failed: {decided.error.message}")
     else:
-        typer.echo(f"Approved {decided.id}. It ran.")
+        echo(f"Approved {decided.id}. It ran.")
         if decided.result:
-            typer.echo(json.dumps(decided.result, indent=2, ensure_ascii=False))
+            echo(json.dumps(decided.result, indent=2, ensure_ascii=False))
     if decided.error is not None:
         raise typer.Exit(1)
 
@@ -189,12 +190,12 @@ def reject_command(
     if as_json:
         print_json(decided)
     else:
-        typer.echo(f"Rejected {decided.id}. It won't run.")
+        echo(f"Rejected {decided.id}. It won't run.")
 
 
 def _describe(a: Approval, *, err: bool) -> None:
     def line(text: str = "") -> None:
-        typer.echo(text, err=err)
+        echo(text, err=err)
 
     line(f"{a.id}: {a.summary}")
     line(f"  Action:       {a.action} ({a.action_class.value})")

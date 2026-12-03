@@ -1,7 +1,10 @@
 """`stelle stop` and `stelle open` against a real `stelle serve` in another process."""
 
+import html
 import os
+import re
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -13,6 +16,7 @@ import pytest
 from typer.testing import CliRunner
 
 from stelle.cli import app
+from stelle.cli.browser import redirect_file
 from stelle.core.workspace import Workspace
 from stelle.server.runtime import pid_alive, running_cli, running_server
 
@@ -70,18 +74,26 @@ def test_open_gives_a_link_that_works_once(
         opened.append(url)
         return True
 
-    monkeypatch.setattr("stelle.cli.webbrowser.open", fake_open)
+    monkeypatch.setattr("stelle.cli.browser.webbrowser.open", fake_open)
     result = runner.invoke(app, ["open", "--workspace", str(workspace.root)])
     assert result.exit_code == 0, result.output
     assert "Opened Stelle" in result.output
     assert len(opened) == 1
-    url = opened[0]
+    # The browser is given a private file, so the link never appears in its arguments.
+    page = redirect_file(workspace)
+    assert opened[0] == page.as_uri()
+    assert "?login=" not in opened[0]
+    if sys.platform != "win32":
+        assert stat.S_IMODE(page.stat().st_mode) == 0o600
+    found = re.search(r'url=([^"]+)"', page.read_text(encoding="utf-8"))
+    assert found is not None
+    url = html.unescape(found.group(1))
     assert "?login=" in url
     assert url not in result.output
 
     with httpx.Client(trust_env=False, follow_redirects=False) as http:
         first = http.get(url)
-        assert first.status_code == 303
+        assert first.status_code == 200
         assert any(name.startswith("stelle_ui_") for name in first.cookies)
         http.cookies.clear()
         assert http.get(url).status_code == 401

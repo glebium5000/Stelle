@@ -1,6 +1,5 @@
 """Typer app for the `stelle` command."""
 
-import webbrowser
 from pathlib import Path
 from typing import Annotated
 
@@ -79,11 +78,15 @@ def serve(
     passphrase = passphrase_for(ws.load_settings())
 
     def ready(url: str) -> None:
+        from stelle.cli.browser import open_link
+        from stelle.cli.session import ui_link
+
         address = url.split("/?", 1)[0]
         at_terminal = stdout_is_tty()
         stop = " Stop it with Ctrl+C." if at_terminal else ""
         typer.echo(f"Stelle is running at {address} for {ws.root}.{stop}")
-        opened = not no_browser and webbrowser.open(url)
+        # The browser gets a one-time link through a private file, never the token itself.
+        opened = not no_browser and open_link(ws, ui_link(ws))
         # The link carries the token, so only show it to a person at a terminal.
         if not opened and at_terminal:
             typer.echo(f"Open this link in your browser: {url}")
@@ -114,6 +117,7 @@ def open_ui(
     ] = False,
 ) -> None:
     """Open the running server's UI in your browser, with a new one-time sign-in link."""
+    from stelle.cli.browser import open_link
     from stelle.cli.session import NotRunningError, ui_link
 
     ws = open_workspace(workspace)
@@ -121,7 +125,7 @@ def open_ui(
         url = ui_link(ws)
     except NotRunningError as exc:
         fail(exc.message)
-    if not no_browser and webbrowser.open(url):
+    if not no_browser and open_link(ws, url):
         typer.echo(f"Opened Stelle for {ws.root} in your browser.")
         return
     # The link works once and expires in five minutes, so printing it is safe enough.

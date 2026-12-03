@@ -3,6 +3,7 @@
 import contextlib
 import os
 import signal
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -78,8 +79,40 @@ def _terminate(pid: int) -> None:
             "server_unreachable",
             f"Couldn't ask Stelle's server (process {pid}) to stop. End the process yourself.",
         )
+    if not _looks_like_stelle(pid):
+        # server.json outlived its server and the process id went to something else.
+        raise ClientError(
+            "server_unreachable",
+            f"Stelle's server didn't answer, and process {pid} isn't Stelle, so it was left "
+            "alone. If no server is running, delete .stelle/server.json and .stelle/cli.json.",
+        )
     with contextlib.suppress(ProcessLookupError):
         os.kill(pid, signal.SIGTERM)
+
+
+def _looks_like_stelle(pid: int) -> bool:
+    """Whether the process is `stelle serve`: its arguments hold `serve` and mention stelle.
+
+    True when they can't be read, as for a process that has already exited.
+    """
+    try:
+        raw = Path(f"/proc/{pid}/cmdline").read_bytes()
+        args = [a.decode("utf-8", "replace") for a in raw.split(b"\0") if a]
+    except OSError:
+        try:
+            out = subprocess.run(
+                ["ps", "-o", "command=", "-p", str(pid)],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+            ).stdout
+        except (OSError, subprocess.SubprocessError):
+            return True
+        args = out.split()
+    if not args:
+        return True
+    return "serve" in args and any("stelle" in a.lower() for a in args)
 
 
 def _wait_for_exit(pid: int, timeout: float) -> bool:
