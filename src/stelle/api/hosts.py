@@ -167,7 +167,7 @@ def not_allowed(name: str, host: str, allowed: list[str]) -> StelleError:
     fix = f"add it with `stelle api hosts set {name} <host> ...`"
     if name.startswith("oauth-"):
         # A token an MCP client's send got only goes to its token URL until you say more.
-        fix += " or send the request once yourself, with `stelle api send` or the UI"
+        fix += ", listing the hosts it has too. It's an OAuth 2.0 token Stelle keeps"
     return StelleError(
         "secret_host_not_allowed",
         f"secret:{name} may not be sent to {host}. {listed} Nothing was sent. If {host} "

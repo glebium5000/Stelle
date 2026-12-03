@@ -245,7 +245,7 @@ def api_read_request(ctx: ActionContext, args: ReadRequestIn) -> ReadRequestOut:
     except StelleError as exc:
         out.problem = exc.message
     else:
-        out.uses = [f"{SECRET_REF_PREFIX}{name}" for name in sorted(planned.secrets)]
+        out.uses = [f"{SECRET_REF_PREFIX}{name}" for name in sorted(planned.all_secrets)]
     return out
 
 
@@ -260,7 +260,9 @@ def api_read_request(ctx: ActionContext, args: ReadRequestIn) -> ReadRequestOut:
 def api_list_environments(ctx: ActionContext, args: ListEnvironmentsIn) -> ListEnvironmentsOut:
     """List a collection's environments and the variables each one sets. Read-only. Use it to
     pick the `environment` for api_send_saved. Values come as the file has them, so a secret
-    shows as its secret:<name> reference and its value is never returned.
+    shows as its {{secret:name}} reference and its value is never returned. A variable
+    named like a credential, such as `api_token`, whose value is written out comes as
+    [redacted].
     """
     store = engine_for(ctx).store
     environments: list[EnvironmentOut] = []
@@ -384,6 +386,11 @@ def api_send_saved(ctx: ActionContext, args: SendSavedIn) -> SendOut:
     secret_host_not_allowed and nothing is sent. Returns the status, headers, timing and the
     body, cut to 20,000 characters and 200 array items, with a send_id for api_get_response.
     A request still running after wait_seconds returns status "running".
+    With OAuth 2.0 auth, `uses` holds the token's own name (secret:oauth-...) as well as
+    the client secret. Stelle gets and refreshes the token itself, but only the user can
+    sign in through the browser: when that's needed the send fails with
+    oauth_login_required, and the user runs `stelle api auth login <collection>/<path>`.
+    AWS SigV4 requests are signed just before they go out; list the key secrets in `uses`.
     """
     engine = engine_for(ctx)
     declared = frozenset(u.removeprefix(SECRET_REF_PREFIX) for u in args.uses)

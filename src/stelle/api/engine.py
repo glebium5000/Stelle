@@ -118,6 +118,9 @@ class _Send:
     renew: Callable[[], Prepared] | None = None
     """For a send with a stored OAuth token: gets a new token and builds the request
     again. Used once, when the API answers 401."""
+    signatures: list[str] = field(default_factory=list[str])
+    """SigV4 signatures sent so far. One works for a while, so it's scrubbed like a
+    secret from what comes back."""
 
 
 @dataclass
@@ -629,6 +632,8 @@ class ApiEngine:
                 trace = _Trace()
                 files: list[IO[bytes]] = []
                 request = self._build(client, method, url, headers, body, trace, files, aws)
+                if aws is not None:
+                    send.signatures.append(_signature_of(request))
                 hop_started = time.perf_counter()
                 if progress.request is None:
                     # The clock starts when the first request goes out, not while the
@@ -826,6 +831,7 @@ class ApiEngine:
         """Values to scrub from what comes back: resolved secrets, and credentials the
         request had written out in full."""
         known = {value: REDACTED for value in send.prepared.literals}
+        known.update({value: REDACTED for value in send.signatures if value})
         known.update(self.secrets.resolved())
         return known
 
@@ -1000,6 +1006,11 @@ def _sign(request: httpx.Request, body: Prepared | None, aws: AwsSigning) -> Non
 
 _CREDENTIAL = re.compile(r"Credential=[^/,\s]*/")
 _SIGNATURE = re.compile(r"Signature=[0-9a-f]+")
+
+
+def _signature_of(request: httpx.Request) -> str:
+    match = _SIGNATURE.search(request.headers.get("authorization", ""))
+    return match.group(0).removeprefix("Signature=") if match else ""
 
 
 def _masked_signature(value: str, aws: AwsSigning) -> str:
