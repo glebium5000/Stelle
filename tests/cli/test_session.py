@@ -3,7 +3,6 @@
 import html
 import os
 import re
-import signal
 import stat
 import subprocess
 import sys
@@ -19,6 +18,7 @@ from stelle.cli import app
 from stelle.cli.browser import redirect_file
 from stelle.core.workspace import Workspace
 from stelle.server.runtime import pid_alive, running_cli, running_server
+from tests.serve_process import stop_serve
 
 
 @pytest.fixture
@@ -44,19 +44,20 @@ def server(workspace: Workspace) -> Iterator[subprocess.Popen[bytes]]:
             pytest.fail("stelle serve didn't start")
         time.sleep(0.05)
     yield process
-    if process.poll() is None:
-        process.send_signal(signal.SIGTERM if os.name == "posix" else signal.SIGINT)
-        process.wait(10)
+    stop_serve(process, workspace)
 
 
 def test_stop_stops_the_server_gracefully(
     runner: CliRunner, workspace: Workspace, server: subprocess.Popen[bytes]
 ) -> None:
+    # On Windows the venv's python.exe is a launcher, so the server is its child.
+    info = running_server(workspace)
+    assert info is not None
     result = runner.invoke(app, ["stop", "--workspace", str(workspace.root)])
     assert result.exit_code == 0, result.output
-    assert f"process {server.pid}" in result.output
+    assert f"process {info.pid}" in result.output
     assert server.wait(5) == 0
-    assert not pid_alive(server.pid)
+    assert not pid_alive(info.pid)
     assert running_server(workspace) is None
     assert not workspace.server_file.exists()
     assert not workspace.cli_file.exists()

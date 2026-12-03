@@ -7,8 +7,6 @@ Findings and fixes are listed in docs/release/v0.1.0-security.md.
 
 import json
 import logging
-import os
-import signal
 import socket
 import stat
 import subprocess
@@ -29,6 +27,7 @@ from stelle.server import runtime
 from stelle.server.auth import Credentials
 from stelle.server.runtime import running_cli
 from tests.core.helpers import SECRET_NAME, SECRET_VALUE
+from tests.serve_process import stop_serve
 from tests.server.conftest import BASE, Clients
 
 WINDOWS = sys.platform == "win32"
@@ -385,9 +384,7 @@ def live(tmp_path: Path) -> Iterator[tuple[Workspace, subprocess.Popen[bytes], P
             pytest.fail("stelle serve didn't start: " + output.read_text(errors="replace"))
         time.sleep(0.05)
     yield ws, process, output
-    if process.poll() is None:
-        process.send_signal(signal.SIGTERM if os.name == "posix" else signal.SIGINT)
-        process.wait(10)
+    stop_serve(process, ws)
 
 
 def _other_addresses() -> list[str]:
@@ -425,8 +422,7 @@ def test_live_server_is_private(
             assert stat.S_IMODE(path.stat().st_mode) == 0o600, path
         assert stat.S_IMODE(ws.state.stat().st_mode) == 0o700
 
-    process.send_signal(signal.SIGTERM if os.name == "posix" else signal.SIGINT)
-    process.wait(15)
+    stop_serve(process, ws)
     text = output.read_text(encoding="utf-8", errors="replace")
     assert cli_token not in text
     assert str(server["mcp_token"]) not in text
