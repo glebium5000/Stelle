@@ -8,6 +8,7 @@ An MCP client such as Claude Code reaches Stelle through `stelle mcp`. The bridg
 
 - Read actions run straight away.
 - Write and network actions wait for your approval, unless you've allowed that class for the session.
+- A network action whose arguments hold a `secret:` reference always waits, even with network allowed. Otherwise a client could send one of your passwords to a server it chose.
 - Destructive actions always wait.
 - The MCP token can't approve, reject, allow a class for the session or read the audit log. The server answers 403.
 - Every MCP call goes into the audit log, whether it ran, waited or failed.
@@ -18,7 +19,7 @@ So an agent whose only tools are Stelle's can ask for a change, but only you can
 
 An MCP client reads notebooks freely and changes them only through approvals.
 
-- `data_propose_cell` adds or changes a SQL cell, a chart or prose. It is a write action. The approval shows the change to the file as a diff, worked out against the file as it is when you look.
+- `data_propose_cell` adds or changes a SQL cell, a chart or prose. It is a write action. The approval shows the change to the file as a diff, worked out against the file as it is when you look. It can't add or change Python: if the file it would write has different Python cells, for example because prose holds a ```` ```python ```` fence that would become a cell, it's refused with `invalid_cell`.
 - `data_run_notebook_cell` runs one SQL cell and the SQL cells that read it. It is a write action because it remakes the cell's view in the workspace database and refreshes cached outputs. The SQL itself can only read: a cell holds one statement, checked by the same parser guard as `data_query` and by DuckDB's own parser, and it runs in the read-only instance. The step that defines the view uses a read-write connection with file access switched off.
 - `data_propose_python_cell` and `data_run_python_cell` are destructive actions, so they ask every time, whatever you've allowed for the session. A waiting run shows the code as it stands in the notebook, and approving runs the cell as it stands at that moment.
 
@@ -73,15 +74,19 @@ If you want approvals to hold, don't give the agent a shell, or keep its shell a
 | CLI | `.stelle/cli.json`, mode 0600 | `cli` |
 | MCP | `.stelle/server.json`, mode 0600 | `mcp:<client>` |
 
-Every request needs one of them. Without one the server answers 401.
+Every request needs one of them. Without one the server answers 401. A request body over 64 MB is refused with 413 once the token has been checked.
+
+`.stelle/` itself is mode 0700 on Linux and macOS. On Windows the folder and the token files each get an access list with one entry, full control for you, that inherits nothing from the folder above.
 
 The server refuses any request whose `Host` isn't `127.0.0.1:<port>` or `localhost:<port>`, so a website that points its own domain at 127.0.0.1 (DNS rebinding) gets 403. It also refuses any request with an `Origin` other than its own, so a page in another tab can't call it. The `SameSite=Strict` cookie isn't sent with requests from other sites in the first place.
 
-The UI token is swapped for the cookie on the first request and dropped from the address bar. It stays valid until the server stops, so you can open the printed link again. The access log is off, so the token isn't written to the server's output. A server started in the background by `stelle mcp` doesn't print the link at all.
+`stelle serve` opens the browser with a one-time sign-in link, described below, not the UI token. With `--no-browser` at a terminal it prints a link with the UI token instead. That token is swapped for the cookie on the first request and dropped from the address bar. It stays valid until the server stops, so you can open the printed link again. The access log is off, so neither token nor code is written to the server's output. A server started in the background by `stelle mcp` doesn't print a link at all.
 
 ### One-time sign-in links
 
-`stelle open` asks the running server for a sign-in link with the CLI token (`POST /api/session/ui-link`). The link carries a random one-time code, not the UI token. The server keeps the code in memory for five minutes. The first request with it gets the UI cookie and a redirect that drops the code from the address bar; after that, or after five minutes, the code is refused with 401 and the page says to run `stelle open` again. With `--no-browser`, or when no browser opens, the command prints the link instead.
+`stelle open`, and `stelle serve` when it opens the browser, ask the running server for a sign-in link with the CLI token (`POST /api/session/ui-link`). The link carries a random one-time code, not the UI token. The server keeps the code in memory for five minutes. The first request with it gets the UI cookie and a small page that moves on to `/`, which drops the code from the address bar. It's a page rather than a redirect because the sign-in starts from a local file, so the browser treats a redirect as coming from another site and doesn't send the `SameSite=Strict` cookie with it. After that first request, or after five minutes, the code is refused with 401 and the page says to run `stelle open` again.
+
+The link isn't passed to the browser on its command line, where other programs on the machine can read it. Stelle writes a page holding the link to `.stelle/ui/open.html`, readable by you only, and opens that file. With `--no-browser`, or when no browser opens, `stelle open` prints the link instead.
 
 ### What each token can call
 

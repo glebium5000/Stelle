@@ -43,7 +43,7 @@ Importing `stelle.data` registers the actions. Each workspace gets one `DataEngi
 | `data_explain_sql` | read | The parts of a statement, each tied to its place in the SQL. Runs nothing |
 | `data_format_sql` | read | Pretty-prints SQL |
 | `data_import_file` | write | Links or imports a file |
-| `data_create_table` | write | Saves a query result as a table; any SQL is allowed |
+| `data_create_table` | write | Saves the result of one read-only query as a table |
 | `data_export_result` | write | Writes a result to CSV, Parquet or Excel |
 | `data_attach_database` | network | Attaches Postgres, MySQL or SQLite |
 | `data_remove_source` | destructive | Drops a source's view or table, detaches it, deletes cached copies |
@@ -58,7 +58,7 @@ Results returned to an MCP caller are capped at 200 rows and 20,000 characters o
 
 ### Guard 1: the parser
 
-Guard 1 parses the SQL with sqlglot in the DuckDB dialect. It accepts one statement: `SELECT`, `WITH ... SELECT`, `VALUES`, set operations of those, `DESCRIBE`, `SUMMARIZE`, `EXPLAIN` and `SHOW`. sqlglot parses `EXPLAIN` and most `SHOW` forms as a generic command, so the guard checks the statement after `EXPLAIN` the same way and accepts only plain `SHOW` targets. It walks the whole tree for write nodes and refuses functions that change state or run SQL from a string (`query`, `checkpoint`, `json_execute_serialized_sql`, `enable_*`, `disable_*` and others). Anything it can't parse is refused. The error is `query_not_read_only` and points to `data_create_table`.
+Guard 1 parses the SQL with sqlglot in the DuckDB dialect. It accepts one statement: `SELECT`, `WITH ... SELECT`, `VALUES`, set operations of those, `DESCRIBE`, `SUMMARIZE`, `EXPLAIN` and `SHOW`. sqlglot parses `EXPLAIN` and most `SHOW` forms as a generic command, so the guard checks the statement after `EXPLAIN` the same way and accepts only plain `SHOW` targets. It walks the whole tree for write nodes and refuses functions that change state or run SQL from a string (`query`, `checkpoint`, `json_execute_serialized_sql`, `enable_*`, `disable_*` and others), and the functions that send SQL to an attached database, such as `postgres_query`, `postgres_execute`, `mysql_query`, `mysql_execute` and `sqlite_query`. Anything it can't parse is refused. The error is `query_not_read_only` and points to `data_create_table`.
 
 ### Guard 2: the read-only instance
 
@@ -105,6 +105,8 @@ Cancel calls DuckDB's `interrupt()` on the query's cursor, and the result writer
 A finished query streams from DuckDB's Arrow reader into `.stelle/cache/results/<id>.arrow`, an Arrow IPC file of zstd-compressed record batches of up to 65,536 rows. `<id>.json` beside it holds the columns with their DuckDB types, the total row count and the row where each batch starts.
 
 `page(result_id, offset, limit)` memory-maps the file and reads only the batches the slice overlaps. `page_ipc` returns the slice as Arrow IPC stream bytes for the HTTP API. The slow test pages through a 5-million-row result and checks each page grows Arrow's memory by less than 50 MB.
+
+A result file can't grow past `[data] max_result_mb` (8192). A query whose result passes it is stopped with `result_too_large`, and the error suggests a `LIMIT`, an aggregate or a higher setting. Notebook cell outputs have the same limit.
 
 Results are dropped when there are more than `[data] max_results` (50) or they're older than `[data] max_result_age_hours` (24). Pruning runs when the engine starts and after every new result. Ids are `res_` plus 12 hex characters; anything else is treated as not found.
 
@@ -163,7 +165,7 @@ Then the file is read once with `store_rejects`. Each bad row is reported with i
 
 The detected dialect is saved in `options`, so a reload reads the file the same way. Column types are sniffed again on reload.
 
-Excel files are read with python-calamine. Without a sheet, every sheet becomes its own source, named `<file>_<sheet>`. `header_row` picks the row with column names, and `header_rows` joins stacked header rows, filling merged cells across the columns they span. Each column's type comes from its cells: whole numbers become `BIGINT`, numbers `DOUBLE`, dates and datetimes their types, mixed columns text. The sheet is written to Parquet for DuckDB to read. A linked sheet keeps that Parquet in `.stelle/cache/sources/` and rebuilds it when the file changes.
+Excel files are read with python-calamine in a child process, so a damaged or hostile file can't take the server down with it. On Linux the child is capped at 4 GB of memory; macOS may refuse the cap and Windows has none. On every system it's stopped after 10 minutes. Either way the import fails with `unsupported_file` and suggests saving the sheet as CSV. Without a sheet, every sheet becomes its own source, named `<file>_<sheet>`. `header_row` picks the row with column names, and `header_rows` joins stacked header rows, filling merged cells across the columns they span. Each column's type comes from its cells: whole numbers become `BIGINT`, numbers `DOUBLE`, dates and datetimes their types, mixed columns text. The sheet is written to Parquet for DuckDB to read. A linked sheet keeps that Parquet in `.stelle/cache/sources/` and rebuilds it when the file changes.
 
 Parquet uses `read_parquet`. JSON uses `read_json` with format detection, and NDJSON uses it with `format = 'newline_delimited'`.
 
@@ -177,7 +179,7 @@ Attachments are made again every time an instance opens, since DuckDB keeps them
 
 ### Tables from queries
 
-`data_create_table` runs `CREATE TABLE <name> AS <sql>` in the read-write instance and records the SQL in `sources.yaml`. Names can't clash with an existing source or table; replacing one means removing it first, which is destructive and always needs approval.
+`data_create_table` runs `CREATE TABLE <name> AS <sql>` in the read-write instance and records the SQL in `sources.yaml`. The SQL has to pass guard 1, and DuckDB's own parser has to find exactly one `SELECT` statement in it. The connection has file access switched off, so the query can read workspace tables but not files or URLs. The same checks run when a table source is rebuilt from `sources.yaml`. Names can't clash with an existing source or table; replacing one means removing it first, which is destructive and always needs approval.
 
 ## Schema
 
@@ -351,7 +353,12 @@ Sentences come from templates, one per kind of item, with the SQL's own names in
 
 ## Paths
 
-Every path an action takes, and every path in `sources.yaml`, has to resolve, after following symlinks, inside the workspace or a folder in `[data] allowed_folders`. Paths inside `.stelle/` are refused. Exports never overwrite a file.
+Every path an action takes, and every path in `sources.yaml`, has to resolve, after following symlinks, inside the workspace or a folder in `[data] allowed_folders`. Paths inside `.stelle/` are refused, whatever their case. Exports never overwrite a file.
+
+Some paths are refused before anything touches them:
+
+- network and device paths, such as `\\server\share\file.csv`, `//server/share/file.csv` and `\\?\C:\file.csv`. On Windows, even looking one up can send your login to the server it names;
+- Windows paths relative to a drive's current folder, such as `C:data.csv`.
 
 ## Extensions offline
 
