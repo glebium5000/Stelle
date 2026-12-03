@@ -2,6 +2,77 @@
 
 Newest first. Each entry names the task it came from.
 
+## STL-10, 3 Dec 2026
+
+### Dependencies and checks
+
+- Python, in the `api` extra: ruamel.yaml 0.19 (MIT) for the collection files, h2 4.4 (MIT) so a request can ask for HTTP/2, and Brotli 1.2 (MIT) so `br` responses decode. h2 brings hpack 4.2 and hyperframe 6.1 (both MIT). Licences checked on each project's PyPI page. httpx was already a core dependency.
+- Context7 wasn't available in this session. APIs were checked against the installed packages and their type declarations, and by running them: ruamel.yaml's round-trip loader, composer and scalar types, httpx 0.29's async client, redirects, digest auth and cookie jar, and httpcore 1.0's trace events.
+- `uv run poe check` passes in three and a half minutes here: 1,407 Python tests (4 skipped, 4 slow ones left out), 164 Vitest tests and the licence check over 392 packages. The 262 API tests take about 20 seconds.
+- The server imports `stelle.api` when the extra is installed, the same way it imports `stelle.data`. Nothing else in the server changed, so the new error codes answer with HTTP 400 until someone adds them to the status table.
+
+### YAML library and file format
+
+- ruamel.yaml in round-trip mode. PyYAML drops comments and can't keep a file's layout.
+- ruamel keeps comments, key order and quoting, but writes its own spacing and list indentation. A file written by hand with other spacing would change on lines nobody edited. So an edit is rendered twice, before and after, and only the lines that differ are put into the original text. If the result doesn't read back as the request, Stelle uses ruamel's whole rendering, and after that writes the file afresh.
+- Saving a request that hasn't changed writes nothing.
+- New files: block style, two-space indent, keys in a fixed order (id, name, method, url, query, headers, body, auth, variables, settings), defaults left out, text of several lines as a literal block, no anchors, no folded lines.
+- Every scalar is read as its text. `010`, `yes` and `1e3` are strings unless the field is a number or boolean. Files are read with ruamel's composer, so no YAML tag builds an object.
+- A changed value keeps the old value's quotes. A changed line is re-spaced by ruamel. A file with aliases is rewritten whole when edited.
+- Query, headers, form fields and multipart parts are lists of rows with `name`, `value` and an optional `enabled`, so order and repeats survive.
+- Request ids are `req_` and twelve hex digits, written on first save. A request is found by path or id. Two files with one id are `request_id_conflict`.
+- Duplicate keys, unknown keys, nesting over 50 and files over 5 MB are `invalid_collection_file`. Messages give the file and line and never quote the content.
+- Hypothesis runs 150 examples for the round trip and 100 for the one-header edit, with no deadline. The two take about 7 seconds.
+
+### Variables
+
+- Folder variables sit between the collection's and the environment's. The brief names three levels and doesn't place folders.
+- A URL that starts with `/` goes after the collection's `base_url`, which is also a variable.
+- `{{secret:name}}` works inside a value and `secret:name` as a whole value. Both resolve at send time only.
+- Braces that don't hold a valid name are left alone, so JSON bodies need no escaping.
+
+### Secret host binding
+
+- The lists are in `.stelle/api/secret-hosts.json`, a private file, keyed by secret name. The secret backends differ too much to hold metadata themselves, and the env backend is read-only.
+- `*.example.com` matches subdomains at any depth and not `example.com`. `*.com` is refused. IP addresses match exactly. International names are compared in ASCII form. Ports and schemes aren't part of an entry.
+- A secret with no list goes nowhere. An unreadable file allows nothing. Deleting a secret leaves its list.
+- Setting a list is `HostBindings.set`, which takes `ui` and `cli` and refuses other actors. Only `stelle api hosts set` calls it. There is no server route yet, since nothing would use it before STL-13.
+- "A send that contains a secret always asks" had to hold without changing the dispatcher, which looks only at a call's arguments. Both send actions take `uses`, a list of `secret:<name>`. The engine refuses an MCP send that uses a secret missing from it with `secret_not_declared`. `api_read_request` returns the list to pass.
+- A URL with a username or password in it is refused with `invalid_url`.
+
+### Sending
+
+- The send runs as a core job, on its own event loop with httpx's async client. The stage brief says sync inside a job. The sync client can't be interrupted while it waits on a socket, and cancel has to stop within a second, so this departs from it.
+- Stelle follows redirects itself. "Cross-host" is read as cross-origin: a change of scheme, host or port, except `http` to `https` on default ports. The body is kept only on 307 and 308.
+- A send to Stelle's own port is refused by name for local addresses, and after a name lookup for other hosts. Ports come from `.stelle/server.json` and `.stelle/cli.json`.
+- Cookie jars are per collection and environment. A send without a collection keeps no cookies. `stelle api cookies clear` empties one.
+- Proxy and certificate variables in the environment are honoured, as with curl.
+- Header values are sent as Latin-1. Control characters and anything outside Latin-1 are `invalid_header`.
+- A JSON body is sent as its text and never parsed, so invalid JSON can be sent on purpose.
+- The `http2` setting offers HTTP/2. No test negotiates it, because the test server speaks HTTP/1.1.
+
+### Timing findings
+
+- httpcore's trace gives `connection.connect_tcp` and `connection.start_tls`, started and finished, on new connections only.
+- It has no event for the name lookup. The lookup happens inside `connect_tcp`, so `connect_ms` includes it and there is no DNS field.
+- A request on a reused connection has no connect or TLS time. The result reports those of the last connection the send opened.
+- `ttfb_ms` is the final hop's time to response headers. `total_ms` starts when the first request goes out, so it covers every redirect.
+
+### History and results
+
+- History is SQLite at `.stelle/api/history/history.sqlite` with bodies in files beside it. Search by URL text, method, status and date needs an index, which a folder of JSON files wouldn't give.
+- A body up to `max_body_mb` is kept whole. A bigger one goes to `.stelle/cache/api/` and the entry keeps the first megabyte. Both count towards `history_max_mb`.
+- A send that fails after going out raises its error and is in the history. A send refused before going out isn't, and the audit log has it.
+- Response headers and bodies are scrubbed of resolved secret values and their common encodings before they're stored. Other transformations aren't caught.
+- httpx logs each request's address at INFO and httpcore logs headers at DEBUG. A filter drops their records while a send is running. The leak test found this.
+- The core redactor hides values under keys such as `token` and `password`. `api_read_request` therefore returns `[redacted]` for a token written out in a file, and saving `[redacted]` back keeps the file's value.
+
+### Actions and command line
+
+- Three actions beyond the brief's table, all read: `api_send_status` and `api_cancel_send` for a send that outlasts the wait, and `api_request_diff` so an approval can show a save's diff without the approvals module changing.
+- Commands beyond `stelle api send`: `stelle api hosts list`, `stelle api hosts set` and `stelle api cookies clear`. Without them a secret couldn't be given a host at all.
+- `stelle api send` uses the running server when there is one and its own process otherwise. Both go through the dispatcher as `cli`.
+
 ## STL-09 review, 3 Dec 2026
 
 - Install from the release wheel, as the README says. Committing the built UI or building it at install time with Node are both worse.
