@@ -8,13 +8,31 @@ Three tools share one core:
 - **API client**: send and test API requests, with collections stored as plain files.
 - **PDF toolkit**: view, edit and sign PDFs, and check documents for signs of tampering.
 
-Status: early development. The data workbench runs in the browser: sources, a SQL editor, a results grid, profiles, query history, and notebooks with SQL cells, Python cells and charts. The API client and PDF toolkit don't exist yet.
+Version 0.1.0 has the data workbench. It runs in your browser: sources, a SQL editor, a results grid, profiles, explain, query history, and notebooks with SQL cells, Python cells and charts. The API client and PDF toolkit don't exist yet. [CHANGELOG.md](CHANGELOG.md) lists what's in each release.
+
+![The data workbench: a group-by query and its result, with the profile of the transactions table beside it](docs/screenshots/readme.png)
+
+A two and a half minute tour is in [docs/release/v0.1.0-demo.webm](docs/release/v0.1.0-demo.webm).
 
 MIT licence.
 
-## Getting started
+## Install
 
-Stelle isn't on PyPI yet. Install it from a clone. You need [uv](https://docs.astral.sh/uv/), Node.js 22.12 or later and pnpm.
+You need [uv](https://docs.astral.sh/uv/). It fetches Python 3.12 or later if you don't have it.
+
+Each GitHub release has a wheel with the web UI built in. Install it as a tool, with the `data` extra for the data workbench:
+
+```sh
+uv tool install "stelle[data] @ https://github.com/glebium5000/Stelle/releases/download/v0.1.0/stelle-0.1.0-py3-none-any.whl"
+```
+
+That puts `stelle` on your PATH. Check it with `stelle --version`.
+
+`uv tool install git+https://github.com/glebium5000/Stelle` installs the Python package without the web UI, because the built UI isn't kept in the repository. `stelle serve` then shows a page saying the UI isn't built. Use the release wheel, or build the UI from a clone as below.
+
+### From a clone
+
+You also need Node.js 22.12 or later and pnpm.
 
 ```sh
 git clone https://github.com/glebium5000/Stelle.git
@@ -24,7 +42,9 @@ pnpm -C ui build
 uv tool install ".[data]"
 ```
 
-`pnpm -C ui build` puts the web UI into the Python package, so build it before you install. Without it, `stelle serve` shows a page saying the UI isn't built.
+`pnpm -C ui build` puts the web UI into the Python package, so build it before you install.
+
+## Getting started
 
 Create a workspace and start Stelle in it:
 
@@ -104,7 +124,15 @@ stelle approvals approve ap_3f9c0a12be47 --workspace /path/to/my-work
 
 If the workspace keeps its secrets in an encrypted file, start `stelle serve` yourself so it can ask for the passphrase.
 
-Approvals stop an agent that only has Stelle's tools. They don't stop one that can also run shell commands as you. See [docs/architecture/security.md](docs/architecture/security.md).
+## What approvals protect
+
+Approvals stop an agent whose only tools are Stelle's. Through `stelle mcp` it can read freely, but a write, a network call or anything destructive waits for you, and every call it makes goes into the audit log. It can't approve its own requests or read the log, because its token isn't allowed to. `stelle audit verify` checks that no line of the log was changed, removed or reordered.
+
+Approvals don't stop an agent that can also run shell commands as you, such as Claude Code with its Bash tool. That agent can read Stelle's token files, approve requests from a pseudo-terminal, read your secrets and rewrite the audit log. If you want approvals to hold, keep the agent's shell away from `stelle` and `.stelle/`.
+
+A Python cell isn't sandboxed either. It runs as you, with your files and your network, which is why running or changing one always asks.
+
+[docs/architecture/security.md](docs/architecture/security.md) has the details, and [docs/release/v0.1.0-security.md](docs/release/v0.1.0-security.md) lists what the 0.1.0 security review found.
 
 ## Commands
 
@@ -151,4 +179,8 @@ pnpm -C ui build
 pnpm -C ui e2e
 ```
 
-Set `STELLE_E2E_ROWS` to test with a bigger transactions fixture, for example 5000000. They don't run in CI on every push; the manual E2E workflow runs them.
+They run in Chromium and Firefox. Set `STELLE_E2E_ROWS` to test with a bigger transactions fixture, for example 5000000. They don't run in CI on every push; the manual E2E workflow runs them.
+
+## Documentation
+
+[docs/index.md](docs/index.md) lists every document: the architecture pages, the design brief and spec, the decision log and the release notes.
