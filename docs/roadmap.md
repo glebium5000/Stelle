@@ -18,6 +18,18 @@ Brief: `docs/brief-data-stage1.md`.
 | STL-08 | Profile and explain panels, approvals and audit views, MCP polish | Done |
 | STL-09 | Hardening and v0.1.0 release | Done |
 
+## API client, stage 1
+
+Brief: `docs/brief-api-stage1.md`.
+
+| ID | Task | Status |
+| --- | --- | --- |
+| STL-10 | Engine: collection files, variables, secret host binding, sending, history | Issued |
+| STL-11 | Import and export | Planned |
+| STL-12 | OAuth 2.0, SigV4 and MCP tools | Planned |
+| STL-13 | API view in the UI | Planned |
+| STL-14 | Hardening and v0.2.0 release | Planned |
+
 ## Later
 
-API client stage 1, PDF toolkit stage 1, then the deeper stages of each tool.
+PDF toolkit stage 1, then the deeper stages of each tool.

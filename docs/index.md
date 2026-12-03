@@ -18,7 +18,8 @@ This page lists every document in the repository and what it covers. Start with 
 ## Design and plans
 
 - [Core spec](spec-core.md): the shared core, server and web app that every tool uses.
-- [Data workbench brief, stage 1](brief-data-stage1.md): what stage 1 delivers and when it's done.
+- [Data workbench brief, stage 1](brief-data-stage1.md)
+- [API client, stage 1 brief](brief-api-stage1.md): what stage 1 delivers and when it's done.
 - [Roadmap](roadmap.md): tasks and their status.
 - [Decisions](decisions.md): decisions made along the way, newest first.
 - [Design](design.md): the look of the web UI and its tokens.
