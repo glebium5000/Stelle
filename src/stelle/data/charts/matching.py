@@ -174,6 +174,12 @@ class Fit:
     missing: list[str]
     score: float
 
+    def candidates(self, slot: str) -> list[str]:
+        for guess in self.guesses:
+            if guess.slot == slot:
+                return guess.candidates
+        return []
+
     @property
     def fits(self) -> bool:
         return not self.missing
@@ -204,11 +210,13 @@ def match(
     """
     stats = stats or {}
     scores: dict[tuple[int, int], tuple[float, bool, bool]] = {}
+    could: dict[int, list[tuple[float, int]]] = {}
     for s, slot in enumerate(template.slots):
         for c, column in enumerate(columns):
             if fit(slot, column.type) <= 0:
                 continue
             scored = _score(slot, column, stats.get(column.name))
+            could.setdefault(s, []).append((-scored[0], c))
             # An optional slot is only guessed when the column's name asks for it:
             # a wrong column there changes the chart without anyone picking it.
             if slot.required or scored[1]:
@@ -252,6 +260,7 @@ def match(
     extras = 0
     for s, slot in enumerate(template.slots):
         c = column_of.get(s)
+        candidates = [columns[i].name for _, i in sorted(could.get(s, []))]
         if c is None:
             mapping[slot.name] = None
             if slot.required:
@@ -259,7 +268,9 @@ def match(
                 reason = f"{slot.title}: needs {needs(slot)}, and there isn't one free"
             else:
                 reason = f"{slot.title}: left empty"
-            guesses.append(SlotGuess(slot=slot.name, column=None, reason=reason))
+            guesses.append(
+                SlotGuess(slot=slot.name, column=None, reason=reason, candidates=candidates)
+            )
             continue
         column = columns[c]
         score, named, used_stats = scores[(s, c)]
@@ -273,6 +284,7 @@ def match(
                 slot=slot.name,
                 column=column.name,
                 reason=_reason(slot, column, named, stats.get(column.name), used_stats),
+                candidates=candidates,
             )
         )
     required = sum(1 for slot in template.slots if slot.required)

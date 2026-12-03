@@ -273,6 +273,9 @@ class SlotGuess(BaseModel):
     reason: str
     """Why, such as "amount: `txn_amount`, a number, looks like an amount"."""
 
+    candidates: list[str] = []
+    """Every column whose type the slot takes, best first. Left out for MCP clients."""
+
 
 class TemplateMatch(BaseModel):
     """How a template fits one cell's columns."""

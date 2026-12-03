@@ -83,6 +83,8 @@ def test_an_mcp_listing_is_trimmed_to_what_a_model_needs(
     assert len(for_mcp["matches"]) == len(for_ui["matches"]) == 15
     assert all(m["template"]["notes"] is None for m in for_mcp["matches"])
     assert all(s["names"] == [] for m in for_mcp["matches"] for s in m["template"]["slots"])
+    assert all(g["candidates"] == [] for m in for_mcp["matches"] for g in m["guesses"])
+    assert any(g["candidates"] for m in for_ui["matches"] for g in m["guesses"])
     assert any(m["template"]["notes"] for m in for_ui["matches"])
     assert (
         len(json.dumps(ok(dispatcher.call("data_list_chart_templates", {}, MCP)))) < MCP_MAX_CHARS

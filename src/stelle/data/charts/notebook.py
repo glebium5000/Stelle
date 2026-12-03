@@ -224,6 +224,9 @@ def _cap_for_mcp(out: ListChartTemplatesOut) -> None:
     for info in [*out.templates, *(m.template for m in out.matches)]:
         info.notes = None
         info.slots = [s.model_copy(update={"names": []}) for s in info.slots]
+    for found in out.matches:
+        for guess in found.guesses:
+            guess.candidates = []
 
     def size() -> int:
         return len(json.dumps(out.model_dump(mode="json"), ensure_ascii=False))

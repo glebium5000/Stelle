@@ -141,6 +141,23 @@ def test_an_optional_slot_stays_empty_unless_a_name_asks_for_it() -> None:
     assert named.score > plain.score
 
 
+def test_each_slot_lists_the_columns_it_could_take_best_first() -> None:
+    """The gallery's column pickers offer these, so a wrong type can't be picked."""
+    template = TEMPLATES["waterfall"]
+    found = match(
+        template,
+        cols(qty="BIGINT", note="VARCHAR", line_item="VARCHAR", amount="DOUBLE", day="DATE"),
+    )
+    assert found.candidates("label")[:2] == ["line_item", "note"]
+    assert found.candidates("amount")[0] == "amount"
+    assert "day" not in found.candidates("amount") + found.candidates("label")
+    # The optional slot stays empty without a name that asks for it, but can still be picked.
+    assert found.mapping["order"] is None
+    assert "qty" in found.candidates("order")
+    none = match(TEMPLATES["anomaly_bands"], cols(a="VARCHAR", b="DOUBLE"))
+    assert none.candidates("time") == []
+
+
 def test_a_required_slot_is_filled_by_passing_columns_along() -> None:
     """`n` scores best for x, but y can take nothing else, so x moves to `d`."""
     template = TEMPLATES["scatter_trend"].model_copy(
