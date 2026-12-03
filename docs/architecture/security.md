@@ -113,6 +113,10 @@ The UI and CLI act as you, so they can do the same things, except where a route 
 
 The database dialog in the UI saves a typed password with `PUT /api/secrets/{name}`. The value goes straight into the workspace's secret store and the response holds only the reference, `secret:<name>`. The dialog then sends that reference to `data_attach_database`, so the password never appears in an action call, the approval queue or the audit log. `GET /api/secrets` lists the names, never the values. Both routes take the UI token only. A workspace on the `env` backend can't save secrets this way, since that store is read-only.
 
+### The sign-in callback
+
+`GET /oauth/callback` is the one address that takes no Stelle token. An OAuth 2.0 provider sends your browser there after you sign in, and that redirect carries no token or cookie Stelle could check. Instead, its `state` has to match one a sign-in from the UI or CLI handed out: 32 random bytes, compared in constant time, accepted once and only within ten minutes. Any other request gets a page saying the sign-in didn't finish, and nothing is exchanged. The route only passes `state`, `code` and the provider's error to the core. Starting a sign-in and reading its status need the UI or CLI token; MCP clients get 403.
+
 ### Cookies and ports
 
 Browsers don't separate cookies by port. Any other program serving pages on 127.0.0.1 that your browser visits receives the cookie, and with it the UI token. The cookie's name includes the port, so two Stelle servers don't overwrite each other's.
@@ -129,6 +133,8 @@ Secrets are stored in the OS keychain, environment variables or an encrypted fil
 - the server's log.
 
 Tests run calls that leak a known secret on purpose and check that it appears in none of these.
+
+A value that is only `{{...}}` references, such as `{{token}}` or `{{secret:name}}`, isn't a secret: it names one. The redactor leaves it alone, so MCP clients see a request's references as written.
 
 When an MCP client passes a password as plain text, the approval file keeps `[redacted]` and the real value stays in the server's memory. If the server restarts before you approve, approving fails with `approval_expired` and the client has to ask again, using `secret:<name>`.
 
@@ -190,9 +196,27 @@ So a client can't get a secret out by pointing a variable at it after you approv
 
 `tests/api/test_secret_leaks.py` sends secrets in every place a request can hold one and searches results, errors, approvals, the audit log, the history, stored bodies, every file under the workspace and the logs for their values.
 
+### OAuth 2.0 tokens
+
+A token is a secret like any other, named `oauth-<collection>-<hash>`, and its refresh token is beside it with `-refresh`. Stelle writes it to the secret store and nowhere else: not to collection files, the history, the audit log, approvals, results, errors or logs. `.stelle/api/oauth-tokens.json` holds when each token expires, never the token. Saving a token is refused when the store is read-only, and when a secret of that name exists that isn't a token, so a token can't overwrite your own secret.
+
+A token's host list starts with the token URL's host. When you send the request, or sign in, from the UI or CLI, the API's host is added too. When the fetch was for an MCP client's send, it isn't: the client wrote the request, so it could have picked the API's host. You add it with `stelle api hosts set` if you want it. The client secret is checked against its own list before it goes to the token URL. A token URL on Stelle's own server is refused.
+
+An MCP client can send with a stored token, and is asked each time, because `uses` has to name the token. It can't start a browser sign-in: the core refuses any actor other than the UI and CLI, and so does the route.
+
+### SigV4 keys
+
+The access key, secret key and session token are secrets with host lists like any other. The secret key never goes on the wire; the signature made with it does. The history shows the access key as its reference and the signature as `[redacted]`, and signatures are scrubbed from responses, since one works for several minutes. A redirect to another origin drops the signature.
+
+### Credentials written out in request files
+
+A token or password pasted straight into a request file isn't a secret reference, so the redactor's key rules miss it when its key is something like an API key's `value`. Stelle finds these by where they sit in the request model instead: the secret fields of each auth type, and header, query, form, multipart and variable rows with a credential's name. MCP clients get them as `[redacted]` from `api_read_request` and in save diffs. They're sent as written, and hidden in the history and scrubbed from responses for everyone.
+
+`stelle api secrets move` puts one in the secret store, with a host list, and leaves `{{secret:name}}` in the file. MCP clients can't call it.
+
 ### Stelle's own server
 
-A send to the port Stelle's server listens on is refused with `own_server_refused`. The server's API is where approvals are given, and refusing these sends keeps an agent from using the API client to call it. Local names and addresses are refused outright. Other hosts on that port are looked up and refused if they resolve to this machine. Each redirect is checked the same way.
+A send to the port Stelle's server listens on is refused with `own_server_refused`. The server's API is where approvals are given, and refusing these sends keeps an agent from using the API client to call it. Local names and addresses are refused outright. Other hosts on that port are looked up and refused if they resolve to this machine, which catches a name that points at 127.0.0.1 and numeric forms such as `2130706433`. Each redirect and each OAuth token URL is checked the same way.
 
 ### What it doesn't cover
 

@@ -26,7 +26,7 @@ Brief: `docs/brief-api-stage1.md`.
 | --- | --- | --- |
 | STL-10 | Engine: collection files, variables, secret host binding, sending, history | Done |
 | STL-11 | Import and export | Planned |
-| STL-12 | OAuth 2.0, SigV4 and MCP tools | Planned |
+| STL-12 | OAuth 2.0, SigV4 and MCP tools | Done |
 | STL-13 | API view in the UI | Planned |
 | STL-14 | Hardening and v0.2.0 release | Planned |
 

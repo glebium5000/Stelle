@@ -2,6 +2,54 @@
 
 Newest first. Each entry names the task it came from.
 
+## STL-12, 3 Dec 2026
+
+### Dependencies and checks
+
+- Authlib 1.9.11 (BSD-3-Clause) in the `api` extra, for OAuth 2.0. It brings joserfc 1.8.0 (BSD-3-Clause); cryptography was already a dependency. Licences checked on each project's PyPI page.
+- Stelle uses Authlib's protocol helpers only: building the sign-in address, the token request body, the S256 code challenge and the token's expiry. Its httpx client isn't used. That client now prefers a separate `httpx2` package and warns with plain httpx, and Stelle needs its own client anyway, for host lists, the own-server check, quiet logging and its TLS settings.
+- Context7 wasn't available in this session. APIs were checked against the installed packages: Authlib's `prepare_grant_uri`, `prepare_token_request`, `create_s256_code_challenge` and `OAuth2Token`, and httpx's request building. Authlib ships no type information, so `oauth.py` turns off pyright's unknown-type checks for its calls.
+
+### SigV4
+
+- Stelle has its own signer, `sigv4.py`, about 200 lines with no dependencies. Compared: botocore 1.44.18 (Apache-2.0) is a 17 MB wheel and brings jmespath, python-dateutil and urllib3. requests-aws4auth 1.4.0 (MIT) is 25 KB but needs requests (Apache-2.0) with charset-normalizer, idna, urllib3 and certifi, and signs `requests` objects, not httpx ones.
+- Tested against AWS's SigV4 test suite: 34 cases in `tests/api/fixtures/sigv4/`, copied unchanged from botocore 1.44.18's source distribution (`tests/unit/auth/aws4_testsuite`, which came from awslabs/aws-c-auth), with its Apache-2.0 `LICENSE` and `NOTICE`. `SOURCE.md` there records this. All 34 pass, including the four botocore's own test skips.
+- The signature is made in the engine's request builder, after variables and after redirect handling has set the headers, for every hop. A redirect to another origin isn't signed.
+- Signed headers: everything but `Authorization`, `User-Agent`, `Expect`, `Connection` and `X-Amzn-Trace-Id`, which proxies and the HTTP stack may change. The session token is signed.
+- A signature is scrubbed from responses as well as hidden in the history. It can be replayed for a few minutes, and the leak test caught an echo server returning it.
+
+### OAuth 2.0 tokens
+
+- A token is stored as the secret `oauth-<collection>-<12 hex digits>`, the hash of the collection, grant, token and authorisation URLs, client id, sorted scopes and audience, with variables filled in. The client secret isn't in the hash, so changing it keeps the token. Requests with the same settings share a token, and a different token URL never does. The refresh token is `<name>-refresh`.
+- `.stelle/api/oauth-tokens.json` keeps the metadata: collection, grant, token host, token type, scope, when it was got, when it expires and whether there's a refresh token. Never a token.
+- Saving refuses a read-only store (`secret_store_read_only`) and a name already used by a secret that isn't a token (`secret_exists`).
+- A token's host list starts with the token URL's host. The API's host is added when the UI or CLI caused the fetch, by a send or a sign-in. A fetch for an MCP client's send adds only the token host, since the client chose the request's URL. A later send by the user doesn't widen the list either; only `stelle api hosts set` does. The refresh token's list is the token host.
+- A stored token is refreshed when it expires within 60 seconds. Client credentials with no refresh token get a new token. If the API answers 401 to a stored token, Stelle gets a new one and sends once more, with a warning on the result. A 401 to a fresh token is returned as it is.
+- `uses` for an OAuth request is the token's name and the token-side secrets such as the client secret. The token's name has to be declared, so every MCP send with a token asks.
+- Client authentication is HTTP Basic by default, as RFC 6749 section 2.3.1 prefers, or in the body with `client_auth: body`. Token URLs aren't redirected through, and need not be `https`.
+
+### Sign-in and the callback route
+
+- The redirect address is `http://127.0.0.1:<port>/oauth/callback` on the running server. `/oauth/callback` is exempt from Stelle's token check, because the provider's redirect carries none, and the SameSite=Strict cookie isn't sent on a cross-site navigation. The host and origin checks still apply.
+- `state` is 32 random bytes and the PKCE verifier 48, both from `secrets.token_urlsafe`. A sign-in lasts ten minutes and its `state` is accepted once, compared in constant time. A forged, reused or late `state` is `oauth_state_invalid`. Up to 50 sign-ins are kept in memory, so a restarted server forgets them.
+- Starting a sign-in is `ApiEngine.start_login`, which refuses actors other than `ui` and `cli` before reading anything. Routes: `POST /api/oauth/logins`, `GET /api/oauth/logins/{id}` and `GET /api/oauth/token-status`, all UI and CLI only. Starting one is audited as `api_oauth_login` when `log_ui_and_cli` is on.
+- `stelle api auth login` needs the server running, opens the browser, prints the address if it can't, and polls once a second. `stelle api auth status` works without the server and, with no request, lists every token.
+
+### Credentials written out in files
+
+- Literals are found by place in the request model, not by key name: each auth type's secret fields, and header, query, form, multipart, variable and URL parameter rows whose name is `Authorization`, `Cookie`, `Proxy-Authorization` or one the core's redactor treats as secret. A value with any `{{...}}` in it isn't a literal, and neither is a scheme word on its own.
+- The core redactor no longer hides a value that is only `{{...}}` references. `api_read_request` returns `{{secret:name}}` as written, and saves no longer rewrite it to `secret:name`, so a file keeps what you wrote.
+- `api_read_request` lists literals in `written_out`, each a field path and a label. It isn't called `literal_secrets` because the redactor hides any key with "secret" in its name.
+- Saving `[redacted]` back keeps the file's value for rows (by position and name, then name) and URL parameters, as well as plain keys.
+- Literal credentials are now hidden in the history and the sent request for every caller, and scrubbed from responses. STL-10 showed them to the UI and CLI there.
+- Moving one: `move_to_secret_store` in `move.py`, UI and CLI only, audited as `api_move_secret`. It refuses a taken name, a read-only store and a field with no literal, and undoes the stored secret and its hosts if the file can't be saved. Routes and the CLI write the audit entry, as `stelle api hosts set` does.
+
+### Other changes
+
+- New error codes: `invalid_auth`, `oauth_token_failed`, `oauth_login_required`, `oauth_login_failed`, `oauth_state_invalid`, `login_not_found`, `secret_exists` and `literal_not_found`. The server's status table maps them, and the not-found ones are 404.
+- `actions.py` and `cli/api.py` are shared with STL-11. Their changes are added blocks at the end, plus small edits: `api_read_request`'s body, the save and diff results, two docstrings and the `uses` line. In `server/app.py`: the callback exemption, the status entries and the router.
+- `tests/api/server.py`'s `running()` takes an app factory, so the fake provider and Stelle's own server can run the same way.
+
 ## Chart gallery, 3 Dec 2026
 
 - The data workbench gets a chart template library: around 30 to 40 templates grouped by use (fraud and AML, product and games, finance, general), rather than as many as possible.

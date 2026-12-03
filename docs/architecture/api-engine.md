@@ -22,6 +22,13 @@ There is no UI for it yet. You use it through `stelle api send`, the actions ove
 | `cookies.py` | One cookie jar per collection and environment |
 | `history.py` | Send history in SQLite, with response bodies beside it |
 | `results.py` | The models a send produces: the request as sent, the response, timing and the history entry |
+| `literals.py` | Finds credentials written out in a request file, by where they sit, and hides them |
+| `move.py` | Moves a written-out credential into the secret store |
+| `oauth.py` | OAuth 2.0: getting, storing and refreshing tokens, and browser sign-in with PKCE |
+| `sigv4.py` | AWS Signature Version 4 |
+| `quiet.py` | Silences httpx, httpcore and Authlib logging while a request or token call is in flight |
+
+Routes that aren't actions are in `src/stelle/server/api_routes.py`: browser sign-in, token status, moving a credential, and `/oauth/callback`.
 
 ## Actions
 
@@ -135,9 +142,19 @@ The result is read back and compared with the request before it's saved. If it d
 
 ### Hidden values
 
-The core's redactor hides any value under a key such as `token` or `password` that isn't a `secret:` reference. So `api_read_request` shows a bearer token written out in a file as `[redacted]`, and the save diff does too. A caller that reads a request, changes something else and saves it sends `[redacted]` back. Saving keeps the value the file has there. With nothing to keep, the save is refused with `invalid_arguments`.
+A credential written out in full in a request file, rather than as `{{secret:name}}`, is a literal. `literals.py` finds them by where they sit, not by their key's name:
 
-A token that is only `{{secret:name}}` is returned as `secret:name`, which the redactor leaves alone. A token that is a plain variable, such as `{{token}}`, is hidden like any other value under that key.
+- the secret fields of each auth type: a bearer token, a basic or digest password, an API key's `value`, an OAuth client secret, and the AWS keys and session token;
+- header rows named `Authorization`, `Cookie`, `Proxy-Authorization`, or a name the redactor treats as secret, such as `X-Api-Key`;
+- query rows, form fields, multipart text parts and request variables with such a name, and query parameters with such a name written into the URL.
+
+A value is a literal when it has text other than an auth scheme word such as `Bearer`, and no `{{...}}` in it. `{{token}}`, `{{secret:name}}` and `Bearer {{token}}` aren't. A value built from variables is judged where those variables are defined.
+
+`api_read_request` returns references as written and lists each literal in `written_out`, as a field path such as `auth.token`, `headers[0]` or `url.api_key` with a label. MCP clients get each literal as `[redacted]`. The UI and CLI get the file as it is, apart from what the core's redactor hides by key.
+
+A caller that reads a request, changes something else and saves it sends `[redacted]` back. Saving keeps the value the file has there: under the same key, in the row with the same name (the one at the same position first), or in the URL parameter with the same name. With nothing to keep, the save is refused with `invalid_arguments`. The diff `api_request_diff` and `api_save_request` return to an MCP client hides every literal in the file, before and after, including lines the save doesn't touch.
+
+`move_to_secret_store` in `move.py` takes one of those fields, saves its value as a new secret, sets the hosts the secret may go to, and writes `{{secret:name}}` in its place, keeping a scheme word before it. The save goes through the collection store, so only that line changes. It's for the UI and CLI only, and refuses a name already in the store and a read-only store. `stelle api secrets move` and `POST /api/requests/move-secret` call it.
 
 ## Variables
 
@@ -174,7 +191,7 @@ A send goes through these steps, and the first four finish before anything touch
 1. Load the request with its collection, folders and environment, and work out its auth and settings.
 2. Fill in the variables. This gives the plan: every field with its secrets still as names.
 3. From an MCP client, check that every secret the plan uses is named in the call's `uses`. See [Secret host binding](security.md#secret-host-binding).
-4. Resolve the secrets, build the request and its masked twin, check each secret against its allowed hosts, and refuse Stelle's own server.
+4. Resolve the secrets, get or refresh an OAuth token if the auth needs one, build the request and its masked twin, check each secret against its allowed hosts, and refuse Stelle's own server.
 5. Run the exchange as a job, so it can be waited for and cancelled.
 
 `api_send_saved` and `api_send` wait up to `wait_seconds`, 30 by default. A send that takes longer comes back as `running` with its `send_id`. A send that fails raises its error, and is in the history either way.
@@ -202,9 +219,62 @@ Files for multipart and binary bodies are read only from inside the workspace or
 | `basic` | `Authorization: Basic <base64 of user:password>` |
 | `api_key` | The key as a header, or as a query parameter with `add_to: query` |
 | `digest` | Answers the server's challenge, sending the request again with the answer |
+| `oauth2` | `Authorization: Bearer <token>`, with a token Stelle gets and keeps. See below |
+| `aws_sigv4` | `Authorization: AWS4-HMAC-SHA256 ...`, `X-Amz-Date` and, when set, `X-Amz-Security-Token` |
 | `none` | Nothing, even when a level above sets auth |
 
 A request's auth is its own, or the nearest folder's, or the collection's. A header row named `Authorization` wins over auth.
+
+Written out in full, a credential is sent as written and hidden everywhere else: in the request kept in the history, and in the response if the server echoes it back.
+
+### OAuth 2.0
+
+```yaml
+auth:
+  type: oauth2
+  grant: client_credentials        # or authorization_code
+  token_url: https://id.example.com/oauth/token
+  authorization_url: https://id.example.com/authorize   # authorization_code only
+  client_id: stelle
+  client_secret: "{{secret:id_client}}"
+  scopes: [read, write]
+  audience: https://api.example.com
+  client_auth: basic               # or body
+```
+
+Authlib builds the token requests and the sign-in address. Stelle sends them with its own httpx client, so the same checks apply as to any send: the client secret goes only to the hosts on its list, and a token URL on Stelle's own server is refused. Redirects from the token URL aren't followed.
+
+A token is a secret named `oauth-<collection>-<12 hex digits>`. The digits are a hash of the collection, grant, token and authorisation URLs, client id, scopes and audience, with variables filled in. Two requests with the same settings share a token. Changing the client secret keeps it. A different token URL never shares it. The refresh token, when there is one, is the same name with `-refresh`. `.stelle/api/oauth-tokens.json` keeps each token's collection, grant, token host, scope and expiry, never the token.
+
+Before a send, Stelle uses the stored token unless it expires within 60 seconds. Then it refreshes it with the refresh token, or for client credentials gets a new one. For the authorisation code grant with no usable token, the send fails with `oauth_login_required`. If the API answers 401 to a stored token, Stelle gets a new one and sends once more. A 401 to a token it has just got isn't retried.
+
+A token gets a host list when it's saved: the token URL's host, and the API's host when the UI or CLI caused the fetch. A token fetched for an MCP client's send goes only to the token host until the user adds more with `stelle api hosts set`. The refresh token goes only to the token host.
+
+`uses` for a request with OAuth 2.0 auth holds the token's name and the client secret. `api_read_request` lists both. Every send that uses a token is a send with a secret, so an MCP client is asked each time.
+
+Browser sign-in, the authorisation code grant with PKCE, is for the UI and CLI only:
+
+1. `POST /api/oauth/logins` with the request returns a `login_id` and the address to open. The address holds a random `state` and an S256 code challenge. The verifier stays in the server's memory.
+2. The provider sends the browser back to `http://127.0.0.1:<port>/oauth/callback`. The route takes no Stelle token. It hands `state`, `code` and any error to `OAuthLogins.complete`, which accepts each `state` once, within ten minutes, and exchanges the code.
+3. `GET /api/oauth/logins/<login_id>` says whether it's `waiting`, `done`, `failed` or `expired`.
+
+`stelle api auth login` does all three, opening the browser and waiting. It needs the server running. `stelle api auth status` and `GET /api/oauth/token-status` show "token set, expires at ...", never the token.
+
+### SigV4
+
+```yaml
+auth:
+  type: aws_sigv4
+  access_key: "{{secret:aws_key}}"
+  secret_key: "{{secret:aws_secret}}"
+  session_token: "{{secret:aws_session}}"   # optional
+  region: eu-west-2
+  service: execute-api
+```
+
+`sigv4.py` signs each request just before it goes out, after variables are filled in and after the redirect handling has set the headers. So a redirect to the same origin is signed again for its new address, and one to another origin isn't signed at all. The signed headers are all but `Authorization`, `User-Agent`, `Expect`, `Connection` and `X-Amzn-Trace-Id`. The payload hash is of the body as sent. S3 gets `X-Amz-Content-SHA256` and its path as sent; other services get the path normalised and encoded again, as AWS does.
+
+The history keeps `Authorization` with the access key as `secret:<name>` and `Signature=[redacted]`, and the session token header as its reference. A signature works for a while, so it's also scrubbed from responses.
 
 ### Settings
 
@@ -237,7 +307,7 @@ The files are readable by you only. `stelle api cookies clear <collection> [--en
 
 ### Stelle's own server
 
-A send whose address leads to the port Stelle's server listens on is refused with `own_server_refused`. Otherwise an agent could call the server's API, which takes its approvals. The ports come from `.stelle/server.json` and `.stelle/cli.json`. A local name such as `localhost` or `127.0.0.1` is refused outright. Any other host on that port is looked up first and refused if it resolves to this machine.
+A send whose address leads to the port Stelle's server listens on is refused with `own_server_refused`. Otherwise an agent could call the server's API, which takes its approvals. The ports come from `.stelle/server.json` and `.stelle/cli.json`. A local name such as `localhost` or `127.0.0.1` is refused outright. Any other host on that port is looked up first and refused if it resolves to this machine. The same goes for redirects, for an OAuth token URL, and for addresses written as `[::1]`, `[::ffff:127.0.0.1]`, `127.1` or a single number such as `2130706433`.
 
 ### Timing
 
@@ -286,6 +356,7 @@ Cookie values are kept as they are, in the history and the jars. They come from 
 - In a JSON body, every array is cut to its first 200 items. `raw: true` returns the text as it is.
 - The note beside the body says what was left out and how to get it.
 - The values of `Authorization`, `Cookie`, `Set-Cookie` and `Proxy-Authorization` are `[redacted]`, in the request and the response.
+- A credential written out in a request file is `[redacted]` in `api_read_request` and in save diffs. See [Hidden values](#hidden-values).
 - Binary bodies aren't included.
 
 The UI and CLI get up to 2,000,000 characters, the headers as they are, and binary bodies base64-encoded up to 2 MB.
@@ -297,11 +368,16 @@ stelle api send <collection>/<path> [--env name] [--json]
 stelle api hosts list [--json]
 stelle api hosts set <secret> [host ...]
 stelle api cookies clear <collection> [--env name]
+stelle api auth login <collection>/<path> [--env name] [--no-browser]
+stelle api auth status [<collection>/<path>] [--env name] [--json]
+stelle api secrets move <collection>/<path> <field> <name> --host <host> [--host <host> ...]
 ```
 
 `stelle api send` goes through the running server when there is one, so it shares that server's history and cookies. Otherwise it runs in the command's own process. Either way it goes through the dispatcher as `cli`. It prints the request line, the status line, the response headers and the body. `--json` prints the whole result.
 
 `stelle api hosts set` replaces the hosts a secret may be sent to. With no hosts, the secret may go nowhere.
+
+`stelle api auth status` with no request lists every token Stelle keeps. `stelle api secrets move` takes a field as `api_read_request` lists it in `written_out`.
 
 ## Settings
 
@@ -329,9 +405,21 @@ history_max_mb = 500
 | `invalid_url`, `invalid_header`, `invalid_body` | The request can't be sent as written |
 | `request_failed`, `request_timed_out`, `too_many_redirects` | The send went out and didn't finish |
 | `send_not_found` | No send with that id is in the history |
+| `invalid_auth` | Auth that can't be used as written, such as SigV4 with no region, or sign-in for a grant that has none |
+| `oauth_token_failed` | The token URL refused the request or answered with something that isn't a token |
+| `oauth_login_required` | The request needs a browser sign-in first |
+| `oauth_login_failed` | The provider sent the browser back with an error |
+| `oauth_state_invalid` | A sign-in callback with a `state` Stelle didn't hand out, already used, or older than ten minutes |
+| `login_not_found` | No sign-in with that id |
+| `secret_exists` | Moving a credential to a secret name that's taken |
+| `literal_not_found` | Moving a field that holds no written-out credential |
 
 ## Tests
 
 `tests/api/server.py` is a FastAPI server the tests send to, started once per run on a free port: echo, redirects and a loop, each auth type, cookies, gzip and Brotli, chunked and slow responses, large bodies, an image, binary and invalid JSON. A second copy runs over TLS with a certificate nothing trusts.
+
+`tests/api/oauth_server.py` is a fake OAuth 2.0 provider: client credentials, sign-in with PKCE and automatic consent, refresh, tokens that expire on demand, a wrong `state` or a refusal on the way back, and a resource that answers 401. Tests drive sign-in with httpx following redirects, through Stelle's server running for real.
+
+`tests/api/fixtures/sigv4/` holds AWS's SigV4 test suite, 34 cases, copied from botocore's source distribution with its Apache-2.0 licence. `SOURCE.md` there says where it came from. Signed sends are also checked by signing again what the test server received.
 
 `tests/api/test_secret_leaks.py` sends secrets in every place a request can hold one, to a server that echoes them back, then searches every result, error, approval, audit entry, history entry, stored body, file under the workspace and log record for the values.
