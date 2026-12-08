@@ -82,3 +82,31 @@ test("a file source says whether it is linked or imported", () => {
   expect(sourceDetail(crm)).toBe("postgres");
   expect(sourceDetail({ ...crm, status: "unavailable" })).toBe("unavailable");
 });
+
+test("an unavailable source says why under the tree", () => {
+  const missing: SchemaOut = {
+    ...schema,
+    sources: [
+      {
+        name: "transactions",
+        kind: "parquet",
+        mode: "link",
+        status: "unavailable",
+        error: "There's no file at data/transactions.parquet.",
+        tables: [],
+      },
+    ],
+  };
+  renderWithClient(
+    <SourcesPanel
+      data={missing}
+      loading={false}
+      error={null}
+      onAdd={() => {}}
+      onQueryTable={() => {}}
+      onProfileTable={() => {}}
+    />,
+  );
+  const list = screen.getByRole("list", { name: "Unavailable sources" });
+  expect(list.textContent).toContain("There's no file at data/transactions.parquet.");
+});

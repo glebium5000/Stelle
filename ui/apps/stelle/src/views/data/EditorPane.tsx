@@ -72,6 +72,7 @@ export function EditorPane({
   const running = run.result.status === "running";
   const viewRef = useRef<EditorView | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const tabListRef = useRef<HTMLDivElement | null>(null);
   const onRunRef = useRef(onRun);
   onRunRef.current = onRun;
   const onCancelRef = useRef(onCancel);
@@ -127,13 +128,22 @@ export function EditorPane({
     }
   }, [run.result, run.baseSql, run.span]);
 
+  useEffect(() => {
+    const tabsEls = tabListRef.current?.querySelectorAll<HTMLElement>("[data-tab-id]") ?? [];
+    const selected = [...tabsEls].find((el) => el.dataset.tabId === active);
+    selected?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [active]);
+
   return (
     <div className="flex h-full min-h-0 flex-col bg-surface">
       <div className="flex h-8 shrink-0 items-stretch border-line border-b bg-raised">
         <div
+          ref={tabListRef}
           role="tablist"
           aria-label="Editor tabs"
-          className="flex min-w-0 items-stretch overflow-x-auto"
+          // No scrollbar: Windows draws a full one with arrow buttons inside this 32px strip.
+          // Tabs past the edge scroll with the wheel, and the active one scrolls into view.
+          className="flex min-w-0 items-stretch overflow-x-auto overflow-y-hidden [scrollbar-width:none]"
         >
           {tabs.map((t) => {
             const isActive = t.id === active;
@@ -141,6 +151,7 @@ export function EditorPane({
             return (
               <div
                 key={t.id}
+                data-tab-id={t.id}
                 className={cn(
                   "group flex shrink-0 items-center gap-1 border-line border-r pr-1 pl-2.5 text-sm",
                   isActive
