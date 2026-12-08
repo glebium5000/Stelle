@@ -111,6 +111,14 @@ def api_router(
     def login_status(login_id: str, caller: Caller = as_user) -> LoginStatus:  # pyright: ignore[reportUnusedFunction]
         return engine().logins.status(login_id)
 
+    @router.post("/api/oauth/tokens")
+    def fetch_token(body: LoginIn, caller: Caller = as_user) -> TokenStatusOut:  # pyright: ignore[reportUnusedFunction]
+        """Get a new client credentials token now. Returns its status, never the token."""
+        args = {"request": body.request, "environment": body.environment or ""}
+        with dispatcher.user_change(caller.actor, "api_oauth_token", args, ActionClass.NETWORK):
+            status = engine().fetch_token(body.request, body.environment, caller.actor)
+        return TokenStatusOut(**status.model_dump(), summary=status.describe())
+
     @router.get("/api/oauth/token-status")
     def token_status(  # pyright: ignore[reportUnusedFunction]
         request: str, environment: str | None = None, caller: Caller = as_user

@@ -192,3 +192,12 @@ def running() -> Generator[Provider]:
     with server.running(make=lambda port: create_app(provider)) as started:
         provider.url = started.url
         yield provider
+
+
+if __name__ == "__main__":
+    # For the browser tests: serve until stopped, and print the address.
+    import threading
+
+    with running() as started:
+        print(started.url, flush=True)
+        threading.Event().wait()
