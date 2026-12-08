@@ -27,6 +27,13 @@ export {
   CommandList,
 } from "./components/command";
 export {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "./components/context-menu";
+export {
   type ColumnVisibilityState,
   DataGrid,
   type DataGridProps,
