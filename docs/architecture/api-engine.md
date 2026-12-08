@@ -287,6 +287,8 @@ Some providers need the redirect address registered exactly, port included. `[ap
 
 `stelle api auth login` does all three, opening the browser and waiting. It needs the server running. `stelle api auth status` and `GET /api/oauth/token-status` show "token set, expires at ...", never the token.
 
+For the client credentials grant, `POST /api/oauth/tokens` with the request gets a new token now instead of on the next send, and returns the same status. It calls `ApiEngine.fetch_token`, which refuses MCP clients and sign-in grants. The UI's "Get token" button uses it.
+
 ### SigV4
 
 ```yaml
