@@ -54,7 +54,8 @@ def test_audit_show_and_verify(
     assert len(lines) == 3
     assert "mcp:claude" in lines[0]
     assert "stelle_ping" in lines[0]
-    assert "approval: rejected" in lines[2]
+    assert f"approval: pending {pending.approval_id}" in lines[1]
+    assert f"approval: rejected {pending.approval_id}" in lines[2]
 
     entries = json.loads(runner.invoke(app, ["audit", "show", "--json", *ws]).output)
     assert [e["tool"] for e in entries] == ["stelle_ping", "stelle_note", "stelle_note"]

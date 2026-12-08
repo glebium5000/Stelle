@@ -49,7 +49,13 @@ def show_command(
         typer.echo("No audit entries match.")
         return
     for e in entries:
-        decision = e.approval if isinstance(e.approval, str) else e.approval.get("decision")
+        if isinstance(e.approval, str):
+            decision = e.approval
+        else:
+            # The id ties a change's pending line to the line where it was decided.
+            approval_id = e.approval.get("id")
+            decision = e.approval.get("decision")
+            decision = f"{decision} {approval_id}" if approval_id else decision
         status = e.result.get("status", "")
         typer.echo(f"{e.ts}  {e.actor:<20}  {e.tool:<20}  {e.action_class or '-':<11}  "
                    f"approval: {decision}  result: {status}")  # fmt: skip
