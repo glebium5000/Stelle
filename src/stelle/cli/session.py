@@ -1,4 +1,5 @@
-"""`stelle stop` and `stelle open`: reach the server already running for a workspace."""
+"""`stelle stop`, `stelle open` and `stelle status`: reach the server already running for a
+workspace."""
 
 import contextlib
 import os
@@ -6,7 +7,10 @@ import signal
 import subprocess
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
+
+from pydantic import BaseModel
 
 from stelle.cli.common import ClientError, ServerClient
 from stelle.core.workspace import Workspace
@@ -58,6 +62,40 @@ def stop_server(
     _remove_if_pid(workspace.server_file, ServerInfo, pid)
     _remove_if_pid(workspace.cli_file, CliInfo, pid)
     return pid
+
+
+class ServerStatus(BaseModel):
+    """Whether a server is running for a workspace, for `stelle status`."""
+
+    workspace: str
+    running: bool
+    answering: bool = False
+    url: str | None = None
+    pid: int | None = None
+    started_at: datetime | None = None
+
+
+def server_status(workspace: Workspace, client: ServerClient | None = None) -> ServerStatus:
+    """What `.stelle/server.json` and `.stelle/cli.json` say, and whether the server answers."""
+    server = running_server(workspace)
+    cli = running_cli(workspace)
+    found = cli or server
+    status = ServerStatus(workspace=str(workspace.root), running=found is not None)
+    if found is None:
+        return status
+    status.url = found.url
+    status.pid = found.pid
+    status.started_at = server.started_at if server is not None else None
+    if cli is not None:
+        http = client or ServerClient(cli)
+        try:
+            http.request("GET", "/api/health")
+            status.answering = True
+        except ClientError:
+            status.answering = False
+        finally:
+            http.close()
+    return status
 
 
 def ui_link(workspace: Workspace, client: ServerClient | None = None) -> str:

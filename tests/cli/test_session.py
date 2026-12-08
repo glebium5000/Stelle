@@ -1,4 +1,5 @@
-"""`stelle stop` and `stelle open` against a real `stelle serve` in another process."""
+"""`stelle stop`, `stelle open` and `stelle status` against a real `stelle serve` in another
+process."""
 
 import html
 import os
@@ -137,3 +138,23 @@ def test_stop_falls_back_to_sigterm_without_cli_file(
     assert result.exit_code == 0, result.output
     assert server.wait(5) == 0
     assert not workspace.server_file.exists()
+
+
+def test_status_reports_a_running_server(
+    runner: CliRunner, workspace: Workspace, server: subprocess.Popen[bytes]
+) -> None:
+    info = running_server(workspace)
+    assert info is not None
+    result = runner.invoke(app, ["status", "--workspace", str(workspace.root)])
+    assert result.exit_code == 0, result.output
+    assert info.url in result.output
+    assert f"process {info.pid}" in result.output
+    as_json = runner.invoke(app, ["status", "--json", "--workspace", str(workspace.root)])
+    assert '"answering": true' in as_json.output
+
+
+def test_status_without_a_server(runner: CliRunner, workspace: Workspace) -> None:
+    result = runner.invoke(app, ["status", "--workspace", str(workspace.root)])
+    assert result.exit_code == 1
+    assert "No Stelle server is running" in result.output
+    assert "stelle serve" in result.output

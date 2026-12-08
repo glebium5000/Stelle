@@ -9,11 +9,13 @@ from stelle import __version__
 from stelle.cli import api, approvals, audit, data, secrets
 from stelle.cli.common import (
     HERE,
+    JsonOption,
     WorkspaceOption,
     fail,
     handle_errors,
     open_workspace,
     passphrase_for,
+    print_json,
     stdout_is_tty,
 )
 from stelle.core.workspace import Workspace
@@ -108,6 +110,33 @@ def stop(workspace: WorkspaceOption = HERE) -> None:
     except NotRunningError as exc:
         fail(exc.message)
     typer.echo(f"Stopped Stelle for {ws.root} (process {pid}).")
+
+
+@app.command()
+@handle_errors
+def status(workspace: WorkspaceOption = HERE, as_json: JsonOption = False) -> None:
+    """Show whether a server is running for a workspace, where, and since when.
+
+    Exits with 0 when one is running and answering, and 1 otherwise.
+    """
+    from stelle.cli.session import server_status
+
+    ws = open_workspace(workspace)
+    info = server_status(ws)
+    if as_json:
+        print_json(info)
+    elif not info.running:
+        typer.echo(f"No Stelle server is running for {ws.root}. Start one with `stelle serve`.")
+    elif not info.answering:
+        typer.echo(
+            f"Stelle's server for {ws.root} (process {info.pid}) isn't answering. "
+            "Stop it with `stelle stop`, or end the process yourself."
+        )
+    else:
+        since = f", since {info.started_at:%Y-%m-%d %H:%M} UTC" if info.started_at else ""
+        typer.echo(f"Stelle is running for {ws.root} at {info.url} (process {info.pid}){since}.")
+    if not (info.running and info.answering):
+        raise typer.Exit(1)
 
 
 @app.command("open")
