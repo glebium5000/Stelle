@@ -24,9 +24,7 @@ import re
 import threading
 import time
 from collections.abc import Callable, Iterator
-from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import TimeoutError as FutureTimeout
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Any, cast
 
 from sqlglot import exp
@@ -120,27 +118,23 @@ def _tree_size(root: exp.Expr) -> tuple[int, int]:
     return count, depth
 
 
-_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="stelle-explain")
-"""Explains run here so a caller can stop waiting. Two at a time; more wait their turn."""
-
-
 def explain_within_limits(sql: str, catalog: Catalog | None, limits: ExplainLimits) -> ExplainOut:
     """`explain_sql` with input limits and a time limit.
 
-    Over a limit, raises `explain_too_complex`. The work runs on a worker thread,
-    so the caller stops waiting at the time limit. Explain checks the same deadline
-    in its own loops and stops soon after; sqlglot's qualify step can't be
-    interrupted, which is what the input limits are for.
+    Over a limit, raises `explain_too_complex`. The work runs in a child process
+    (`stelle.data.explain_process`), so a slow statement can't hold up the rest of
+    the server, and the child is ended when time is up. Explain also checks the
+    same deadline in its own loops, so most slow statements stop on their own.
     """
+    from stelle.data.explain_process import ExplainTimeout, explain_in_child
+
     if len(sql) > limits.max_chars:
         raise _too_complex(
             f"it is {len(sql):,} characters long and the limit is {limits.max_chars:,}"
         )
-    deadline = time.monotonic() + limits.timeout_seconds
-    future = _pool.submit(_explain_until, sql, catalog, limits, deadline)
     try:
-        return future.result(timeout=limits.timeout_seconds)
-    except FutureTimeout:
+        return explain_in_child(sql, catalog, asdict(limits), limits.timeout_seconds)
+    except ExplainTimeout:
         raise _time_up(limits) from None
 
 
@@ -148,9 +142,11 @@ def _time_up(limits: ExplainLimits) -> StelleError:
     return _too_complex(f"it took longer than {limits.timeout_seconds:g} seconds")
 
 
-def _explain_until(
+def explain_until(
     sql: str, catalog: Catalog | None, limits: ExplainLimits, deadline: float
 ) -> ExplainOut:
+    """`explain_sql`, stopping with `explain_too_complex` once `deadline` passes.
+    Runs in the child process."""
     _local.deadline = deadline
     try:
         return explain_sql(sql, catalog, limits)
