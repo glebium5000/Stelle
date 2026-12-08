@@ -637,8 +637,8 @@ def _authenticate(request: Request, credentials: Credentials, cookie: str) -> Ca
 
 def _unauthenticated(request: Request) -> Response:
     message = (
-        "This needs Stelle's token. Open the link `stelle serve` printed, or use the "
-        "stelle command."
+        "This needs Stelle's token. Run `stelle open` in the workspace folder to sign in "
+        "with a new link."
     )
     if request.url.path.startswith("/api/"):
         return _error(401, "not_authenticated", message)
@@ -660,7 +660,8 @@ line-height:1.5}}code{{font-size:.95em}}</style></head>
 _PLACEHOLDER = _page(
     "Stelle",
     "<h1>Stelle is running</h1>"
-    "<p>The web UI isn't built. Build it with <code>pnpm -C ui build</code> and reload "
+    "<p>The web UI isn't built. From a clone of the repository, run "
+    "<code>pnpm -C ui install</code> and then <code>pnpm -C ui build</code>, and reload "
     "this page.</p>"
     "<p>Meanwhile you can use the <code>stelle</code> command and the MCP tools.</p>",
 )

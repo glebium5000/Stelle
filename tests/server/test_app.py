@@ -82,6 +82,17 @@ def test_no_token_gets_401(clients: Clients, method: str, path: str, body: Any) 
     assert response.json()["code"] == "not_authenticated"
 
 
+def test_401_says_how_to_sign_in(clients: Clients) -> None:
+    # A server that `stelle mcp` started never printed a link, so point at `stelle open`.
+    response = clients.anon.get("/api/health")
+    assert "stelle open" in response.json()["message"]
+
+
+def test_placeholder_says_to_install_before_building(clients: Clients) -> None:
+    page = clients.ui.get("/").text
+    assert page.index("pnpm -C ui install") < page.index("pnpm -C ui build")
+
+
 def test_wrong_token_gets_401(clients: Clients) -> None:
     response = clients.anon.get("/api/health", headers={"Authorization": "Bearer nope"})
     assert response.status_code == 401
@@ -165,7 +176,7 @@ def test_only_the_ui_token_works_in_the_url(
 def test_page_without_token_is_401(clients: Clients) -> None:
     response = clients.anon.get("/")
     assert response.status_code == 401
-    assert "stelle serve" in response.text
+    assert "stelle open" in response.text
 
 
 def test_approval_flow(clients: Clients, workspace: Workspace) -> None:
