@@ -41,6 +41,11 @@ def _stop(pid: int) -> None:
         time.sleep(0.05)
 
 
+def _client_job_may_stop_server() -> bool:
+    """Whether the MCP SDK's client may end the bridge's server with itself (Windows)."""
+    return os.name == "nt"
+
+
 def _bridge(ws: Workspace) -> Client:
     params = StdioServerParameters(
         command=sys.executable,
@@ -91,9 +96,16 @@ def test_bridge_end_to_end(workspace: Workspace, monkeypatch: pytest.MonkeyPatch
     assert not workspace.notes_file.exists()
 
     # The bridge started the server in the background, and it outlives the bridge.
+    # On Windows the MCP SDK's client runs the bridge in a job that ends every process
+    # in it when the client closes, and doesn't let the server leave. Claude Code
+    # doesn't, so there the server survives. Approvals are files, so the rest of the
+    # flow works either way: the CLI decides without a server, and the next bridge
+    # starts a new one.
     server = running_server(workspace)
-    assert server is not None
-    assert running_cli(workspace) is not None
+    if not _client_job_may_stop_server():
+        assert server is not None
+    if server is not None:
+        assert running_cli(workspace) is not None
 
     # Piped stdin is refused; at a terminal it goes through the running server.
     runner = CliRunner()
@@ -114,17 +126,20 @@ def test_bridge_end_to_end(workspace: Workspace, monkeypatch: pytest.MonkeyPatch
             assert output["result"] == {"file": ".stelle/notes.txt", "lines": 1}
 
     anyio.run(second_session)
-    # The second bridge reused the same server.
     again = running_server(workspace)
-    assert again is not None
-    assert again.pid == server.pid
+    if server is not None:
+        # The second bridge reused the same server.
+        assert again is not None
+        assert again.pid == server.pid
 
     audit = [json.loads(line) for line in workspace.audit_file.read_text("utf-8").splitlines()]
     assert {e["actor"] for e in audit} >= {"cli"}
     assert any(e["actor"].startswith("mcp:") and e["actor"] != "mcp:unknown" for e in audit)
 
-    _stop(server.pid)
-    assert not pid_alive(server.pid)
+    if again is None:
+        return
+    _stop(again.pid)
+    assert not pid_alive(again.pid)
     if os.name == "posix":
         # A clean shutdown removes both files.
         assert not workspace.server_file.exists()
