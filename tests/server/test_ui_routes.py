@@ -15,6 +15,7 @@ from stelle.data.engine import close_all
 from stelle.server.app import ARROW_STREAM, TOTAL_ROWS_HEADER
 from stelle.server.auth import LoginLinks, cookie_name
 from stelle.server.workspace_files import list_data_files
+from tests.links import symlink
 from tests.server.conftest import BASE, PORT, Clients
 
 
@@ -141,7 +142,7 @@ def test_files_doesnt_follow_symlinked_folders(workspace: Workspace, tmp_path: P
     outside = tmp_path / "outside"
     outside.mkdir()
     (outside / "secret.csv").write_text("a\n1\n")
-    (workspace.root / "link").symlink_to(outside, target_is_directory=True)
+    symlink(workspace.root / "link", outside, directory=True)
     assert list_data_files(workspace).files == []
 
 

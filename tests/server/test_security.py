@@ -27,6 +27,7 @@ from stelle.server import runtime
 from stelle.server.auth import Credentials
 from stelle.server.runtime import running_cli
 from tests.core.helpers import SECRET_NAME, SECRET_VALUE
+from tests.links import symlink
 from tests.serve_process import stop_serve
 from tests.server.conftest import BASE, Clients
 
@@ -95,10 +96,7 @@ def test_import_refuses_a_symlink_out(
     clients: Clients, workspace: Workspace, outside: Path
 ) -> None:
     link = workspace.root / "link.csv"
-    try:
-        link.symlink_to(outside)
-    except OSError:
-        pytest.skip("This account can't make symlinks")
+    symlink(link, outside)
     response = clients.ui.post("/api/actions/data_import_file", json={"path": "link.csv"})
     assert _code(response) == "path_not_allowed"
 
@@ -107,10 +105,7 @@ def test_import_refuses_a_symlinked_folder_into_state(
     clients: Clients, workspace: Workspace
 ) -> None:
     link = workspace.root / "state"
-    try:
-        link.symlink_to(workspace.state, target_is_directory=True)
-    except OSError:
-        pytest.skip("This account can't make symlinks")
+    symlink(link, workspace.state, directory=True)
     response = clients.ui.post("/api/actions/data_import_file", json={"path": "state/cli.json"})
     assert _code(response) == "path_not_allowed"
 

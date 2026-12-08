@@ -16,6 +16,7 @@ from stelle.data.sources import (
     save_sources,
     stored_path,
 )
+from tests.links import symlink
 
 
 def test_round_trip(workspace: Workspace) -> None:
@@ -118,7 +119,7 @@ def test_symlink_out_of_workspace_refused(workspace: Workspace, tmp_path: Path) 
     outside = tmp_path / "secret.csv"
     outside.write_text("a\n1\n", encoding="utf-8")
     link = workspace.root / "link.csv"
-    link.symlink_to(outside)
+    symlink(link, outside)
     with pytest.raises(StelleError) as err:
         resolve_path(workspace, Settings(), "link.csv")
     assert err.value.code == "path_not_allowed"

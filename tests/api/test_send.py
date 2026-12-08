@@ -33,6 +33,7 @@ from stelle.core.workspace import Workspace
 from tests.api.conftest import API_KEY_NAME, API_KEY_VALUE, UI, Write, allow, body_json, run
 from tests.api.server import TestServer
 from tests.core.helpers import SECRET_NAME, SECRET_VALUE
+from tests.links import symlink
 
 REF = "{{secret:" + SECRET_NAME + "}}"
 
@@ -310,7 +311,7 @@ def test_a_link_out_of_the_workspace_is_not_followed(
 ) -> None:
     outside = workspace.root.parent / "outside.txt"
     outside.write_text("private")
-    (workspace.root / "link.txt").symlink_to(outside)
+    symlink(workspace.root / "link.txt", outside)
     request = RequestDef(
         method="POST", url=f"{target.url}/echo", body=BinaryBody(type="binary", file="link.txt")
     )
