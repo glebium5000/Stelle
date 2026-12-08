@@ -135,6 +135,7 @@ Typer app `stelle`:
 ```
 stelle init [path]
 stelle serve [--workspace path] [--port n] [--no-browser]
+stelle open|stop|status [--workspace path]
 stelle mcp [--tools data,api,pdf]
 stelle approvals list|approve <id>|reject <id>
 stelle audit show|verify

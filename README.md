@@ -53,7 +53,7 @@ stelle init my-work
 stelle serve --workspace my-work
 ```
 
-`stelle serve` starts a local server on 127.0.0.1, port 7240 or the next free one, and opens Stelle in your browser. Stop it with Ctrl+C, or with `stelle stop` from another terminal.
+`stelle serve` starts a local server on 127.0.0.1, port 7240 or the next free one, and opens Stelle in your browser. Stop it with Ctrl+C, or with `stelle stop` from another terminal. `stelle status` says whether one is running for a workspace and on which port.
 
 To try it, copy a CSV, Excel, Parquet or JSON file into the workspace folder, click Add source and pick the file. Write SQL in the editor and press Ctrl+Enter (⌘Enter on a Mac) to run the statement under the cursor. Ctrl+K lists every command and its shortcut.
 
@@ -141,6 +141,7 @@ stelle init [path]
 stelle serve [--workspace path] [--port n] [--no-browser]
 stelle open [--workspace path] [--no-browser]
 stelle stop [--workspace path]
+stelle status [--workspace path] [--json]
 stelle mcp [--workspace path]
 stelle approvals list|show <id>|approve <id>|reject <id>
 stelle audit show [--since] [--until] [--tool] [--actor] [--limit]
