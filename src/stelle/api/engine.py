@@ -481,6 +481,38 @@ class ApiEngine:
             verify=planned.settings.verify_tls,
         )
 
+    def fetch_token(self, reference: str, environment: str | None, actor: Actor) -> TokenStatus:
+        """Get a new client credentials token for a saved request now, instead of on the
+        next send. UI and CLI only. Returns its status, never the token."""
+        if not actor.is_user:
+            raise StelleError(
+                "approval_not_allowed",
+                "MCP clients can't fetch a token on their own. A send gets one when it needs it.",
+            )
+        planned = self.plan_saved(self.store.load(reference), environment)
+        oauth = planned.auth.oauth
+        if oauth is None or oauth.grant != "client_credentials":
+            raise StelleError(
+                "invalid_auth",
+                f"{reference} doesn't use the OAuth 2.0 client credentials grant. For a sign-in "
+                "grant, sign in instead.",
+            )
+        values = {
+            name: self.secrets.resolve(f"{SECRET_REF_PREFIX}{name}") for name in oauth.secrets
+        }
+        api_host = prepare(planned, {**values, token_name(oauth): "-"}).url.host
+        settings = planned.settings
+        self.oauth.ensure(
+            oauth,
+            values,
+            settings.timeout_seconds,
+            settings.verify_tls,
+            actor,
+            api_host,
+            force=True,
+        )
+        return self.oauth.status(token_name(oauth))
+
     def token_status(self, reference: str, environment: str | None) -> TokenStatus:
         """Whether a saved request's OAuth 2.0 token is set and when it expires."""
         planned = self.plan_saved(self.store.load(reference), environment)

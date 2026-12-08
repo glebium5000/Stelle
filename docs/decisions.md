@@ -2,6 +2,28 @@
 
 Newest first. Each entry names the task it came from.
 
+## STL-13, 8 Dec 2026
+
+The API view in the UI, the tree and environment actions it needs, and three items carried over from the STL-10 and STL-12 reviews.
+
+- The response pane sits below the editor by default, with a toggle to put it beside. The choice, the open tabs and each collection's environment are kept in the browser's local storage. (Gleb)
+- Claude can create, rename, move, duplicate and delete requests and folders through MCP, each with approval. Deleting is destructive; the rest are writes. (Gleb)
+- Order lives in `folder.yaml`, or in `collection.yaml` for the top level. Reordering writes only that file.
+- Host lists and secret values are set through UI-only routes: `PUT /api/secret-hosts/<name>` and the existing `PUT /api/secrets/<name>`. MCP gets 403 from both, and neither is an action.
+- `api_list_cookies` returns names, domains, paths, flags and expiry. Never values, from any caller.
+- "Get token" for the client credentials grant is a UI-only route, `POST /api/oauth/tokens`, calling `ApiEngine.fetch_token`. It always fetches a new token.
+- Files to import are uploaded to `imports/` in the workspace, up to 20 MB, then imported by path. The browser can't hand the server a path from the user's Downloads folder.
+- Bodies over the history limit download whole from `GET /api/sends/<id>/body`, as an attachment with `nosniff`, so a saved HTML body never renders.
+- HTML bodies show as source only. Images show from the base64 the user already gets. Binary shows as hex, up to 64 KB.
+- JSONPath is a small subset: `$`, child and index access, slices, wildcards, `..` and `[?(@.k op v)]`. It's written for the view, so there's no new dependency, and it never evaluates the expression as code.
+- The method is free text with the standard methods suggested, so custom methods like PURGE work. The server checks it's one word.
+- `{{variables}}` in the URL are coloured by a styled copy under a transparent input. Hovering a variable in the strip under the URL says where its value comes from and shows it, unless it's a secret or refers to one.
+- Error codes ending in `_not_found` now map to 404. (STL-10 review)
+- `[api] oauth_redirect_port` fixes the port for providers that need an exact redirect address. Unset, loopback with any port stays the default. (STL-12 review)
+- Written-out credentials show masked, with "Move to secret store" calling the same core function as `stelle api secrets move`. The request must be saved first, since the move changes the file. (STL-12 review)
+- The e2e helper can start a workspace with the encrypted file backend, so the PKCE test can store its token. The other specs keep the env backend.
+- Not run: the Playwright specs in Firefox. Its browser can't be downloaded in the session's sandbox. All 44 Chromium e2e tests pass.
+
 ## STL-17 review, 8 Dec 2026
 
 - Gleb ran `tests/mcp/test_bridge.py` and `tests/server/test_data_tools.py` on Windows 11: 11 passed, including the bridge test and the explain test.

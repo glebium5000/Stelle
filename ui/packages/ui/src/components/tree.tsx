@@ -1,5 +1,13 @@
 import { ChevronRight } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from "react";
+import {
+  type DragEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { cn } from "../lib/cn";
 
 export type TreeNode = {
@@ -17,6 +25,18 @@ export type TreeNode = {
 };
 
 type Flat = { node: TreeNode; depth: number; parent: string | null; expandable: boolean };
+
+/** Where a dragged node lands relative to the one it's dropped on. */
+export type DropPlace = "before" | "after" | "inside";
+
+const DRAG_TYPE = "application/x-stelle-tree-node";
+
+function placeAt(event: DragEvent<HTMLDivElement>, inside: boolean): DropPlace {
+  const box = event.currentTarget.getBoundingClientRect();
+  const y = (event.clientY - box.top) / Math.max(box.height, 1);
+  if (inside) return y < 0.25 ? "before" : y > 0.75 ? "after" : "inside";
+  return y < 0.5 ? "before" : "after";
+}
 
 function flatten(nodes: TreeNode[], expanded: ReadonlySet<string>): Flat[] {
   const out: Flat[] = [];
@@ -36,6 +56,10 @@ function flatten(nodes: TreeNode[], expanded: ReadonlySet<string>): Flat[] {
 /**
  * A keyboard-driven tree (WAI-ARIA tree pattern). Up and Down move, Right opens or
  * steps in, Left closes or steps out, Home and End jump, Enter activates.
+ *
+ * With `onMove`, nodes that `canDrag` allows can be dragged before, after or (for nodes
+ * `canHold` allows) inside another, and Alt+Up or Alt+Down moves the focused node past
+ * its neighbour.
  */
 export function Tree({
   nodes,
@@ -45,6 +69,12 @@ export function Tree({
   label,
   className,
   renderActions,
+  activateOnClick = false,
+  selected = null,
+  onContextMenu,
+  canDrag,
+  canHold,
+  onMove,
 }: {
   nodes: TreeNode[];
   expanded: ReadonlySet<string>;
@@ -53,7 +83,17 @@ export function Tree({
   label: string;
   className?: string;
   renderActions?: (node: TreeNode) => ReactNode;
+  /** Activate leaf nodes on a single click, as well as Enter and double-click. */
+  activateOnClick?: boolean;
+  /** The node shown as current, such as the open file. */
+  selected?: string | null;
+  onContextMenu?: (node: TreeNode, event: MouseEvent<HTMLDivElement>) => void;
+  canDrag?: (node: TreeNode) => boolean;
+  canHold?: (node: TreeNode) => boolean;
+  onMove?: (dragged: TreeNode, target: TreeNode, place: DropPlace) => void;
 }) {
+  const [dropping, setDropping] = useState<{ id: string; place: DropPlace } | null>(null);
+  const dragged = useRef<TreeNode | null>(null);
   const flat = useMemo(() => flatten(nodes, expanded), [nodes, expanded]);
   const [focused, setFocused] = useState<string | null>(null);
   const refs = useRef(new Map<string, HTMLDivElement>());
@@ -101,6 +141,25 @@ export function Tree({
     event.preventDefault();
   };
 
+  const onMoveKey = (event: KeyboardEvent<HTMLDivElement>, index: number): boolean => {
+    if (!event.altKey || !onMove || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) {
+      return false;
+    }
+    const item = flat[index];
+    if (!item || (canDrag && !canDrag(item.node))) return false;
+    const step = event.key === "ArrowUp" ? -1 : 1;
+    let at = index + step;
+    while (flat[at] && flat[at]?.depth !== item.depth) {
+      if ((flat[at]?.depth ?? 0) < item.depth) return true;
+      at += step;
+    }
+    const neighbour = flat[at];
+    if (!neighbour || neighbour.parent !== item.parent) return true;
+    onMove(item.node, neighbour.node, step < 0 ? "before" : "after");
+    event.preventDefault();
+    return true;
+  };
+
   return (
     <div role="tree" aria-label={label} className={cn("flex flex-col py-1", className)}>
       {flat.map((item, index) => {
@@ -120,15 +179,63 @@ export function Tree({
             tabIndex={node.id === current ? 0 : -1}
             title={node.text}
             onFocus={() => setFocused(node.id)}
-            onKeyDown={(e) => onKeyDown(e, index)}
+            onKeyDown={(e) => {
+              if (!onMoveKey(e, index)) onKeyDown(e, index);
+            }}
             onClick={() => {
               setFocused(node.id);
               if (expandable) onExpandedChange(node.id, !isOpen);
+              else if (activateOnClick) onActivate?.(node);
+            }}
+            onContextMenu={
+              onContextMenu
+                ? (e) => {
+                    setFocused(node.id);
+                    onContextMenu(node, e);
+                  }
+                : undefined
+            }
+            draggable={Boolean(onMove && (!canDrag || canDrag(node)))}
+            onDragStart={(e) => {
+              dragged.current = node;
+              e.dataTransfer.effectAllowed = "move";
+              e.dataTransfer.setData(DRAG_TYPE, node.id);
+            }}
+            onDragEnd={() => {
+              dragged.current = null;
+              setDropping(null);
+            }}
+            onDragOver={(e) => {
+              const from = dragged.current;
+              if (!onMove || !from || from.id === node.id) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "move";
+              const place = placeAt(e, Boolean(canHold?.(node)));
+              if (dropping?.id !== node.id || dropping.place !== place) {
+                setDropping({ id: node.id, place });
+              }
+            }}
+            onDragLeave={() => setDropping((d) => (d?.id === node.id ? null : d))}
+            onDrop={(e) => {
+              const from = dragged.current;
+              e.preventDefault();
+              setDropping(null);
+              dragged.current = null;
+              if (!onMove || !from || from.id === node.id) return;
+              onMove(from, node, placeAt(e, Boolean(canHold?.(node))));
             }}
             onDoubleClick={() => onActivate?.(node)}
             className={cn(
               "group flex h-6 cursor-default select-none items-center gap-1 pr-2 text-sm outline-none",
               "hover:bg-sunken focus-visible:bg-accent-soft focus-visible:outline-none",
+              node.id === selected && "bg-accent-soft",
+              dropping?.id === node.id && dropping.place === "inside" && "bg-accent-soft",
+              dropping?.id === node.id &&
+                dropping.place === "before" &&
+                "shadow-[inset_0_2px_0_var(--color-accent)]",
+              dropping?.id === node.id &&
+                dropping.place === "after" &&
+                "shadow-[inset_0_-2px_0_var(--color-accent)]",
               node.tone === "muted" && "text-muted",
               node.tone === "danger" && "text-danger",
             )}

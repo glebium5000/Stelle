@@ -468,3 +468,68 @@ def test_routes_through_a_test_client(
     missing = client.get("/api/oauth/logins/nope")
     assert missing.status_code == 404
     assert missing.json()["code"] == "login_not_found"
+
+
+def test_get_a_client_credentials_token_from_the_ui(
+    dispatcher: Dispatcher, workspace: Workspace, oauth: str, pkce: str, provider: Provider
+) -> None:
+    credentials = Credentials()
+    app = create_app(workspace, dispatcher.settings, dispatcher, credentials=credentials, port=7241)
+    user = TestClient(
+        app,
+        base_url="http://127.0.0.1:7241",
+        headers={"Authorization": f"Bearer {credentials.ui_token}"},
+    )
+    before = len([t for t in provider.every_token if t.startswith("at-")])
+    got = user.post("/api/oauth/tokens", json={"request": oauth})
+    assert got.status_code == 200, got.text
+    assert got.json()["token_set"] is True
+    assert not any(token in got.text for token in provider.every_token)
+    again = user.post("/api/oauth/tokens", json={"request": oauth}).json()
+    assert again["token_set"] is True
+    access = [t for t in provider.every_token if t.startswith("at-")]
+    assert len(access) == before + 2  # a new token each time, not the stored one
+
+    sign_in = user.post("/api/oauth/tokens", json={"request": pkce})
+    assert sign_in.status_code == 400 and sign_in.json()["code"] == "invalid_auth"
+    mcp = TestClient(
+        app,
+        base_url="http://127.0.0.1:7241",
+        headers={"Authorization": f"Bearer {credentials.mcp_token}", "X-Stelle-Client": "t"},
+    )
+    assert mcp.post("/api/oauth/tokens", json={"request": oauth}).status_code == 403
+
+
+def test_a_fixed_redirect_port_must_match_the_server(
+    dispatcher: Dispatcher, workspace: Workspace, oauth: str
+) -> None:
+    dispatcher.settings.api.oauth_redirect_port = 7300
+    credentials = Credentials()
+    app = create_app(workspace, dispatcher.settings, dispatcher, credentials=credentials, port=7241)
+    client = TestClient(
+        app,
+        base_url="http://127.0.0.1:7241",
+        headers={"Authorization": f"Bearer {credentials.ui_token}"},
+    )
+    response = client.post("/api/oauth/logins", json={"request": oauth})
+    assert response.status_code == 400
+    body = response.json()
+    assert body["code"] == "oauth_redirect_port_mismatch"
+    assert "7300" in body["message"] and "7241" in body["message"]
+
+
+def test_a_fixed_port_is_bound_exactly() -> None:
+    from stelle.server.runtime import bind
+
+    taken = bind(None)
+    port = taken.getsockname()[1]
+    try:
+        with pytest.raises(StelleError) as info:
+            bind(port, exact=True)
+        assert info.value.code == "no_free_port"
+        assert "api.oauth_redirect_port" in info.value.message
+        other = bind(port)  # without exact it takes the next free one
+        assert other.getsockname()[1] != port
+        other.close()
+    finally:
+        taken.close()

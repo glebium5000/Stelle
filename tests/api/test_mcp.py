@@ -40,6 +40,16 @@ def _args(name: str, send_id: str) -> dict[str, Any]:
         "api_import_preview": {"curl": "curl https://api.example.com/items", "into": "demo"},
         "api_import": {"curl": "curl https://api.example.com/items", "into": "demo"},
         "api_export_code": {"request": "demo/echo", "format": "curl", "environment": "local"},
+        "api_create_collection": {"name": "fresh"},
+        "api_create_folder": {"parent": "demo", "name": "extra"},
+        "api_rename_item": {"kind": "request", "path": "demo/echo", "name": "Echo again"},
+        "api_move_item": {"kind": "request", "path": "demo/echo", "to": "demo", "position": 0},
+        "api_duplicate_request": {"path": "demo/echo"},
+        "api_delete_item": {"kind": "request", "path": "demo/echo"},
+        "api_save_environment": {"collection": "demo", "name": "extra", "variables": {"a": "1"}},
+        "api_delete_environment": {"collection": "demo", "name": "local"},
+        "api_list_cookies": {"collection": "demo", "environment": "local"},
+        "api_clear_cookies": {"collection": "demo", "environment": "local"},
     }[name]
 
 

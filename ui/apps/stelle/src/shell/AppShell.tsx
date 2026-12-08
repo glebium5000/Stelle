@@ -6,6 +6,7 @@ import {
   Moon,
   NotebookText,
   ScrollText,
+  Send,
   Sun,
   Table2,
   type ThemeChoice,
@@ -19,6 +20,7 @@ import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useMemo, useRef } from "react";
 import { getJson } from "../api/client";
 import type { Health } from "../api/types";
+import { ApiScreen } from "../views/api/ApiScreen";
 import { ApprovalsView } from "../views/approvals/ApprovalsView";
 import { newlyPending, useApprovals } from "../views/approvals/useApprovals";
 import { AuditView } from "../views/audit/AuditView";
@@ -131,6 +133,7 @@ export function AppShell() {
         group: "General",
         run: () => go("notebooks"),
       },
+      { id: "go.api", label: "Go to API", group: "General", run: () => go("api") },
       {
         id: "go.approvals",
         label: "Go to Approvals",
@@ -156,6 +159,7 @@ export function AppShell() {
     notebooks: (
       <NotebooksScreen open={rest} onOpen={(name) => go("notebooks", name)} theme={theme} />
     ),
+    api: <ApiScreen />,
     approvals: <ApprovalsView />,
     audit: <AuditView />,
   };
@@ -176,6 +180,9 @@ export function AppShell() {
             onClick={() => go("notebooks", route === "notebooks" ? rest : null)}
           >
             <NotebookText aria-hidden />
+          </RailButton>
+          <RailButton label="API" active={route === "api"} onClick={() => go("api")}>
+            <Send aria-hidden />
           </RailButton>
           <div className="mt-auto flex flex-col items-center gap-1">
             <RailButton

@@ -94,3 +94,13 @@ export async function getBytes(
   const response = await send(path, { signal });
   return { bytes: new Uint8Array(await response.arrayBuffer()), headers: response.headers };
 }
+
+/** Send a file as the request body, as it is. */
+export async function putFile<T>(path: string, file: Blob): Promise<T> {
+  const response = await send(path, {
+    method: "PUT",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: file,
+  });
+  return (await response.json()) as T;
+}

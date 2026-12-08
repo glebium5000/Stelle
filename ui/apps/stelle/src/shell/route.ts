@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-export const ROUTES = ["data", "notebooks", "approvals", "audit"] as const;
+export const ROUTES = ["data", "notebooks", "api", "approvals", "audit"] as const;
 export type Route = (typeof ROUTES)[number];
 
 type Place = { route: Route; rest: string | null };

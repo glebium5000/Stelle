@@ -56,7 +56,10 @@ function chartNotebook(title: string): string {
  * notebooks/, served on a free port. With `charts`, it also has the chart fixtures in
  * data/charts/ and two notebooks that read them, `charts` and `every`.
  */
-export async function startServer(rows: number, { charts = false } = {}): Promise<Server> {
+export async function startServer(
+  rows: number,
+  { charts = false, secrets = "env" }: { charts?: boolean; secrets?: "env" | "file" } = {},
+): Promise<Server> {
   const workspace = mkdtempSync(join(tmpdir(), "stelle-e2e-"));
   // Templates saved "for all my workspaces" go here, not into the real config folder.
   const config = mkdtempSync(join(tmpdir(), "stelle-e2e-config-"));
@@ -76,11 +79,11 @@ export async function startServer(rows: number, { charts = false } = {}): Promis
     join(REPO, "examples", "demo", "notebooks", "demo.md"),
     join(workspace, "notebooks", "demo.md"),
   );
-  // CI runners have no keychain.
+  // CI runners have no keychain. The file backend can store new secrets, such as tokens.
   const settings = join(workspace, "stelle.toml");
   writeFileSync(
     settings,
-    readFileSync(settings, "utf8").replace('backend = "keyring"', 'backend = "env"'),
+    readFileSync(settings, "utf8").replace('backend = "keyring"', `backend = "${secrets}"`),
   );
   execFileSync(
     "uv",
@@ -112,7 +115,15 @@ export async function startServer(rows: number, { charts = false } = {}): Promis
       "-w",
       workspace,
     ],
-    { cwd: REPO, stdio: "ignore", env: { ...process.env, STELLE_CONFIG_DIR: config } },
+    {
+      cwd: REPO,
+      stdio: "ignore",
+      env: {
+        ...process.env,
+        STELLE_CONFIG_DIR: config,
+        STELLE_SECRETS_PASSPHRASE: "e2e-only-passphrase",
+      },
+    },
   );
   const deadline = Date.now() + 60_000;
   for (;;) {

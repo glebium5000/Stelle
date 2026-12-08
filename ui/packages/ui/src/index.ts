@@ -27,6 +27,13 @@ export {
   CommandList,
 } from "./components/command";
 export {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "./components/context-menu";
+export {
   type ColumnVisibilityState,
   DataGrid,
   type DataGridProps,
@@ -72,7 +79,7 @@ export { Switch } from "./components/switch";
 export { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/tabs";
 export { Toaster, toast } from "./components/toast";
 export { Tooltip, TooltipProvider } from "./components/tooltip";
-export { Tree, type TreeNode } from "./components/tree";
+export { type DropPlace, Tree, type TreeNode } from "./components/tree";
 export {
   blockedLoader,
   type ChartHandle,

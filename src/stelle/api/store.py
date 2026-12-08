@@ -292,6 +292,25 @@ class CollectionStore:
         saved = Saved(path=located.path, id=new.id or "", created=created, changed=True, diff=diff)
         return located, new_text, saved
 
+    # For `stelle.api.tree`, which moves, renames and deletes files
+
+    def collection_dir(self, name: str) -> Path:
+        """The folder of an existing collection. Raises `collection_not_found`."""
+        return self._collection_dir(name)
+
+    def label(self, path: Path) -> str:
+        """The path as shown in messages: relative to the workspace."""
+        return self._label(path)
+
+    def read_text(self, path: Path) -> str:
+        """A collection file's text, with the size and encoding checks every read gets."""
+        return self._read_text(path)
+
+    def forget(self) -> None:
+        """Drop every parsed file, after files were moved or deleted."""
+        with self._lock:
+            self._cache.clear()
+
     # Internals
 
     def _collection_dir(self, name: str) -> Path:
@@ -474,6 +493,20 @@ class CollectionStore:
 
 def new_request_id() -> str:
     return "req_" + random.token_hex(6)
+
+
+def parse_model[M: FileModel](model: type[M], text: str, label: str) -> M:
+    """A collection file's text read as `model`. Raises `invalid_collection_file`."""
+    return _validate(model, read(text, label), label)
+
+
+def check_segment(segment: str, reference: str) -> None:
+    """Refuse a name that can't be a file or folder in a collection."""
+    _check_segment(segment, reference)
+    if segment.split(".")[0].casefold() in _WINDOWS_DEVICES:
+        raise StelleError(
+            "invalid_request_path", f"{segment!r} is a reserved name on Windows. Pick another name."
+        )
 
 
 def _validate[M: FileModel](model: type[M], data: object, label: str) -> M:

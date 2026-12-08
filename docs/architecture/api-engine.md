@@ -10,7 +10,7 @@ There is no UI for it yet. You use it through `stelle api send`, the actions ove
 
 | Module | What it holds |
 | --- | --- |
-| `actions.py` | The eleven `api_*` actions and their docstrings, which MCP clients see as tool descriptions |
+| `actions.py` | The reading, sending and saving actions and their docstrings, which MCP clients see as tool descriptions |
 | `schema.py` | Pydantic inputs and outputs for the actions, and the limits on what MCP clients get back |
 | `models.py` | The file models: requests, folders, collections, environments, auth and bodies |
 | `yamlio.py` | Reading and writing the YAML files, and editing one in place |
@@ -24,11 +24,13 @@ There is no UI for it yet. You use it through `stelle api send`, the actions ove
 | `results.py` | The models a send produces: the request as sent, the response, timing and the history entry |
 | `literals.py` | Finds credentials written out in a request file, by where they sit, and hides them |
 | `move.py` | Moves a written-out credential into the secret store |
+| `tree.py` | Creating collections and folders, renaming, moving, reordering, duplicating and deleting, and saving environments |
+| `tree_actions.py` | The actions for `tree.py`, and listing and clearing cookie jars |
 | `oauth.py` | OAuth 2.0: getting, storing and refreshing tokens, and browser sign-in with PKCE |
 | `sigv4.py` | AWS Signature Version 4 |
 | `quiet.py` | Silences httpx, httpcore and Authlib logging while a request or token call is in flight |
 
-Routes that aren't actions are in `src/stelle/server/api_routes.py`: browser sign-in, token status, moving a credential, and `/oauth/callback`.
+Routes that aren't actions are in `src/stelle/server/api_routes.py`: browser sign-in, token status, moving a credential, the hosts each secret may go to, and `/oauth/callback`. None of them is open to MCP clients.
 | `transfer.py` | The import and export actions |
 | `importers/` | Reading Postman, Bruno, Insomnia, OpenAPI and curl, taking credentials out, and laying the result out as files |
 | `exporters/` | Writing a request as curl or code |
@@ -51,6 +53,15 @@ Routes that aren't actions are in `src/stelle/server/api_routes.py`: browser sig
 | `api_import_preview` | read | What `api_import` would bring in, without writing anything |
 | `api_import` | write | Imports a file or a curl command into a new or existing collection |
 | `api_export_code` | read | A saved request as curl or code |
+| `api_create_collection`, `api_create_folder` | write | A new collection or folder |
+| `api_rename_item` | write | A new name for a request or folder, and its file when that name is free |
+| `api_move_item` | write | Moves a request or folder within its collection, or reorders it |
+| `api_duplicate_request` | write | Copies a request next to itself with a new id |
+| `api_delete_item` | destructive | Deletes a request, or a folder and everything in it |
+| `api_save_environment` | write | Creates or changes an environment |
+| `api_delete_environment` | destructive | Deletes an environment |
+| `api_list_cookies` | read | A cookie jar's names, domains, paths and expiry, never values |
+| `api_clear_cookies` | write | Empties a cookie jar |
 
 `api_send_status` and `api_cancel_send` follow a send that outlasts `wait_seconds`, the way `data_job_status` and `data_cancel_job` follow a query. `api_request_diff` is how an approval shows its diff: a summary can't read the workspace, so the approvals screen calls this with the waiting call's arguments. Once a save is approved, the diff that was applied is in the result.
 
@@ -145,6 +156,14 @@ A change is applied to the file's own tree, key by key, with ruamel.yaml in roun
 The result is read back and compared with the request before it's saved. If it doesn't match, which can happen with aliases or unusual indentation, Stelle falls back to ruamel's whole rendering, and then to writing the file afresh in the fixed style. The file is replaced in one step, through a temporary file beside it.
 
 `api_save_request` writes one request file and nothing else. It takes the whole request, so read first and send back everything you want to keep.
+
+### Changing a collection
+
+The order of a folder's contents is its `order` list, in `folder.yaml`, or in `collection.yaml` for the top level. The tree shows folders first, then requests, each in that order, then anything unlisted by name. A folder with no order shows by name, and stays that way until something in it is reordered or moved there with a position.
+
+Renaming sets the display name and renames the file or folder to a lower-case, hyphenated form of it when that name is free. A request keeps its id, so references by id still work. Moving is within one collection: in another one, a request would inherit different auth and variables. Duplicating puts the copy right after the original, named `<name>-copy`, then `-copy-2` and on.
+
+These edits change files the way saving a request does: comments and lines that didn't change stay as they were. Deleting a folder removes everything in it. Send history isn't touched by any of them.
 
 ### Hidden values
 
@@ -264,7 +283,11 @@ Browser sign-in, the authorisation code grant with PKCE, is for the UI and CLI o
 2. The provider sends the browser back to `http://127.0.0.1:<port>/oauth/callback`. The route takes no Stelle token. It hands `state`, `code` and any error to `OAuthLogins.complete`, which accepts each `state` once, within ten minutes, and exchanges the code.
 3. `GET /api/oauth/logins/<login_id>` says whether it's `waiting`, `done`, `failed` or `expired`.
 
+Some providers need the redirect address registered exactly, port included. `[api] oauth_redirect_port` fixes it: `stelle serve` and the MCP bridge then start the server on that port, and fail if it's taken. Starting a sign-in on a server running on any other port, from `--port`, is refused with `oauth_redirect_port_mismatch`.
+
 `stelle api auth login` does all three, opening the browser and waiting. It needs the server running. `stelle api auth status` and `GET /api/oauth/token-status` show "token set, expires at ...", never the token.
+
+For the client credentials grant, `POST /api/oauth/tokens` with the request gets a new token now instead of on the next send, and returns the same status. It calls `ApiEngine.fetch_token`, which refuses MCP clients and sign-in grants. The UI's "Get token" button uses it.
 
 ### SigV4
 
@@ -429,6 +452,7 @@ allowed_folders = []
 max_body_mb = 10
 history_max_entries = 1000
 history_max_mb = 500
+oauth_redirect_port = 7240   # optional; unset means any port
 ```
 
 ## Errors
@@ -457,6 +481,13 @@ history_max_mb = 500
 | `literal_not_found` | Moving a field that holds no written-out credential |
 | `import_failed` | The source can't be read or isn't what it should be. The message names the file and the place |
 | `import_changed` | An approved import would now create other requests than the ones approved |
+| `folder_not_found` | No folder at that path |
+| `item_exists` | A create, rename, move or duplicate would take a name that's in use |
+| `invalid_name` | An empty name |
+| `invalid_move` | A move to another collection, or of a folder into itself |
+| `oauth_redirect_port_mismatch` | A sign-in on a server that isn't on the fixed redirect port |
+
+Codes ending in `_not_found` answer with HTTP 404 over the server's API. The rest answer 400 unless the server's status table says otherwise.
 
 ## Tests
 

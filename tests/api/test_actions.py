@@ -45,6 +45,17 @@ ACTIONS = {
     "api_import_preview": "read",
     "api_import": "write",
     "api_export_code": "read",
+    # STL-13
+    "api_create_collection": "write",
+    "api_create_folder": "write",
+    "api_rename_item": "write",
+    "api_move_item": "write",
+    "api_duplicate_request": "write",
+    "api_delete_item": "destructive",
+    "api_save_environment": "write",
+    "api_delete_environment": "destructive",
+    "api_list_cookies": "read",
+    "api_clear_cookies": "write",
 }
 ACTORS = ["ui", "cli", "mcp:test"]
 REF = f"secret:{SECRET_NAME}"
