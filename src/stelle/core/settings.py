@@ -95,6 +95,12 @@ class ApiSettings(_Section):
     history_max_mb: int = Field(default=500, ge=1)
     """Most disk space the stored response bodies may take, in MB. The oldest go first."""
 
+    oauth_redirect_port: int | None = Field(default=None, ge=1024, le=65535)
+    """For OAuth 2.0 providers that need an exact registered redirect address. When set,
+    `stelle serve` runs on this port and fails if it's taken, so the redirect address is
+    always http://127.0.0.1:<port>/oauth/callback. Unset, any port works, which most
+    providers allow for loopback addresses."""
+
 
 class Settings(_Section):
     secrets: SecretsSettings = SecretsSettings()

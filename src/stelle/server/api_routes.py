@@ -1,8 +1,8 @@
 """Routes for the API client that aren't MCP tools: OAuth 2.0 sign-in and token status,
-and moving a written-out credential into the secret store.
+moving a written-out credential into the secret store, and the hosts each secret may go to.
 
-Each route calls one core function. Sign-in and moving a credential are for the UI and
-the CLI only. `/oauth/callback` is where the provider sends the browser back after
+Each route calls one core function. Sign-in, moving a credential and host lists are for
+the UI and the CLI only. `/oauth/callback` is where the provider sends the browser back after
 sign-in: it takes no Stelle token, because the provider's redirect doesn't carry
 one, and the one-time `state` it brings is what lets it in.
 """
@@ -12,7 +12,7 @@ from collections.abc import Callable
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, JsonValue
 
 from stelle.api.engine import ApiEngine, engine_of
 from stelle.api.move import ACTION_CLASS, TOOL, Moved, move_to_secret_store
@@ -34,6 +34,16 @@ class LoginIn(BaseModel):
 class TokenStatusOut(TokenStatus):
     summary: str
     """`token set, expires at ...`, or why there's no token. Never the token."""
+
+
+class HostsIn(BaseModel):
+    hosts: list[str] = Field(max_length=50)
+    """Exact hosts, or *.example.com for subdomains. Empty means the secret goes nowhere."""
+
+
+class SecretHostsOut(BaseModel):
+    hosts: dict[str, list[str]]
+    """Each secret that has a list, and its hosts. Never a secret's value."""
 
 
 class MoveIn(BaseModel):
@@ -63,6 +73,13 @@ def api_router(
     @router.post("/api/oauth/logins")
     def start_login(body: LoginIn, caller: Caller = as_user) -> LoginStarted:  # pyright: ignore[reportUnusedFunction]
         """Start a browser sign-in. Open `authorization_url`, then poll the login."""
+        fixed = dispatcher.settings.api.oauth_redirect_port
+        if fixed is not None and fixed != port:
+            raise StelleError(
+                "oauth_redirect_port_mismatch",
+                f"The OAuth redirect address is set to port {fixed} (api.oauth_redirect_port), "
+                f"but Stelle is running on {port}. Stop it and start it again without --port.",
+            )
         args = {"request": body.request, "environment": body.environment or ""}
         with dispatcher.user_change(caller.actor, "api_oauth_login", args, ActionClass.NETWORK):
             return engine().start_login(
@@ -91,6 +108,21 @@ def api_router(
             return move_to_secret_store(
                 engine(), body.request, body.field, body.name, body.hosts, caller.actor
             )
+
+    @router.get("/api/secret-hosts")
+    def secret_hosts(caller: Caller = as_user) -> SecretHostsOut:  # pyright: ignore[reportUnusedFunction]
+        """Where each secret may be sent."""
+        return SecretHostsOut(hosts=engine().hosts.all())
+
+    @router.put("/api/secret-hosts/{name}")
+    def set_secret_hosts(  # pyright: ignore[reportUnusedFunction]
+        name: str, body: HostsIn, caller: Caller = as_user
+    ) -> SecretHostsOut:
+        """Replace the hosts a secret may go to. Not open to MCP clients."""
+        args: dict[str, JsonValue] = {"name": name, "hosts": [*body.hosts]}
+        with dispatcher.user_change(caller.actor, "secret_hosts_set", args, ActionClass.WRITE):
+            engine().hosts.set(name, body.hosts, caller.actor)
+        return SecretHostsOut(hosts=engine().hosts.all())
 
     @router.get(CALLBACK_PATH, include_in_schema=False)
     def oauth_callback(  # pyright: ignore[reportUnusedFunction]

@@ -364,7 +364,8 @@ def create_app(
             # The core has scrubbed the message, but it's for the log, not the client.
             log.error("error on %s %s: %s", request.method, request.url.path, exc.message)
             return _error(500, "internal_error", INTERNAL_ERROR)
-        return _error(STATUS.get(exc.code, 400), exc.code, exc.message)
+        default = 404 if exc.code.endswith("_not_found") else 400
+        return _error(STATUS.get(exc.code, default), exc.code, exc.message)
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(  # pyright: ignore[reportUnusedFunction]

@@ -468,3 +468,38 @@ def test_routes_through_a_test_client(
     missing = client.get("/api/oauth/logins/nope")
     assert missing.status_code == 404
     assert missing.json()["code"] == "login_not_found"
+
+
+def test_a_fixed_redirect_port_must_match_the_server(
+    dispatcher: Dispatcher, workspace: Workspace, oauth: str
+) -> None:
+    dispatcher.settings.api.oauth_redirect_port = 7300
+    credentials = Credentials()
+    app = create_app(workspace, dispatcher.settings, dispatcher, credentials=credentials, port=7241)
+    client = TestClient(
+        app,
+        base_url="http://127.0.0.1:7241",
+        headers={"Authorization": f"Bearer {credentials.ui_token}"},
+    )
+    response = client.post("/api/oauth/logins", json={"request": oauth})
+    assert response.status_code == 400
+    body = response.json()
+    assert body["code"] == "oauth_redirect_port_mismatch"
+    assert "7300" in body["message"] and "7241" in body["message"]
+
+
+def test_a_fixed_port_is_bound_exactly() -> None:
+    from stelle.server.runtime import bind
+
+    taken = bind(None)
+    port = taken.getsockname()[1]
+    try:
+        with pytest.raises(StelleError) as info:
+            bind(port, exact=True)
+        assert info.value.code == "no_free_port"
+        assert "api.oauth_redirect_port" in info.value.message
+        other = bind(port)  # without exact it takes the next free one
+        assert other.getsockname()[1] != port
+        other.close()
+    finally:
+        taken.close()

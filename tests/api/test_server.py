@@ -69,8 +69,40 @@ def test_an_mcp_send_over_http_waits_for_approval(
 
 def test_errors_keep_their_codes_over_http(mcp: TestClient, collection: str) -> None:
     response = mcp.post("/api/actions/api_read_request", json={"request": "demo/nope"})
-    assert response.status_code == 400
+    assert response.status_code == 404
     assert response.json()["code"] == "request_not_found"
+    bad = mcp.post("/api/actions/api_read_request", json={"request": "demo/../x"})
+    assert bad.status_code == 400
+    assert bad.json()["code"] == "invalid_request_path"
+
+
+@pytest.fixture
+def user(
+    workspace: Workspace, dispatcher: Dispatcher, credentials: Credentials
+) -> Iterator[TestClient]:
+    app = create_app(workspace, dispatcher.settings, dispatcher, credentials=credentials, port=PORT)
+    headers = {"Authorization": f"Bearer {credentials.ui_token}"}
+    with TestClient(app, base_url=BASE, headers=headers) as client:
+        yield client
+
+
+def test_host_lists_are_set_from_the_ui_and_not_from_mcp(
+    user: TestClient, mcp: TestClient, engine: ApiEngine
+) -> None:
+    response = user.put("/api/secret-hosts/stripe_key", json={"hosts": ["api.stripe.com"]})
+    assert response.status_code == 200, response.text
+    assert response.json() == {"hosts": {"stripe_key": ["api.stripe.com"]}}
+    assert engine.hosts.get("stripe_key") == ["api.stripe.com"]
+    assert user.get("/api/secret-hosts").json()["hosts"]["stripe_key"] == ["api.stripe.com"]
+
+    refused = mcp.put("/api/secret-hosts/stripe_key", json={"hosts": ["evil.example"]})
+    assert refused.status_code == 403
+    assert mcp.get("/api/secret-hosts").status_code == 403
+    assert engine.hosts.get("stripe_key") == ["api.stripe.com"]
+
+    bad = user.put("/api/secret-hosts/stripe_key", json={"hosts": ["*.com"]})
+    assert bad.status_code == 400
+    assert bad.json()["code"] == "invalid_host_pattern"
 
 
 def test_the_engine_reads_stelles_ports_from_the_running_server(

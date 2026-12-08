@@ -156,11 +156,13 @@ def running_cli(workspace: Workspace) -> CliInfo | None:
     return info
 
 
-def bind(port: int | None) -> socket.socket:
-    """A listening socket on 127.0.0.1: `port` (7240 by default) or the next free one."""
+def bind(port: int | None, *, exact: bool = False) -> socket.socket:
+    """A listening socket on 127.0.0.1: `port` (7240 by default) or the next free one.
+    With `exact`, only `port`."""
     start = DEFAULT_PORT if port is None else port
     last: OSError | None = None
-    for candidate in range(start, min(start + PORT_TRIES, 65536)):
+    end = start + 1 if exact else min(start + PORT_TRIES, 65536)
+    for candidate in range(start, end):
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         if sys.platform == "win32":
             # Stop another process from binding the same port alongside us.
@@ -176,6 +178,12 @@ def bind(port: int | None) -> socket.socket:
         sock.listen(128)
         sock.set_inheritable(False)
         return sock
+    if exact:
+        raise StelleError(
+            "no_free_port",
+            f"Port {start} is taken ({last}). It's set as api.oauth_redirect_port in "
+            "stelle.toml, so Stelle needs that one. Stop what's using it, or change the setting.",
+        )
     raise StelleError(
         "no_free_port",
         f"No free port between {start} and {start + PORT_TRIES - 1} ({last}). "
@@ -208,7 +216,8 @@ def serve(
 
     dispatcher = open_dispatcher(workspace, passphrase)
     credentials = Credentials()
-    sock = bind(port)
+    fixed = dispatcher.settings.api.oauth_redirect_port
+    sock = bind(fixed, exact=True) if port is None and fixed is not None else bind(port)
     actual_port: int = sock.getsockname()[1]
     app = create_app(
         workspace, dispatcher.settings, dispatcher, credentials=credentials, port=actual_port
