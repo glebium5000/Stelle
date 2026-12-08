@@ -147,7 +147,9 @@ export const useRequests = create<RequestState>((set, get) => ({
 
   update: (key, change) =>
     set((s) => ({
-      tabs: s.tabs.map((t) => (t.key === key ? { ...t, draft: change(t.draft) } : t)),
+      tabs: s.tabs.map((t) =>
+        t.key === key ? { ...t, draft: change(t.draft), problem: null } : t,
+      ),
     })),
 
   setTab: (key, patch) =>

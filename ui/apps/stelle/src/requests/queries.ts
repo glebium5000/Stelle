@@ -93,7 +93,12 @@ export async function setSecretValue(name: string, value: string) {
   );
 }
 
-export function useHistory(filters: { url?: string; method?: string; status?: number }) {
+export function useHistory(filters: {
+  url?: string;
+  method?: string;
+  status?: number;
+  since?: string;
+}) {
   return useQuery({
     queryKey: keys.history(filters),
     queryFn: () => callAction<HistoryOut>("api_history", { ...filters, limit: 200 }),
