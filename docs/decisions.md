@@ -2,6 +2,13 @@
 
 Newest first. Each entry names the task it came from.
 
+## STL-17 review, 8 Dec 2026
+
+- Gleb ran `tests/mcp/test_bridge.py` and `tests/server/test_data_tools.py` on Windows 11: 11 passed, including the bridge test and the explain test.
+- Merged by rebase.
+- Not yet run on Windows: the full suite with Developer Mode off, to see the symlink tests skip.
+- Open: a Windows job in `e2e.yml`, on manual runs and release tags only.
+
 ## STL-17, 8 Dec 2026
 
 Fixes from the first full test on Windows 11, run by hand with Claude Code as the MCP client.

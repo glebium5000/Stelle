@@ -43,7 +43,7 @@ Chart templates matched to the data's columns, a gallery in notebooks, and MCP t
 
 | ID | Task | Status |
 | --- | --- | --- |
-| STL-17 | Windows fixes from the first local test | In review |
+| STL-17 | Windows fixes from the first local test | Done |
 
 ## Later
 
