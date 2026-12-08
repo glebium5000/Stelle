@@ -39,6 +39,12 @@ Chart templates matched to the data's columns, a gallery in notebooks, and MCP t
 | STL-15 | Template format, matching, gallery, saving your own, MCP tools, first 15 templates | Done |
 | STL-16 | Network, Sankey, cohort and map charts, and the rest of the templates | Planned |
 
+## Fixes
+
+| ID | Task | Status |
+| --- | --- | --- |
+| STL-17 | Windows fixes from the first local test | In review |
+
 ## Later
 
 PDF toolkit stage 1, then the deeper stages of each tool.

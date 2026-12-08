@@ -2,6 +2,25 @@
 
 Newest first. Each entry names the task it came from.
 
+## STL-17, 8 Dec 2026
+
+Fixes from the first full test on Windows 11, run by hand with Claude Code as the MCP client.
+
+- Explain runs in child processes, up to two, started with `python -I -m stelle.data.explain_process` like the spreadsheet reader. sqlglot holds the interpreter lock, so on a thread a slow statement stalled every other request: the health check took 1.1 to 1.5 seconds on Windows. A child is ended when the time limit passes and a new one starts on the next explain. A child that answers is reused.
+- The time limit covers waiting for a free child and the work, not a new child's start-up. A cold start can take a second or two on Windows.
+- The child stops itself two seconds after the limit, as a backstop for a parent that has gone. The parent normally ends it first, so a time-out always means the child is replaced.
+- The catalog and the answer cross as JSON, not pickle.
+- The bridge starts its server with `CREATE_BREAKAWAY_FROM_JOB` on Windows. The Python MCP SDK's client runs the bridge in a job that ends every process in it on close and doesn't allow breaking away, so there the call fails with access denied and the bridge starts the server without it, noting that in `server.log`. Claude Code doesn't use such a job, which is why the server survived the manual test. Not tested on Windows from this session: Gleb to rerun `tests/mcp/test_bridge.py` there.
+- `test_bridge_end_to_end` allows the server to stop with the SDK's client on Windows, and still checks the rest: approving from the CLI without a server, and a second bridge reading the approved status.
+- Symlink tests go through `tests/links.py`, which skips with a reason naming Developer Mode when the OS refuses.
+- The app shell's minimum width is 1024px, down from 1280px. At 1232px the page scrolled sideways and the Run button sat past the edge. Data, Notebooks, Approvals and Audit checked at 1024px with nothing past the edge.
+- The editor tab strip hides its scrollbar and clips vertically. The active tab's -1px margin made it overflow by a pixel, which Windows draws as scrollbars with arrow buttons. Tabs past the edge scroll with the wheel, and the active one scrolls into view.
+- An unavailable source's reason shows under the sources tree, not only in a tooltip.
+- `stelle status` reports the server's address, process and start time, and whether it answers. Exit code 1 when it isn't running or answering, so scripts can use it.
+- `stelle audit show` prints the approval id after the decision.
+- The 401 message names `stelle open`, and the UI-not-built page says to run `pnpm -C ui install` first.
+- Open: a Windows job in `e2e.yml`, on manual runs and release tags only. Gleb to decide.
+
 ## STL-11, STL-12 and STL-15 review, 3 Dec 2026
 
 Merged together. STL-12's test of every API action from each actor didn't know STL-11's three actions, so they were added to it.
