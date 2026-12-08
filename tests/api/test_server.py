@@ -129,3 +129,30 @@ def test_the_engine_reads_stelles_ports_from_the_running_server(
     workspace.cli_file.write_text(stale.model_dump_json())
     assert engine.own_ports() == set()
     assert run(engine, RequestDef(url=f"{target.url}/echo")).outcome == "done"
+
+
+def test_upload_a_file_to_import(
+    user: TestClient, mcp: TestClient, workspace: Workspace, collection: str
+) -> None:
+    command = b"curl https://api.example.com/items -H 'Accept: application/json'\n"
+    first = user.put("/api/imports/My curl command.txt", content=command)
+    assert first.status_code == 200, first.text
+    assert first.json() == {"path": "imports/My-curl-command.txt"}
+    assert (workspace.root / "imports/My-curl-command.txt").read_bytes() == command
+    second = user.put("/api/imports/My curl command.txt", content=command)
+    assert second.json() == {"path": "imports/My-curl-command-2.txt"}
+
+    preview = user.post(
+        "/api/actions/api_import_preview", json={"path": first.json()["path"], "into": "demo"}
+    )
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["output"]["requests"]
+
+    escape = user.put("/api/imports/..%2F..%2Fevil.txt", content=command)
+    assert escape.status_code != 200 or escape.json()["path"] == "imports/evil.txt"
+    assert not (workspace.root.parent / "evil.txt").exists()
+    assert not (workspace.root / "evil.txt").exists()
+    bad = user.put("/api/imports/tool.exe", content=b"MZ")
+    assert bad.status_code == 400 and bad.json()["code"] == "invalid_name"
+    assert user.put("/api/imports/empty.json", content=b"").json()["code"] == "invalid_arguments"
+    assert mcp.put("/api/imports/x.json", content=b"{}").status_code == 403

@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field, JsonValue
 from stelle.api.engine import ApiEngine, engine_of
 from stelle.api.move import ACTION_CLASS, TOOL, Moved, move_to_secret_store
 from stelle.api.oauth import LoginStarted, LoginStatus, TokenStatus
+from stelle.api.uploads import MAX_UPLOAD_BYTES, save_upload
 from stelle.core.actions import ActionClass
 from stelle.core.dispatcher import Dispatcher
 from stelle.core.errors import StelleError
@@ -44,6 +45,11 @@ class HostsIn(BaseModel):
 class SecretHostsOut(BaseModel):
     hosts: dict[str, list[str]]
     """Each secret that has a list, and its hosts. Never a secret's value."""
+
+
+class UploadedOut(BaseModel):
+    path: str
+    """Where the file was saved, relative to the workspace. Pass it to api_import."""
 
 
 class MoveIn(BaseModel):
@@ -123,6 +129,23 @@ def api_router(
         with dispatcher.user_change(caller.actor, "secret_hosts_set", args, ActionClass.WRITE):
             engine().hosts.set(name, body.hosts, caller.actor)
         return SecretHostsOut(hosts=engine().hosts.all())
+
+    @router.put("/api/imports/{filename}")
+    async def upload_import(  # pyright: ignore[reportUnusedFunction]
+        filename: str, request: Request, caller: Caller = as_user
+    ) -> UploadedOut:
+        """Save a file to import under imports/ in the workspace. The body is the file."""
+        declared = request.headers.get("content-length")
+        if declared is not None and declared.isdigit() and int(declared) > MAX_UPLOAD_BYTES:
+            raise StelleError(
+                "invalid_arguments",
+                f"The file is over {MAX_UPLOAD_BYTES // 1024**2} MB. Put it in the workspace "
+                "and import it by its path.",
+            )
+        data = await request.body()
+        args: dict[str, JsonValue] = {"filename": filename, "bytes": len(data)}
+        with dispatcher.user_change(caller.actor, "api_upload_import", args, ActionClass.WRITE):
+            return UploadedOut(path=save_upload(dispatcher.workspace, filename, data))
 
     @router.get(CALLBACK_PATH, include_in_schema=False)
     def oauth_callback(  # pyright: ignore[reportUnusedFunction]
