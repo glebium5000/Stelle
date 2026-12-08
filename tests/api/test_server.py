@@ -156,3 +156,22 @@ def test_upload_a_file_to_import(
     assert bad.status_code == 400 and bad.json()["code"] == "invalid_name"
     assert user.put("/api/imports/empty.json", content=b"").json()["code"] == "invalid_arguments"
     assert mcp.put("/api/imports/x.json", content=b"{}").status_code == 403
+
+
+def test_whole_body_downloads_and_is_never_a_page(
+    user: TestClient, mcp: TestClient, engine: ApiEngine, target: TestServer
+) -> None:
+    engine.settings.api.max_body_mb = 1
+    big = run(engine, RequestDef(url=f"{target.url}/large?kb=1500&content_type=text/html"))
+    response = user.get(f"/api/sends/{big.id}/body")
+    assert response.status_code == 200
+    assert len(response.content) == 1500 * 1024
+    assert response.headers["content-type"] == "application/octet-stream"
+    assert response.headers["content-disposition"].startswith("attachment;")
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert f"{big.id}.html" in response.headers["content-disposition"]
+
+    small = run(engine, RequestDef(url=f"{target.url}/json-array"))
+    assert user.get(f"/api/sends/{small.id}/body").status_code == 200
+    assert user.get("/api/sends/nope/body").status_code == 404
+    assert mcp.get(f"/api/sends/{small.id}/body").status_code == 403

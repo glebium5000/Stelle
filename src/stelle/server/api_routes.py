@@ -11,7 +11,7 @@ import html
 from collections.abc import Callable
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field, JsonValue
 
 from stelle.api.engine import ApiEngine, engine_of
@@ -57,6 +57,21 @@ class MoveIn(BaseModel):
     field: str = Field(min_length=1, max_length=200)
     name: str = Field(min_length=1, max_length=64)
     hosts: list[str] = Field(min_length=1, max_length=50)
+
+
+_EXTENSIONS = {"json": ".json", "xml": ".xml", "html": ".html", "csv": ".csv", "pdf": ".pdf"}
+
+
+def _extension(content_type: str | None) -> str:
+    kind = (content_type or "").split(";")[0].strip().lower()
+    for word, suffix in _EXTENSIONS.items():
+        if word in kind:
+            return suffix
+    if kind.startswith("text/"):
+        return ".txt"
+    if kind.startswith("image/"):
+        return "." + kind.removeprefix("image/").split("+")[0]
+    return ".bin"
 
 
 def callback_url(port: int) -> str:
@@ -129,6 +144,23 @@ def api_router(
         with dispatcher.user_change(caller.actor, "secret_hosts_set", args, ActionClass.WRITE):
             engine().hosts.set(name, body.hosts, caller.actor)
         return SecretHostsOut(hosts=engine().hosts.all())
+
+    @router.get("/api/sends/{send_id}/body")
+    def send_body(send_id: str, caller: Caller = as_user) -> FileResponse:  # pyright: ignore[reportUnusedFunction]
+        """The whole response body of a send, as a download. Never shown as a page."""
+        history = engine().history
+        entry = history.get(send_id)
+        body = entry.response.body if entry.response else None
+        candidates = [history.cache_file(send_id), history.body_file(send_id)]
+        found = next((p for p in candidates if p.is_file()), None)
+        if body is None or found is None:
+            raise StelleError("send_not_found", f"Send {send_id} has no stored body.")
+        return FileResponse(
+            found,
+            media_type="application/octet-stream",
+            filename=f"{send_id}{_extension(body.content_type)}",
+            headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"},
+        )
 
     @router.put("/api/imports/{filename}")
     async def upload_import(  # pyright: ignore[reportUnusedFunction]
