@@ -63,6 +63,25 @@ def start_server(workspace: Workspace) -> subprocess.Popen[bytes]:
     with workspace.server_log.open("ab") as log:
         if sys.platform == "win32":
             flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS
+            # An MCP client may run the bridge in a Windows job that ends every process in
+            # it when the client closes; the Python MCP SDK does. Leaving the job keeps the
+            # server running after the bridge, as on Linux and macOS. A job that doesn't
+            # allow leaving refuses with access denied, and then the server stops with the
+            # client. Approvals are files, so they still work after a restart.
+            try:
+                return subprocess.Popen(
+                    command,
+                    stdin=subprocess.DEVNULL,
+                    stdout=log,
+                    stderr=log,
+                    creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB,
+                )
+            except OSError:  # access denied: the job doesn't allow it
+                log.write(
+                    b"stelle mcp: the MCP client's job doesn't let the server leave it, "
+                    b"so the server stops when the client does.\n"
+                )
+                log.flush()
             return subprocess.Popen(
                 command, stdin=subprocess.DEVNULL, stdout=log, stderr=log, creationflags=flags
             )
