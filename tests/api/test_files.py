@@ -21,6 +21,7 @@ from stelle.core.errors import StelleError
 from stelle.core.workspace import Workspace
 from tests.api.conftest import Write
 from tests.api.strategies import definitions
+from tests.links import symlink
 
 HANDWRITTEN = """\
 # Customers API. Ask Dana before changing the auth.
@@ -419,7 +420,7 @@ def test_saving_through_a_link_is_refused(
 ) -> None:
     outside = tmp_path / "outside"
     outside.mkdir()
-    (store.root / "shop/link").symlink_to(outside, target_is_directory=True)
+    symlink(store.root / "shop/link", outside, directory=True)
     with pytest.raises(StelleError) as caught:
         store.save("shop/link/x", RequestDef(url="/"))
     assert caught.value.code == "invalid_request_path"
