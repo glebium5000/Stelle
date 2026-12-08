@@ -64,3 +64,88 @@ test("arrow keys open, move through and close the tree", () => {
   fireEvent.keyDown(first, { key: "End" });
   expect(document.activeElement).toBe(screen.getByRole("treeitem", { name: /customers/ }));
 });
+
+const flatNodes: TreeNode[] = [
+  { id: "x", text: "first", label: "first" },
+  { id: "y", text: "second", label: "second" },
+  {
+    id: "f",
+    text: "folder",
+    label: "folder",
+    children: [{ id: "f1", text: "inner", label: "inner" }],
+  },
+];
+
+test("a click opens a leaf when activateOnClick is set, and the selected row is marked", () => {
+  const onActivate = vi.fn();
+  render(
+    <Tree
+      label="Requests"
+      nodes={flatNodes}
+      expanded={new Set()}
+      onExpandedChange={() => {}}
+      onActivate={onActivate}
+      activateOnClick
+      selected="y"
+    />,
+  );
+  fireEvent.click(screen.getByRole("treeitem", { name: "first" }));
+  expect(onActivate).toHaveBeenCalledWith(expect.objectContaining({ id: "x" }));
+  expect(screen.getByRole("treeitem", { name: "second" }).className).toContain("bg-accent-soft");
+});
+
+test("Alt+Down and Alt+Up move a node past its neighbour", () => {
+  const onMove = vi.fn();
+  render(
+    <Tree
+      label="Requests"
+      nodes={flatNodes}
+      expanded={new Set()}
+      onExpandedChange={() => {}}
+      onMove={onMove}
+    />,
+  );
+  const first = screen.getByRole("treeitem", { name: "first" });
+  fireEvent.keyDown(first, { key: "ArrowDown", altKey: true });
+  expect(onMove).toHaveBeenLastCalledWith(
+    expect.objectContaining({ id: "x" }),
+    expect.objectContaining({ id: "y" }),
+    "after",
+  );
+  fireEvent.keyDown(screen.getByRole("treeitem", { name: "second" }), {
+    key: "ArrowUp",
+    altKey: true,
+  });
+  expect(onMove).toHaveBeenLastCalledWith(
+    expect.objectContaining({ id: "y" }),
+    expect.objectContaining({ id: "x" }),
+    "before",
+  );
+});
+
+test("dropping on a node that holds others puts the node inside", () => {
+  const onMove = vi.fn();
+  render(
+    <Tree
+      label="Requests"
+      nodes={flatNodes}
+      expanded={new Set()}
+      onExpandedChange={() => {}}
+      onMove={onMove}
+      canHold={(n) => n.id === "f"}
+    />,
+  );
+  const source = screen.getByRole("treeitem", { name: "first" });
+  const folder = screen.getByRole("treeitem", { name: "folder" });
+  expect(source.getAttribute("draggable")).toBe("true");
+  const data = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
+  fireEvent.dragStart(source, { dataTransfer: data });
+  folder.getBoundingClientRect = () => ({ top: 0, height: 24 }) as DOMRect;
+  fireEvent.dragOver(folder, { dataTransfer: data, clientY: 12 });
+  fireEvent.drop(folder, { dataTransfer: data, clientY: 12 });
+  expect(onMove).toHaveBeenCalledWith(
+    expect.objectContaining({ id: "x" }),
+    expect.objectContaining({ id: "f" }),
+    "inside",
+  );
+});
