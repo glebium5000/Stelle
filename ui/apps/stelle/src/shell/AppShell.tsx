@@ -162,7 +162,7 @@ export function AppShell() {
 
   return (
     <TooltipProvider>
-      <div className="flex h-full min-w-[1280px] bg-canvas text-fg">
+      <div className="flex h-full min-w-[1024px] bg-canvas text-fg">
         <nav
           aria-label="Tools"
           className="flex w-12 shrink-0 flex-col items-center gap-1 border-line border-r bg-raised py-2"

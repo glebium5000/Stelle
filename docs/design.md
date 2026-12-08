@@ -83,7 +83,7 @@ Motion is limited to things you caused: a menu opening, a chevron turning. With 
 └────┴───────────────┴──────────────────────────────────────────────┘
 ```
 
-A 48px rail on the left holds Data and Notebooks, then Approvals with its count, the audit log and the theme switch. Everything is left-aligned. The panels resize and the UI works from 1280px wide up.
+A 48px rail on the left holds Data and Notebooks, then Approvals with its count, the audit log and the theme switch. Everything is left-aligned. The panels resize and the UI works from 1024px wide up.
 
 ## Profile and explain
 

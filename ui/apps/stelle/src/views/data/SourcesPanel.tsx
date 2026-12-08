@@ -121,6 +121,8 @@ export function SourcesPanel({
     return list;
   }, [data]);
 
+  const unavailable = (data?.sources ?? []).filter((s) => s.status === "unavailable");
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-8 shrink-0 items-center gap-1 border-line border-b px-2">
@@ -160,34 +162,49 @@ export function SourcesPanel({
             </Button>
           </div>
         ) : (
-          <Tree
-            label="Sources, tables and columns"
-            nodes={nodes}
-            expanded={expanded}
-            onExpandedChange={onExpandedChange}
-            onActivate={(node) => {
-              if (node.id.startsWith("t:")) onQueryTable(node.id.slice(2));
-              else onExpandedChange(node.id, !expanded.has(node.id));
-            }}
-            renderActions={(node) =>
-              node.id.startsWith("t:") ? (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="size-5"
-                  aria-label={`Profile ${node.text}`}
-                  title="Profile"
-                  tabIndex={-1}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onProfileTable(node.id.slice(2));
-                  }}
-                >
-                  <ChartColumn />
-                </Button>
-              ) : null
-            }
-          />
+          <>
+            <Tree
+              label="Sources, tables and columns"
+              nodes={nodes}
+              expanded={expanded}
+              onExpandedChange={onExpandedChange}
+              onActivate={(node) => {
+                if (node.id.startsWith("t:")) onQueryTable(node.id.slice(2));
+                else onExpandedChange(node.id, !expanded.has(node.id));
+              }}
+              renderActions={(node) =>
+                node.id.startsWith("t:") ? (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="size-5"
+                    aria-label={`Profile ${node.text}`}
+                    title="Profile"
+                    tabIndex={-1}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onProfileTable(node.id.slice(2));
+                    }}
+                  >
+                    <ChartColumn />
+                  </Button>
+                ) : null
+              }
+            />
+            {unavailable.length > 0 ? (
+              <ul
+                aria-label="Unavailable sources"
+                className="flex flex-col gap-1.5 border-line border-t p-3 text-sm"
+              >
+                {unavailable.map((source) => (
+                  <li key={source.name} className="text-muted">
+                    <span className="font-medium text-danger">{source.name}</span>{" "}
+                    {source.error ?? "isn't available."}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </>
         )}
       </div>
     </div>
